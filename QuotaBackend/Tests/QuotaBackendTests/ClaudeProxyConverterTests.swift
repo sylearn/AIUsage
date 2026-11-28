@@ -593,6 +593,30 @@ final class ClaudeProxyConverterTests: XCTestCase {
         )
     }
 
+    func testOpenAIVersionedBaseURL() {
+        XCTAssertEqual(
+            ClaudeProxyConfiguration.openAIVersionedBaseURL("https://api.openai.com"),
+            "https://api.openai.com/v1"
+        )
+        XCTAssertEqual(
+            ClaudeProxyConfiguration.openAIVersionedBaseURL("https://api.openai.com/"),
+            "https://api.openai.com/v1"
+        )
+        XCTAssertEqual(
+            ClaudeProxyConfiguration.openAIVersionedBaseURL("https://api.openai.com/v1/"),
+            "https://api.openai.com/v1"
+        )
+        XCTAssertEqual(
+            ClaudeProxyConfiguration.openAIVersionedBaseURL("https://openrouter.ai/api/v1/chat/completions"),
+            "https://openrouter.ai/api/v1"
+        )
+        XCTAssertEqual(
+            ClaudeProxyConfiguration.openAIVersionedBaseURL("http://127.0.0.1:8080/proxy-root"),
+            "http://127.0.0.1:8080/proxy-root/v1"
+        )
+        XCTAssertEqual(ClaudeProxyConfiguration.openAIVersionedBaseURL("  "), "")
+    }
+
     // MARK: - Claude to OpenAI Conversion Tests
 
     func testConvertSimpleTextMessage() throws {

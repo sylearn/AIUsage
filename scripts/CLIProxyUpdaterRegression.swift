@@ -39,6 +39,7 @@ struct CLIProxyUpdaterRegression {
         try testManagedCopyConflictsAreNeverDeleted()
         try testExpandedAuthFileDecoding()
         try testDynamicProviderModels()
+        try testKeyedUpstreams()
         try await testVersionedInstallAndRollback()
         try testDuplicateBinaryArchiveIsRejected()
         if CommandLine.arguments.contains("--live") {
@@ -357,6 +358,14 @@ struct CLIProxyUpdaterRegression {
                 alias: model-a
                 thinking:
                   type: levels
+        codex-api-key:
+          - api-key: sk-codex-native
+            base-url: https://example.invalid/v1
+            excluded-models:
+              - "*"
+        claude-api-key:
+          - api-key: sk-ant-native
+            base-url: https://anthropic.example.invalid
         """ + "\n"
         try managementOwnedConfig.write(to: paths.configURL, atomically: true, encoding: .utf8)
 
@@ -412,6 +421,8 @@ struct CLIProxyUpdaterRegression {
         try expect(merged.contains("allow-remote: false"), "LAN access accidentally enabled remote management")
         try expect(merged.contains("existing-upstream"), "OpenAI-compatible config was erased on restart")
         try expect(merged.contains("thinking:"), "unknown nested provider fields were erased")
+        try expect(merged.contains("sk-codex-native"), "codex-api-key config was erased on restart")
+        try expect(merged.contains("sk-ant-native"), "claude-api-key config was erased on restart")
         try expect(merged.contains("store.example.invalid"), "plugin store sources were erased")
         try expect(merged.contains("gemini-cli:"), "plugin instance config was erased")
         try expect(merged.contains("custom-future-field: keep-me"), "unknown plugin fields were erased")
@@ -1239,6 +1250,46 @@ struct CLIProxyUpdaterRegression {
         try expect(file.recentRequests.first?.success == 3, "recent request counters were not decoded")
         try expect(file.projectID == "project-1" && file.accountType == "subscription", "account metadata was not decoded")
         try expect(file.priority == 7 && file.note == "primary", "editable metadata was not decoded")
+    }
+
+    private static func testKeyedUpstreams() throws {
+        let json = """
+        [
+          {"api-key": "sk-alpha-0001", "base-url": "https://api.example.invalid/v1/", "priority": 2,
+           "models": [{"name": "gpt-x", "alias": ""}], "excluded-models": ["*"], "auth-index": "a1"},
+          {"api-key": "sk-beta-0002", "base-url": "https://relay.example.invalid/v1"}
+        ]
+        """
+        let entries = try JSONDecoder().decode([CLIProxyKeyedUpstream].self, from: Data(json.utf8))
+        try expect(entries.count == 2, "keyed upstream list did not decode")
+        try expect(entries[0].isDisabled && !entries[1].isDisabled, "excluded-models * was not read as disabled")
+        try expect(entries[0].priority == 2 && entries[0].authIndex == "a1", "keyed upstream fields were lost")
+        try expect(entries[1].models.isEmpty && entries[1].excludedModels.isEmpty, "missing optional fields did not default")
+
+        let pairs = entries.map { (apiKey: $0.apiKey, baseURL: $0.baseURL) }
+        let alpha = CLIProxyKeyedUpstreamIdentity(apiKey: " sk-alpha-0001 ", baseURL: "HTTPS://api.example.invalid/v1")
+        try expect(alpha.matchIndex(in: pairs) == 0, "identity did not match after key/base URL normalization")
+        let moved = CLIProxyKeyedUpstreamIdentity(apiKey: "sk-beta-0002", baseURL: "https://edited.example.invalid/v1")
+        try expect(moved.matchIndex(in: pairs) == 1, "a single same-key entry with an edited base URL was not found")
+        let duplicated = pairs + [(apiKey: "sk-beta-0002", baseURL: "https://other.example.invalid/v1")]
+        try expect(moved.matchIndex(in: duplicated) == nil, "an ambiguous same-key match was accepted")
+        try expect(
+            CLIProxyKeyedUpstreamIdentity(apiKey: "sk-gamma", baseURL: "https://api.example.invalid/v1").matchIndex(in: pairs) == nil,
+            "an unknown key matched an entry"
+        )
+        let encoded = String(decoding: try JSONEncoder().encode(alpha), as: UTF8.self)
+        try expect(!encoded.contains("sk-alpha"), "the link identity persisted the API key")
+
+        let row = CLIProxyAuthFile(keyedUpstream: entries[0], kind: .codex, label: nil)
+        try expect(row.keyedUpstreamKind == .codex && row.isAPIConfigRuntime, "synthesized codex row lost its kind")
+        try expect(!row.isOpenAICompatibleRuntime, "codex row was treated as openai-compatibility")
+        try expect(row.disabled, "synthesized row did not reflect the disabled marker")
+        try expect(row.name == CLIProxyAuthFile.keyedRuntimeName(kind: .codex, identity: entries[0].identity), "row name is not stable")
+        try expect(!row.name.contains("sk-alpha") && !row.displayLabel.contains("sk-alpha-0001"), "row exposed the API key")
+        try expect(row.displayLabel.hasSuffix("…0001"), "masked label did not keep the key suffix")
+        let labeled = CLIProxyAuthFile(keyedUpstream: entries[1], kind: .claude, label: "My Anthropic")
+        try expect(labeled.displayLabel == "My Anthropic" && labeled.keyedUpstreamKind == .claude, "linked label was not used")
+        try expect(CLIProxyUpstreamKind(runtimeProviderID: "openai-compatibility") == nil, "openai-compatibility was treated as keyed")
     }
 
     private static func testDynamicProviderModels() throws {

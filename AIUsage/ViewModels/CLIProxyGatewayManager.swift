@@ -105,6 +105,7 @@ final class CLIProxyGatewayManager: ObservableObject {
     @Published private(set) var providerPlugins: [CLIProxyPlugin] = []
     @Published private(set) var providerPluginStore: [CLIProxyPluginStoreEntry] = []
     @Published private(set) var openAICompatibleProviders: [CLIProxyOpenAICompatibleProvider] = []
+    @Published private(set) var keyedUpstreams: [CLIProxyUpstreamKind: [CLIProxyKeyedUpstream]] = [:]
     @Published private(set) var isManagingPlugins = false
     @Published private(set) var pluginError: String?
     @Published private(set) var oauthPlugin: CLIProxyPlugin?
@@ -405,11 +406,20 @@ final class CLIProxyGatewayManager: ObservableObject {
             async let catalogRefresh: Void = refreshModelCatalog(using: client)
             authFiles = try await files
             await catalogRefresh
+            var activeClient = client
+            if try await repairLinkedAPIProviderUpstreams(using: client) {
+                guard runtime.state.isRunning, let refreshedClient = managementClient() else {
+                    throw CLIProxyGatewayError.process("CPA did not restart after repairing API provider upstreams")
+                }
+                activeClient = refreshedClient
+                authFiles = try await loadAuthPool(using: activeClient)
+                await refreshModelCatalog(using: activeClient)
+            }
             let validNames = Set(authFiles.map(\.name))
             authFileModels = authFileModels.filter { validNames.contains($0.key) }
             authFileModelErrors = authFileModelErrors.filter { validNames.contains($0.key) }
             authFileConnectivity = authFileConnectivity.filter { validNames.contains($0.key) }
-            await refreshSyncStates(using: client)
+            await refreshSyncStates(using: activeClient)
             await reconcileManagedDistributionIfNeeded()
         } catch { lastError = error.localizedDescription }
     }
@@ -668,6 +678,13 @@ final class CLIProxyGatewayManager: ObservableObject {
         if file.isOpenAICompatibleRuntime,
            let provider = openAICompatibleProvider(named: file.displayLabel) {
             authFileModels[file.name] = Self.models(for: provider)
+            authFileModelErrors[file.name] = nil
+            return
+        }
+        if let kind = file.keyedUpstreamKind {
+            if let entry = keyedUpstream(for: file) {
+                authFileModels[file.name] = Self.models(for: entry, kind: kind, ownedBy: file.displayLabel)
+            }
             authFileModelErrors[file.name] = nil
             return
         }
@@ -989,6 +1006,12 @@ final class CLIProxyGatewayManager: ObservableObject {
                             disabled: disabled
                         )
                         requiresRestart = true
+                    } else if let kind = file.keyedUpstreamKind {
+                        guard let entry = keyedUpstream(for: file) else {
+                            throw CLIProxyGatewayError.configuration("the API key entry no longer exists in CPA")
+                        }
+                        try await client.setKeyedUpstreamDisabled(kind, identity: entry.identity, disabled: disabled)
+                        requiresRestart = true
                     } else {
                         try await client.setDisabled(disabled, name: file.name)
                     }
@@ -1053,6 +1076,15 @@ final class CLIProxyGatewayManager: ObservableObject {
                 await runtime.restart()
                 guard runtime.state.isRunning, let refreshedClient = managementClient() else {
                     throw CLIProxyGatewayError.process("CPA did not restart after removing the provider")
+                }
+                activeClient = refreshedClient
+            } else if let kind = file.keyedUpstreamKind {
+                if let entry = keyedUpstream(for: file) {
+                    try await client.deleteKeyedUpstream(kind, identity: entry.identity)
+                }
+                await runtime.restart()
+                guard runtime.state.isRunning, let refreshedClient = managementClient() else {
+                    throw CLIProxyGatewayError.process("CPA did not restart after removing the API key")
                 }
                 activeClient = refreshedClient
             } else {
@@ -1131,37 +1163,58 @@ final class CLIProxyGatewayManager: ObservableObject {
         }
     }
 
-    /// 由「API 提供商」分发/同步写入 CPA OpenAI 兼容上游。成功返回实际使用的 CPA name。
+    /// 由「API 提供商」分发/同步写入 CPA：按接口格式写入对应的原生上游列表，成功返回新的链接。
     @discardableResult
-    func upsertOpenAICompatibleProvider(fromAPIProvider provider: APIProvider, existingCPAName: String?) async throws -> String {
+    func upsertAPIProviderUpstream(
+        fromAPIProvider provider: APIProvider,
+        existingLink: APIProviderCPALink?
+    ) async throws -> APIProviderCPALink {
         guard let client = managementClient() else {
             throw CLIProxyGatewayError.process("CPA is not running")
         }
+        let link = try await writeAPIProviderUpstream(provider, existingLink: existingLink, using: client)
+        await runtime.restart()
+        guard runtime.state.isRunning, let refreshedClient = managementClient() else {
+            throw CLIProxyGatewayError.process("CPA did not restart after updating the provider")
+        }
+        authFiles = try await loadAuthPool(using: refreshedClient)
+        await refreshModelCatalogAndDistribution(using: refreshedClient)
+        return link
+    }
+
+    /// 删除由 API 提供商链接的 CPA 上游；条目已不存在时视为成功。
+    func deleteAPIProviderUpstream(_ link: APIProviderCPALink) async throws {
+        guard let client = managementClient() else {
+            throw CLIProxyGatewayError.process("CPA is not running")
+        }
+        try await removeLinkedUpstreamEntry(link, using: client)
+        await runtime.restart()
+        if runtime.state.isRunning, let refreshedClient = managementClient() {
+            authFiles = try await loadAuthPool(using: refreshedClient)
+            await refreshModelCatalogAndDistribution(using: refreshedClient)
+        }
+    }
+
+    /// Writes the provider into the CPA list that matches its API format,
+    /// without restarting CPA so batch repairs restart once. When the format
+    /// moved the provider to another list, the old entry is removed only after
+    /// the new one is written; a failure in between keeps the old link, and the
+    /// next sync retries both steps.
+    private func writeAPIProviderUpstream(
+        _ provider: APIProvider,
+        existingLink: APIProviderCPALink?,
+        using client: CLIProxyManagementClient
+    ) async throws -> APIProviderCPALink {
+        let kind = provider.format.cpaUpstreamKind
         let display = provider.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !display.isEmpty else {
             throw CLIProxyGatewayError.configuration("provider name is required")
         }
-        var cpaName = String(display.prefix(80))
-        // 若展示名已被其它上游占用，且不是本链接条目，追加短 id 后缀保证可写。
-        let occupied = openAICompatibleProviders.contains {
-            $0.name.caseInsensitiveCompare(cpaName) == .orderedSame
-                && (existingCPAName == nil
-                    || $0.name.caseInsensitiveCompare(existingCPAName!) != .orderedSame)
-        }
-        if occupied {
-            let suffix = "-" + String(provider.id.prefix(8))
-            cpaName = String((display + suffix).prefix(80))
-        }
-
-        let normalizedBaseURL = provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: normalizedBaseURL),
-              let scheme = url.scheme?.lowercased(),
-              ["http", "https"].contains(scheme),
-              url.host != nil else {
+        guard let baseURL = Self.cpaUpstreamBaseURL(for: provider, kind: kind) else {
             throw CLIProxyGatewayError.configuration("a valid HTTP or HTTPS base URL is required")
         }
-        let normalizedKey = provider.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedKey.isEmpty else {
+        let apiKey = provider.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else {
             throw CLIProxyGatewayError.configuration("API key is required")
         }
         var seen = Set<String>()
@@ -1171,47 +1224,187 @@ final class CLIProxyGatewayManager: ObservableObject {
         guard !modelIDs.isEmpty else {
             throw CLIProxyGatewayError.configuration("at least one upstream model is required")
         }
+        let movedFrom = existingLink.flatMap { $0.kind == kind ? nil : $0 }
+        let seed = movedFrom.flatMap(seedForMovedUpstream)
 
-        // 保留已有 priority / prefix / disabled / headers，避免同步冲掉 CPA 侧本地调优。
-        let previous = existingCPAName.flatMap { name in
-            openAICompatibleProviders.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        let link: APIProviderCPALink
+        switch kind {
+        case .openAICompatibility:
+            let existingName = existingLink?.kind == .openAICompatibility ? existingLink?.name : nil
+            var cpaName = String(display.prefix(80))
+            // 若展示名已被其它上游占用，且不是本链接条目，追加短 id 后缀保证可写。
+            let occupied = openAICompatibleProviders.contains { entry in
+                entry.name.caseInsensitiveCompare(cpaName) == .orderedSame
+                    && (existingName.map { entry.name.caseInsensitiveCompare($0) != .orderedSame } ?? true)
+            }
+            if occupied {
+                cpaName = String((display + "-" + String(provider.id.prefix(8))).prefix(80))
+            }
+            // 保留已有 priority / prefix / disabled / headers，避免同步冲掉 CPA 侧本地调优。
+            let previous = existingName.flatMap { openAICompatibleProvider(named: $0) }
+            let payload = CLIProxyOpenAICompatibleProvider(
+                name: cpaName,
+                priority: previous?.priority ?? seed?.priority ?? 0,
+                disabled: previous?.disabled ?? seed?.disabled ?? false,
+                prefix: previous?.prefix ?? seed?.prefix ?? "",
+                baseURL: baseURL,
+                apiKeyEntries: [.init(
+                    apiKey: apiKey,
+                    proxyURL: previous?.apiKeyEntries.first?.proxyURL ?? seed?.proxyURL
+                )],
+                models: modelIDs.map { .init(name: $0, alias: "", forceMapping: false) },
+                headers: previous?.headers ?? seed?.headers,
+                disableCooling: previous?.disableCooling ?? false
+            )
+            try await client.upsertOpenAICompatibleProvider(payload, replacingName: existingName)
+            link = APIProviderCPALink(kind: kind, name: cpaName, identity: nil)
+        case .codex, .claude:
+            try await client.upsertKeyedUpstream(
+                kind,
+                apiKey: apiKey,
+                baseURL: baseURL,
+                modelNames: modelIDs,
+                replacing: existingLink?.kind == kind ? existingLink?.identity : nil,
+                seed: seed
+            )
+            link = APIProviderCPALink(
+                kind: kind,
+                name: String(display.prefix(80)),
+                identity: CLIProxyKeyedUpstreamIdentity(apiKey: apiKey, baseURL: baseURL)
+            )
         }
-        let payload = CLIProxyOpenAICompatibleProvider(
-            name: cpaName,
-            priority: previous?.priority ?? 0,
-            disabled: previous?.disabled ?? false,
-            prefix: previous?.prefix ?? "",
-            baseURL: normalizedBaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
-            apiKeyEntries: [.init(apiKey: normalizedKey, proxyURL: previous?.apiKeyEntries.first?.proxyURL)],
-            models: modelIDs.map { .init(name: $0, alias: "", forceMapping: false) },
-            headers: previous?.headers,
-            disableCooling: previous?.disableCooling ?? false
-        )
-        try await client.upsertOpenAICompatibleProvider(payload, replacingName: existingCPAName)
-        await runtime.restart()
-        guard runtime.state.isRunning, let refreshedClient = managementClient() else {
-            throw CLIProxyGatewayError.process("CPA did not restart after updating the provider")
+        if let movedFrom {
+            try await removeLinkedUpstreamEntry(movedFrom, using: client)
         }
-        authFiles = try await loadAuthPool(using: refreshedClient)
-        await refreshModelCatalogAndDistribution(using: refreshedClient)
-        return cpaName
+        return link
     }
 
-    /// 删除由 API 提供商链接的 CPA 上游（按 name）。
-    func deleteOpenAICompatibleProviderLinked(cpaName: String) async throws {
-        let normalized = cpaName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return }
-        guard let client = managementClient() else {
-            throw CLIProxyGatewayError.process("CPA is not running")
-        }
-        try await client.deleteOpenAICompatibleProvider(name: normalized)
-        await runtime.restart()
-        if runtime.state.isRunning, let refreshedClient = managementClient() {
-            authFiles = try await loadAuthPool(using: refreshedClient)
-            await refreshModelCatalogAndDistribution(using: refreshedClient)
+    private func removeLinkedUpstreamEntry(
+        _ link: APIProviderCPALink,
+        using client: CLIProxyManagementClient
+    ) async throws {
+        switch link.kind {
+        case .openAICompatibility:
+            try await client.removeOpenAICompatibleProviderIfPresent(name: link.name)
+        case .codex, .claude:
+            guard let identity = link.identity else { return }
+            try await client.deleteKeyedUpstream(link.kind, identity: identity)
         }
     }
 
+    /// CPA-side tuning that should survive a provider moving to another list.
+    private func seedForMovedUpstream(_ link: APIProviderCPALink) -> CLIProxyKeyedUpstreamSeed? {
+        switch link.kind {
+        case .openAICompatibility:
+            guard let entry = openAICompatibleProvider(named: link.name) else { return nil }
+            return CLIProxyKeyedUpstreamSeed(
+                priority: entry.priority,
+                prefix: entry.prefix,
+                headers: entry.headers,
+                proxyURL: entry.apiKeyEntries.first?.proxyURL,
+                disabled: entry.disabled
+            )
+        case .codex, .claude:
+            guard let identity = link.identity,
+                  let entry = keyedUpstream(kind: link.kind, identity: identity) else { return nil }
+            return CLIProxyKeyedUpstreamSeed(
+                priority: entry.priority ?? 0,
+                prefix: entry.prefix ?? "",
+                disabled: entry.isDisabled
+            )
+        }
+    }
+
+    /// CPA appends endpoint paths directly to `base-url`: `/chat/completions`
+    /// or `/responses` for the OpenAI lists and `/v1/messages` for
+    /// claude-api-key. API providers follow AIUsage's runtime convention, where
+    /// `https://host` and `https://host/v1` name the same API root, so a raw copy
+    /// makes CPA call `https://host/chat/completions`.
+    static func cpaUpstreamBaseURL(for provider: APIProvider, kind: CLIProxyUpstreamKind) -> String? {
+        let raw = provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host != nil else { return nil }
+        switch kind {
+        case .openAICompatibility, .codex:
+            let versioned = ClaudeProxyConfiguration.openAIVersionedBaseURL(raw)
+            return versioned.isEmpty ? nil : versioned
+        case .claude:
+            let root = anthropicAPIRoot(raw)
+            return root.isEmpty ? nil : root
+        }
+    }
+
+    /// `https://host`, `https://host/v1` and `https://host/v1/messages` all name
+    /// the same Anthropic API; CPA wants the part before `/v1`.
+    static func anthropicAPIRoot(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while value.hasSuffix("/") { value.removeLast() }
+        if value.lowercased().hasSuffix("/v1/messages") {
+            value.removeLast("/v1/messages".count)
+        } else if value.lowercased().hasSuffix("/v1") {
+            value.removeLast("/v1".count)
+        }
+        while value.hasSuffix("/") { value.removeLast() }
+        return value
+    }
+
+    /// Brings links written by older builds in line with this one:
+    /// - A link whose provider format maps to another CPA list moves there.
+    ///   Older builds put Responses providers into openai-compatibility, where
+    ///   CPA converts every request to Chat Completions; OpenAI rejects function
+    ///   tools combined with reasoning_effort on that path for newer models.
+    /// - openai-compatibility entries still holding the provider's raw Base URL
+    ///   get the `/v1` root. Their upstream 404 is reported as model_not_found,
+    ///   after which CPA cools the model down on every key and clients only see
+    ///   `auth_unavailable`. Hand-edited base URLs are left alone.
+    /// Links whose CPA entry is gone are skipped, so an entry the user deleted
+    /// in CPA is never recreated here. CPA restarts once when anything changed.
+    private func repairLinkedAPIProviderUpstreams(using client: CLIProxyManagementClient) async throws -> Bool {
+        var changed = false
+        do {
+            var baseURLUpdates: [String: String] = [:]
+            for (providerID, link) in APIProviderCPALinkStore.shared.links {
+                guard let provider = APIProviderStore.shared.provider(id: providerID),
+                      APIProviderCPALoopGuard.blockReason(for: provider) == nil,
+                      linkedEntryExists(link) else { continue }
+                let kind = provider.format.cpaUpstreamKind
+                if link.kind != kind {
+                    let moved = try await writeAPIProviderUpstream(provider, existingLink: link, using: client)
+                    changed = true
+                    APIProviderCPALinkStore.shared.setLink(providerId: providerID, link: moved)
+                    continue
+                }
+                guard kind == .openAICompatibility,
+                      let entry = openAICompatibleProvider(named: link.name),
+                      let expected = Self.cpaUpstreamBaseURL(for: provider, kind: kind) else { continue }
+                let legacy = provider.baseURL
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                guard entry.baseURL == legacy, legacy != expected else { continue }
+                baseURLUpdates[entry.name] = expected
+            }
+            if !baseURLUpdates.isEmpty {
+                try await client.setOpenAICompatibleProviderBaseURLs(baseURLUpdates)
+                changed = true
+            }
+        } catch {
+            if changed { await runtime.restart() }
+            throw error
+        }
+        if changed { await runtime.restart() }
+        return changed
+    }
+
+    private func linkedEntryExists(_ link: APIProviderCPALink) -> Bool {
+        switch link.kind {
+        case .openAICompatibility:
+            return openAICompatibleProvider(named: link.name) != nil
+        case .codex, .claude:
+            return link.identity.flatMap { keyedUpstream(kind: link.kind, identity: $0) } != nil
+        }
+    }
     func refreshProviderPlugins(includeStore: Bool = true) async {
         guard runtime.state.isRunning, !isManagingPlugins, let client = managementClient() else { return }
         isManagingPlugins = true
@@ -1719,10 +1912,30 @@ final class CLIProxyGatewayManager: ObservableObject {
     func loadAuthPool(using client: CLIProxyManagementClient) async throws -> [CLIProxyAuthFile] {
         async let filesTask = client.listAuthFiles()
         async let providersTask = client.listOpenAICompatibleProviders()
+        async let codexKeysTask = client.listKeyedUpstreams(.codex)
+        async let claudeKeysTask = client.listKeyedUpstreams(.claude)
         var files = try await filesTask
         files = await reconcileManagedAuthCopies(files, using: client)
         let providers = (try? await providersTask) ?? openAICompatibleProviders
         openAICompatibleProviders = providers
+        var keyed = keyedUpstreams
+        if let entries = try? await codexKeysTask { keyed[.codex] = entries }
+        if let entries = try? await claudeKeysTask { keyed[.claude] = entries }
+        keyedUpstreams = keyed
+
+        // CPA lists these config entries nowhere else, so the pool shows a
+        // synthesized row per key unless CPA already reported the credential.
+        for kind in CLIProxyUpstreamKind.keyedKinds {
+            let entries = keyed[kind] ?? []
+            let labels = linkedLabels(kind: kind, entries: entries)
+            for (index, entry) in entries.enumerated() {
+                if let authIndex = entry.authIndex?.nilIfBlank,
+                   files.contains(where: { $0.authIndex == authIndex }) { continue }
+                let synthetic = CLIProxyAuthFile(keyedUpstream: entry, kind: kind, label: labels[index])
+                files.append(synthetic)
+                authFileModels[synthetic.name] = Self.models(for: entry, kind: kind, ownedBy: synthetic.displayLabel)
+            }
+        }
 
         for provider in providers {
             let existing = files.first { file in
@@ -2324,6 +2537,49 @@ final class CLIProxyGatewayManager: ObservableObject {
 
     private func openAICompatibleProvider(named name: String) -> CLIProxyOpenAICompatibleProvider? {
         openAICompatibleProviders.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private func keyedUpstream(
+        kind: CLIProxyUpstreamKind,
+        identity: CLIProxyKeyedUpstreamIdentity
+    ) -> CLIProxyKeyedUpstream? {
+        let entries = keyedUpstreams[kind] ?? []
+        return identity.matchIndex(in: entries.map { (apiKey: $0.apiKey, baseURL: $0.baseURL) })
+            .map { entries[$0] }
+    }
+
+    private func keyedUpstream(for file: CLIProxyAuthFile) -> CLIProxyKeyedUpstream? {
+        guard let kind = file.keyedUpstreamKind else { return nil }
+        return keyedUpstreams[kind]?.first {
+            CLIProxyAuthFile.keyedRuntimeName(kind: kind, identity: $0.identity) == file.name
+        }
+    }
+
+    /// Entry index → linked API provider name, for rows CPA stores without a name.
+    private func linkedLabels(kind: CLIProxyUpstreamKind, entries: [CLIProxyKeyedUpstream]) -> [Int: String] {
+        let pairs = entries.map { (apiKey: $0.apiKey, baseURL: $0.baseURL) }
+        var labels: [Int: String] = [:]
+        for (providerID, link) in APIProviderCPALinkStore.shared.links where link.kind == kind {
+            guard let index = link.identity?.matchIndex(in: pairs) else { continue }
+            labels[index] = APIProviderStore.shared.provider(id: providerID)?.displayName ?? link.name
+        }
+        return labels
+    }
+
+    private static func models(
+        for entry: CLIProxyKeyedUpstream,
+        kind: CLIProxyUpstreamKind,
+        ownedBy owner: String
+    ) -> [CLIProxyModel] {
+        normalizedModels(entry.models.map { model in
+            let id = model.alias.nilIfBlank ?? model.name
+            return CLIProxyModel(
+                id: id,
+                displayName: id == model.name ? nil : model.name,
+                type: kind.rawValue,
+                ownedBy: owner
+            )
+        })
     }
 
     private static func models(for provider: CLIProxyOpenAICompatibleProvider) -> [CLIProxyModel] {

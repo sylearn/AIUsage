@@ -45,6 +45,16 @@ enum APIFormat: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// CPA 中承载该格式的原生上游列表：openai-compatibility 只会请求上游 /chat/completions，
+    /// Responses 必须落到 codex-api-key 才能原样走 /responses，Anthropic 落到 claude-api-key。
+    var cpaUpstreamKind: CLIProxyUpstreamKind {
+        switch self {
+        case .openAIChatCompletions: return .openAICompatibility
+        case .openAIResponses: return .codex
+        case .anthropic: return .claude
+        }
+    }
+
     /// 映射到 OpenAI 上游接口模式（Anthropic 格式无对应，返回 nil）。
     var openAIUpstreamAPI: OpenAIUpstreamAPI? {
         switch self {
@@ -105,7 +115,7 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
     case codex
     case claude
     case openCode
-    /// CPA 网关的 OpenAI 兼容上游池（非本地代理节点）。
+    /// CPA 网关的 API 上游池（非本地代理节点）。
     case cpa
 
     var id: String { rawValue }
@@ -122,15 +132,12 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// 兼容性：Codex 上游锁定 Responses；CPA 首期仅 OpenAI 兼容（Chat / Responses）；
-    /// Claude/OpenCode 三格式皆可（Claude：OpenAI→转换代理，Anthropic→透传）。
+    /// 兼容性：Codex 上游锁定 Responses；Claude/OpenCode 三格式皆可（Claude：OpenAI→转换代理，
+    /// Anthropic→透传）；CPA 三格式各有原生上游列表（见 APIFormat.cpaUpstreamKind）。
     func supports(_ format: APIFormat) -> Bool {
         switch self {
         case .codex: return format == .openAIResponses
-        case .claude: return true
-        case .openCode: return true
-        case .cpa:
-            return format == .openAIChatCompletions || format == .openAIResponses
+        case .claude, .openCode, .cpa: return true
         }
     }
 
@@ -142,11 +149,6 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
             return AppSettings.shared.t(
                 "Codex only speaks the OpenAI Responses API upstream.",
                 "Codex 上游仅支持 OpenAI Responses 接口。"
-            )
-        case .cpa:
-            return AppSettings.shared.t(
-                "CPA API upstream currently accepts OpenAI-compatible formats only.",
-                "CPA 的 API 上游目前仅支持 OpenAI 兼容格式。"
             )
         default:
             return AppSettings.shared.t("Incompatible format.", "格式不兼容。")

@@ -283,6 +283,26 @@ nonisolated struct CLIProxyManagementClient: Sendable {
         }
     }
 
+    /// Rewrites only `base-url` on the named entries; every other raw field
+    /// (keys, models, headers, fields AIUsage does not model) is kept as-is.
+    func setOpenAICompatibleProviderBaseURLs(_ baseURLsByName: [String: String]) async throws {
+        let updates = Dictionary(
+            baseURLsByName.map { ($0.key.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), $0.value) },
+            uniquingKeysWith: { _, last in last }
+        )
+        guard !updates.isEmpty else { return }
+        try await mutateOpenAICompatibleProviders { providers in
+            for index in providers.indices {
+                let name = ((providers[index]["name"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                if let baseURL = updates[name] {
+                    providers[index]["base-url"] = baseURL
+                }
+            }
+        }
+    }
+
     func listOpenAICompatibleProviders() async throws -> [CLIProxyOpenAICompatibleProvider] {
         let response: OpenAICompatResponse = try await request(
             method: "GET",
@@ -319,6 +339,149 @@ nonisolated struct CLIProxyManagementClient: Sendable {
         )
     }
 
+    /// Like `deleteOpenAICompatibleProvider`, but an entry that is already gone is not an error.
+    func removeOpenAICompatibleProviderIfPresent(name: String) async throws {
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return }
+        try await mutateOpenAICompatibleProviders { providers in
+            providers.removeAll {
+                (($0["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized
+            }
+        }
+    }
+
+    // MARK: - codex-api-key / claude-api-key
+
+    func listKeyedUpstreams(_ kind: CLIProxyUpstreamKind) async throws -> [CLIProxyKeyedUpstream] {
+        let entries = try await keyedUpstreamEntries(kind)
+        do {
+            return try entries.map {
+                try JSONDecoder().decode(
+                    CLIProxyKeyedUpstream.self,
+                    from: JSONSerialization.data(withJSONObject: $0)
+                )
+            }
+        } catch {
+            throw CLIProxyGatewayError.invalidResponse(error.localizedDescription)
+        }
+    }
+
+    /// Writes one keyed entry in place of the entry `identity` points at (or,
+    /// without one, an entry that already has this key and base URL) and of
+    /// any exact key + base URL duplicate. Fields AIUsage does not model
+    /// (headers, proxy-url, cloaking switches, per-model options such as
+    /// thinking levels) are carried over from the replaced entry; `seed` only
+    /// fills an entry that replaces nothing.
+    func upsertKeyedUpstream(
+        _ kind: CLIProxyUpstreamKind,
+        apiKey: String,
+        baseURL: String,
+        modelNames: [String],
+        replacing identity: CLIProxyKeyedUpstreamIdentity?,
+        seed: CLIProxyKeyedUpstreamSeed? = nil
+    ) async throws {
+        try await mutateKeyedUpstreams(kind) { entries in
+            let pairs = Self.keyedPairs(entries)
+            let newIdentity = CLIProxyKeyedUpstreamIdentity(apiKey: apiKey, baseURL: baseURL)
+            let replacedIndex = identity?.matchIndex(in: pairs) ?? newIdentity.matchIndex(in: pairs)
+            let previous = replacedIndex.map { entries[$0] }
+
+            var entry = previous ?? [:]
+            entry["api-key"] = apiKey
+            entry["base-url"] = baseURL
+            let previousModels = (previous?["models"] as? [[String: Any]]) ?? []
+            entry["models"] = modelNames.map { name in
+                previousModels.first { ($0["name"] as? String) == name } ?? ["name": name]
+            }
+            if previous == nil, let seed {
+                if seed.priority != 0 { entry["priority"] = seed.priority }
+                if !seed.prefix.isEmpty { entry["prefix"] = seed.prefix }
+                if let headers = seed.headers, !headers.isEmpty { entry["headers"] = headers }
+                if let proxyURL = seed.proxyURL, !proxyURL.isEmpty { entry["proxy-url"] = proxyURL }
+                if seed.disabled { entry["excluded-models"] = [CLIProxyKeyedUpstream.disabledMarker] }
+            }
+
+            var removed = Set<Int>()
+            if let replacedIndex { removed.insert(replacedIndex) }
+            for index in pairs.indices where CLIProxyKeyedUpstreamIdentity(
+                apiKey: pairs[index].apiKey,
+                baseURL: pairs[index].baseURL
+            ) == newIdentity {
+                removed.insert(index)
+            }
+            let insertionIndex = removed.min() ?? entries.count
+            var updated: [[String: Any]] = []
+            for (index, existing) in entries.enumerated() {
+                if index == insertionIndex { updated.append(entry) }
+                if !removed.contains(index) { updated.append(existing) }
+            }
+            if insertionIndex >= entries.count { updated.append(entry) }
+            entries = updated
+        }
+    }
+
+    /// Missing entries are ignored so repeated cleanup stays idempotent.
+    func deleteKeyedUpstream(_ kind: CLIProxyUpstreamKind, identity: CLIProxyKeyedUpstreamIdentity) async throws {
+        try await mutateKeyedUpstreams(kind) { entries in
+            if let index = identity.matchIndex(in: Self.keyedPairs(entries)) {
+                entries.remove(at: index)
+            }
+        }
+    }
+
+    func setKeyedUpstreamDisabled(
+        _ kind: CLIProxyUpstreamKind,
+        identity: CLIProxyKeyedUpstreamIdentity,
+        disabled: Bool
+    ) async throws {
+        try await mutateKeyedUpstreams(kind) { entries in
+            guard let index = identity.matchIndex(in: Self.keyedPairs(entries)) else {
+                throw CLIProxyGatewayError.configuration("the API key entry no longer exists in CPA")
+            }
+            var excluded = (entries[index]["excluded-models"] as? [String]) ?? []
+            excluded.removeAll { $0 == CLIProxyKeyedUpstream.disabledMarker }
+            if disabled { excluded.append(CLIProxyKeyedUpstream.disabledMarker) }
+            if excluded.isEmpty {
+                entries[index].removeValue(forKey: "excluded-models")
+            } else {
+                entries[index]["excluded-models"] = excluded
+            }
+        }
+    }
+
+    private static func keyedPairs(_ entries: [[String: Any]]) -> [(apiKey: String, baseURL: String)] {
+        entries.map { (apiKey: ($0["api-key"] as? String) ?? "", baseURL: ($0["base-url"] as? String) ?? "") }
+    }
+
+    private func keyedUpstreamEntries(_ kind: CLIProxyUpstreamKind) async throws -> [[String: Any]] {
+        guard CLIProxyUpstreamKind.keyedKinds.contains(kind) else {
+            throw CLIProxyGatewayError.configuration("\(kind.rawValue) is not an API key list")
+        }
+        let data = try await requestData(method: "GET", path: kind.managementPath)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw CLIProxyGatewayError.invalidResponse("invalid \(kind.rawValue) response")
+        }
+        guard let value = root[kind.rawValue], !(value is NSNull) else { return [] }
+        guard let entries = value as? [[String: Any]] else {
+            throw CLIProxyGatewayError.invalidResponse("invalid \(kind.rawValue) response")
+        }
+        return entries
+    }
+
+    private func mutateKeyedUpstreams(
+        _ kind: CLIProxyUpstreamKind,
+        _ update: (inout [[String: Any]]) throws -> Void
+    ) async throws {
+        var entries = try await keyedUpstreamEntries(kind)
+        try update(&entries)
+        // auth-index is a runtime value CPA reports, not configuration.
+        for index in entries.indices { entries[index].removeValue(forKey: "auth-index") }
+        guard JSONSerialization.isValidJSONObject(entries) else {
+            throw CLIProxyGatewayError.invalidResponse("\(kind.rawValue) configuration is not valid JSON")
+        }
+        let body = try JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys])
+        let _: EmptyResponse = try await request(method: "PUT", path: kind.managementPath, body: body)
+    }
     private func mutateOpenAICompatibleProviders(
         _ update: (inout [[String: Any]]) throws -> Void
     ) async throws {
@@ -499,6 +662,16 @@ nonisolated struct CLIProxyManagementClient: Sendable {
 }
 
 nonisolated private struct EmptyResponse: Decodable { init() {} }
+
+/// Settings carried into a brand-new keyed entry, e.g. from the
+/// openai-compatibility entry it replaces when a provider moves lists.
+nonisolated struct CLIProxyKeyedUpstreamSeed: Sendable {
+    var priority = 0
+    var prefix = ""
+    var headers: [String: String]?
+    var proxyURL: String?
+    var disabled = false
+}
 
 /// Small Codable bridge used only for a two-field JSON request body.
 nonisolated private enum AnyCodable: Codable {

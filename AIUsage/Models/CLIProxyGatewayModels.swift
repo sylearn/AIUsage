@@ -508,6 +508,45 @@ nonisolated struct CLIProxyAuthFile: Codable, Identifiable, Equatable, Sendable 
         recentRequests = []
     }
 
+    init(keyedUpstream entry: CLIProxyKeyedUpstream, kind: CLIProxyUpstreamKind, label displayLabel: String?) {
+        let identity = entry.identity
+        let trimmedLabel = displayLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedLabel = trimmedLabel.isEmpty ? entry.maskedLabel : trimmedLabel
+        id = "\(kind.rawValue):\(identity.stableID)"
+        authIndex = entry.authIndex
+        name = Self.keyedRuntimeName(kind: kind, identity: identity)
+        type = kind.rawValue
+        provider = kind.rawValue
+        label = resolvedLabel
+        email = nil
+        status = entry.isDisabled ? "disabled" : "ready"
+        statusMessage = nil
+        disabled = entry.isDisabled
+        unavailable = false
+        runtimeOnly = true
+        source = "config"
+        path = nil
+        size = nil
+        modTime = nil
+        updatedAt = nil
+        createdAt = nil
+        lastRefresh = nil
+        nextRetryAfter = nil
+        projectID = nil
+        accountType = kind.rawValue
+        account = resolvedLabel
+        priority = entry.priority
+        note = nil
+        websockets = nil
+        success = 0
+        failed = 0
+        recentRequests = []
+    }
+
+    static func keyedRuntimeName(kind: CLIProxyUpstreamKind, identity: CLIProxyKeyedUpstreamIdentity) -> String {
+        "\(kind.rawValue)-\(identity.stableID).runtime"
+    }
+
     var displayProvider: String { provider ?? type ?? "unknown" }
     /// Runtime identities (for example Gemini CLI project routes) carry the
     /// discriminating project name in `label`. Prefer it so sheets, flashes,
@@ -519,6 +558,13 @@ nonisolated struct CLIProxyAuthFile: Codable, Identifiable, Equatable, Sendable 
         let value = (provider ?? type ?? "").lowercased()
         return runtimeOnly && (value == "openai-compatibility" || value.hasPrefix("openai-compatible-"))
     }
+    /// Synthesized row for a `codex-api-key` / `claude-api-key` entry.
+    var keyedUpstreamKind: CLIProxyUpstreamKind? {
+        guard runtimeOnly else { return nil }
+        return CLIProxyUpstreamKind(runtimeProviderID: provider ?? type ?? "")
+    }
+    /// Any upstream that lives in CPA's config file rather than an auth file.
+    var isAPIConfigRuntime: Bool { isOpenAICompatibleRuntime || keyedUpstreamKind != nil }
 }
 
 /// Raw result returned by CPA's credential-scoped management request. The body
@@ -1040,6 +1086,131 @@ nonisolated struct CLIProxyOpenAICompatibleProvider: Codable, Equatable, Sendabl
         models = try container.decodeIfPresent([Model].self, forKey: .models) ?? []
         headers = try container.decodeIfPresent([String: String].self, forKey: .headers)
         disableCooling = try container.decodeIfPresent(Bool.self, forKey: .disableCooling) ?? false
+    }
+}
+
+/// CPA keeps one config list per upstream wire protocol, and the list picks
+/// the executor: `openai-compatibility` always calls `{base-url}/chat/completions`
+/// (a Responses request is translated to Chat first), `codex-api-key` calls
+/// `{base-url}/responses` natively, and `claude-api-key` calls `{base-url}/v1/messages`.
+nonisolated enum CLIProxyUpstreamKind: String, Codable, CaseIterable, Sendable {
+    case openAICompatibility = "openai-compatibility"
+    case codex = "codex-api-key"
+    case claude = "claude-api-key"
+
+    /// Lists whose entries are identified by API key instead of a name.
+    static let keyedKinds: [CLIProxyUpstreamKind] = [.codex, .claude]
+
+    init?(runtimeProviderID value: String) {
+        switch value.lowercased() {
+        case Self.codex.rawValue: self = .codex
+        case Self.claude.rawValue: self = .claude
+        default: return nil
+        }
+    }
+
+    var managementPath: String { "v0/management/\(rawValue)" }
+}
+
+/// Locates a keyed CPA entry without persisting its API key: only a SHA-256
+/// digest of the key and the base URL it was written with are kept.
+nonisolated struct CLIProxyKeyedUpstreamIdentity: Codable, Hashable, Sendable {
+    let apiKeySHA256: String
+    let baseURL: String
+
+    init(apiKey: String, baseURL: String) {
+        apiKeySHA256 = Self.digest(apiKey)
+        self.baseURL = Self.normalizedBaseURL(baseURL)
+    }
+
+    /// Stable, key-free discriminator for synthesized auth-pool rows.
+    var stableID: String {
+        let digest = SHA256.hash(data: Data("\(apiKeySHA256)|\(baseURL)".utf8))
+        return String(digest.map { String(format: "%02x", $0) }.joined().prefix(16))
+    }
+
+    /// Prefers an exact key + base URL match. When the base URL was edited
+    /// inside CPA, the only entry with the same key is still recognized.
+    func matchIndex(in entries: [(apiKey: String, baseURL: String)]) -> Int? {
+        let sameKey = entries.indices.filter { Self.digest(entries[$0].apiKey) == apiKeySHA256 }
+        if let exact = sameKey.first(where: { Self.normalizedBaseURL(entries[$0].baseURL) == baseURL }) {
+            return exact
+        }
+        return sameKey.count == 1 ? sameKey[0] : nil
+    }
+
+    static func digest(_ apiKey: String) -> String {
+        let normalized = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SHA256.hash(data: Data(normalized.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func normalizedBaseURL(_ value: String) -> String {
+        var normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        while normalized.hasSuffix("/") { normalized.removeLast() }
+        return normalized.lowercased()
+    }
+}
+
+/// One `codex-api-key` / `claude-api-key` entry as listed by the Management API.
+/// These entries have no name and no `disabled` flag.
+nonisolated struct CLIProxyKeyedUpstream: Decodable, Equatable, Sendable {
+    let apiKey: String
+    let baseURL: String
+    let priority: Int?
+    let prefix: String?
+    let models: [CLIProxyOpenAICompatibleProvider.Model]
+    let excludedModels: [String]
+    let authIndex: String?
+
+    /// `excluded-models: ["*"]` makes CPA drop every model of the key, which is
+    /// the only way to pause such an entry without deleting it.
+    static let disabledMarker = "*"
+
+    enum CodingKeys: String, CodingKey {
+        case priority, prefix, models
+        case apiKey = "api-key"
+        case baseURL = "base-url"
+        case excludedModels = "excluded-models"
+        case authIndex = "auth-index"
+    }
+
+    init(
+        apiKey: String,
+        baseURL: String,
+        priority: Int? = nil,
+        prefix: String? = nil,
+        models: [CLIProxyOpenAICompatibleProvider.Model] = [],
+        excludedModels: [String] = [],
+        authIndex: String? = nil
+    ) {
+        self.apiKey = apiKey
+        self.baseURL = baseURL
+        self.priority = priority
+        self.prefix = prefix
+        self.models = models
+        self.excludedModels = excludedModels
+        self.authIndex = authIndex
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        apiKey = try container.decode(String.self, forKey: .apiKey)
+        baseURL = container.lossyString(forKey: .baseURL) ?? ""
+        priority = container.lossyInt(forKey: .priority)
+        prefix = container.lossyString(forKey: .prefix)
+        models = (try? container.decodeIfPresent([CLIProxyOpenAICompatibleProvider.Model].self, forKey: .models)) ?? []
+        excludedModels = (try? container.decodeIfPresent([String].self, forKey: .excludedModels)) ?? []
+        authIndex = container.lossyString(forKey: .authIndex)
+    }
+
+    var identity: CLIProxyKeyedUpstreamIdentity { .init(apiKey: apiKey, baseURL: baseURL) }
+    var isDisabled: Bool { excludedModels.contains(Self.disabledMarker) }
+
+    /// `host · …abcd`, enough to tell keys apart without revealing them.
+    var maskedLabel: String {
+        let host = URL(string: baseURL.trimmingCharacters(in: .whitespacesAndNewlines))?.host ?? baseURL
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.count > 8 ? "\(host) · …\(key.suffix(4))" : host
     }
 }
 

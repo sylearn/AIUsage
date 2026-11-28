@@ -179,7 +179,7 @@ CPA 网关 · CLIProxyAPI
 账号中心的主数据源包含：
 
 1. CPA Management API 返回的 `CLIProxyAuthFile`；
-2. CPA `openai-compatibility` 配置实体（即使 `/auth-files` 暂未或不再返回 runtime record，也可启用、停用和删除）；
+2. CPA `openai-compatibility` 配置实体，以及由「API 提供商」写入的 `codex-api-key` / `claude-api-key` 条目（即使 `/auth-files` 暂未或不再返回 runtime record，也可启用、停用和删除；后两类没有 name 与 disabled 字段，停用通过 `excluded-models: ["*"]` 实现）；
 3. AIUsage 中具有受管 credential 且通过兼容性判断的 `CLIProxyAccountSyncCandidate`。
 
 已在 CPA 中存在且通过安全等价校验的同步副本只显示为一条 CPA 账号记录，并附加单向同步状态；只有尚未接入或 CPA 副本缺失的候选账号才作为独立行出现。refresh lineage 或持久设置不同的同身份副本不会为了视觉去重而删除，仍逐条显示并给出保留警告。完整的稳定原生身份是首选关联依据；旧清单的 `authFileName + providerId + credentialId` 与确定性文件名只作为向后兼容和诊断回退，不再独自决定同步状态。
@@ -402,7 +402,8 @@ struct CLIProxyAccountSyncRecord: Codable {
 能力边界：
 
 - **本轮已开放**：五个原生 OAuth、动态 Provider 插件安装/启用/OAuth、OpenAI-compatible API Key 上游、auth JSON、AIUsage 单向接入；
-- **尚未开放为通用表单**：CPA 各类专用 `gemini-api-key`、`claude-api-key`、`codex-api-key`、`vertex-api-key` 的完整增删改 UI；
+- **「API 提供商」分发到 CPA 按接口格式选列表**：Chat Completions → `openai-compatibility`，OpenAI Responses → `codex-api-key`，Anthropic → `claude-api-key`。`openai-compatibility` 会把 Responses 请求先转成 Chat Completions，OpenAI 在该路径上拒绝 function tools 与 `reasoning_effort` 同时出现，所以 Responses 提供商必须走 `codex-api-key` 的原生 `/responses`。base-url 规则：前两类写 `/v1` 根，`claude-api-key` 写 `/v1` 之前的部分。后两类条目没有 name，链接文件（v2）只保存 API Key 的 SHA-256 与 base-url 用于定位；旧版本写入 `openai-compatibility` 的 Responses 链接在刷新账号时自动迁移，CPA 侧 priority / prefix / headers / proxy-url / 停用状态随之带过去；
+- **尚未开放为通用表单**：CPA 各类专用 `gemini-api-key`、`claude-api-key`、`codex-api-key`、`vertex-api-key` 的手工增删改 UI（上面的分发路径除外）；
 - **原因**：这些路由的 schema、替换语义和 secret 生命周期不同，不能用一个“API Key”表单猜测写入；
 - **扩展方式**：为每一类上游增加独立 typed model、先 GET 后变更、secret 脱敏、版本能力探测和 live 回归，再放入同一添加向导。
 

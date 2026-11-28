@@ -3,9 +3,10 @@ import SwiftUI
 import QuotaBackend
 
 // MARK: - API Provider Distributor
-// 把「API 提供商」主配置分发到 Codex / Claude / OpenCode 本地代理，以及 CPA 的 OpenAI 兼容上游：
+// 把「API 提供商」主配置分发到 Codex / Claude / OpenCode 本地代理，以及 CPA 的原生上游：
 //   - 分发即生成各代理的「链接节点」（携带 linkedProviderId），按目标去重 upsert。
-//   - CPA：写入 openai-compatibility，并用 APIProviderCPALinkStore 维护 providerId→name 映射。
+//   - CPA：按接口格式写入 openai-compatibility / codex-api-key / claude-api-key，
+//     并用 APIProviderCPALinkStore 记录 providerId→条目的映射。
 //   - 主配置变更时，链接节点里未被 overriddenKeys 标记的共享字段跟随同步；代理专属字段本地独立。
 //   - 取消分发某代理 = 删除该代理下的链接节点；解除链接 = 链接节点转为普通独立节点。
 // Codex/Claude 节点经 ProxyViewModel（落 ~/.config/aiusage/profiles），OpenCode 经 OpenCodeNodeStore。
@@ -180,13 +181,12 @@ final class APIProviderDistributor {
     }
 
     private func upsertCPAChild(_ provider: APIProvider) async {
-        let existingName = cpaLinks.cpaName(for: provider.id)
         do {
-            let name = try await gateway.upsertOpenAICompatibleProvider(
+            let link = try await gateway.upsertAPIProviderUpstream(
                 fromAPIProvider: provider,
-                existingCPAName: existingName
+                existingLink: cpaLinks.link(for: provider.id)
             )
-            cpaLinks.setLink(providerId: provider.id, cpaName: name)
+            cpaLinks.setLink(providerId: provider.id, link: link)
         } catch {
             gateway.lastError = error.localizedDescription
         }
@@ -226,9 +226,9 @@ final class APIProviderDistributor {
                 }
             }
         case .cpa:
-            if let name = cpaLinks.cpaName(for: providerId) {
+            if let link = cpaLinks.link(for: providerId) {
                 do {
-                    try await gateway.deleteOpenAICompatibleProviderLinked(cpaName: name)
+                    try await gateway.deleteAPIProviderUpstream(link)
                 } catch {
                     gateway.lastError = error.localizedDescription
                 }

@@ -285,6 +285,11 @@ enum GatewayAccountListLogic {
             if ["openai-compatible", "openai_compatible"].contains(type.lowercased()) {
                 return "OpenAI Compatible"
             }
+            switch CLIProxyUpstreamKind(runtimeProviderID: type) {
+            case .codex: return "Responses"
+            case .claude: return "Anthropic"
+            default: break
+            }
             return type.capitalized
         }
         return nil

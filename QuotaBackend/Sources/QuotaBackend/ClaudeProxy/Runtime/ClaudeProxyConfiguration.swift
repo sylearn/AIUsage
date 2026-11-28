@@ -264,6 +264,22 @@ public struct ClaudeProxyConfiguration: Sendable {
         return trimmed
     }
 
+    /// The API root `OpenAICompatibleClient` actually calls: the normalized
+    /// base URL plus a `/v1` segment. For consumers that append endpoint paths
+    /// such as `/chat/completions` directly to a configured base URL.
+    public static func openAIVersionedBaseURL(_ url: String) -> String {
+        let normalized = normalizeOpenAIBaseURL(url)
+        guard !normalized.isEmpty else { return "" }
+        if var components = URLComponents(string: normalized) {
+            let segments = components.percentEncodedPath.split(separator: "/").map(String.init) + ["v1"]
+            components.percentEncodedPath = "/" + segments.joined(separator: "/")
+            if let string = components.string { return string }
+        }
+        var root = normalized
+        while root.hasSuffix("/") { root.removeLast() }
+        return root + "/v1"
+    }
+
     public func validate() throws {
         if upstreamAPIKey.isEmpty {
             throw ConfigurationError.missingAPIKey

@@ -273,7 +273,8 @@ struct GatewayProviderIcon: View {
 
     private var normalizedProviderID: String {
         switch providerID.lowercased() {
-        case "anthropic", "claude-code": "claude"
+        case "anthropic", "claude-code", "claude-api-key": "claude"
+        case "codex-api-key": "codex"
         case "chatgpt": "openai"
         case "gemini-cli", "aistudio": "gemini"
         case "github-copilot": "copilot"
@@ -402,7 +403,7 @@ extension CLIProxyAuthFile {
     var gatewaySourceTitle: String {
         if name.hasPrefix("aiusage-") { return L("From Subscription", "来自订阅") }
         if runtimeOnly {
-            return isOpenAICompatibleRuntime
+            return isAPIConfigRuntime
                 ? L("API configuration", "API 配置")
                 : L("Managed by the CPA plugin", "由 CPA 插件自动管理")
         }
@@ -415,7 +416,7 @@ extension CLIProxyAuthFile {
     var gatewaySourceShortTitle: String {
         if name.hasPrefix("aiusage-") { return "AIUsage" }
         if runtimeOnly {
-            return isOpenAICompatibleRuntime
+            return isAPIConfigRuntime
                 ? L("API config", "API 配置")
                 : L("Plugin project", "插件项目")
         }
@@ -443,6 +444,8 @@ func gatewayProviderDisplayName(_ providerID: String) -> String {
     case "gemini", "gemini-cli": "Gemini CLI"
     case "vertex": "Vertex AI"
     case "openai-compatibility": "OpenAI Compatibility"
+    case "codex-api-key": "Codex API Key"
+    case "claude-api-key": "Claude API Key"
     case "github-copilot", "copilot": "GitHub Copilot"
     case "qwen": "Qwen"
     case "iflow": "iFlow"
@@ -503,7 +506,7 @@ extension ProxyTarget {
         case .codex: "Responses"
         case .claude: "Code · Desktop · Science"
         case .openCode: "Responses"
-        case .cpa: L("OpenAI-compatible upstream", "OpenAI 兼容上游")
+        case .cpa: "Chat · Responses · Anthropic"
         }
     }
 }
