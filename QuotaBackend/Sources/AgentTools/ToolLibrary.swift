@@ -67,6 +67,19 @@ public actor ToolLibrary {
         kind == .mcp ? configURL(agent).path : skillRoot(agent).appendingPathComponent(name).path
     }
 
+    private func validateScope(_ agent: ToolAgent) throws {
+        let key: String
+        switch agent {
+        case .claude: key = "CLAUDE_CONFIG_DIR"
+        case .codex: key = "CODEX_HOME"
+        case .openCode: key = "XDG_CONFIG_HOME"
+        }
+        if let v = variables[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty,
+           !v.hasPrefix("/"), !v.hasPrefix("~/") {
+            throw LibraryIssue("Use an absolute directory for \(key).", "请为 \(key) 指定绝对目录。")
+        }
+    }
+
     private func receiptURL(_ path: String, _ name: String, _ agent: ToolAgent) -> URL {
         state.appendingPathComponent("receipts/" + ToolRules.digest(Data("\(agent.rawValue)\0\(path)\0\(name)".utf8)) + ".json")
     }
@@ -123,6 +136,7 @@ public actor ToolLibrary {
         for agent in ToolAgent.allCases {
             for kind in ToolKind.allCases {
                 do {
+                    try validateScope(agent)
                     if kind == .mcp {
                         let url = configURL(agent)
                         let docs = agent == .openCode ? try openCodeLayers() : [(url.path, try MCPDocument(read(url), agent: agent, modern: false))]
@@ -158,6 +172,7 @@ public actor ToolLibrary {
     }
 
     public func preview(_ tool: LibraryTool, agent: ToolAgent, bundle: SkillBundle? = nil) throws -> ToolChange {
+        try validateScope(agent)
         guard ToolRules.name(tool.name) else { throw LibraryIssue.unsafe }
         let path = destination(agent, kind: tool.kind, name: tool.name)
         let url = URL(fileURLWithPath: path), marker = UUID()
@@ -195,6 +210,7 @@ public actor ToolLibrary {
     }
 
     public func previewRemoval(_ item: ToolInstall) throws -> ToolChange {
+        try validateScope(item.agent)
         guard ToolRules.name(item.name), item.path == destination(item.agent, kind: item.kind, name: item.name),
               let r = try receipt(item.path, item.name, item.agent) else { throw LibraryIssue.external }
         let url = URL(fileURLWithPath: item.path)
@@ -261,6 +277,13 @@ public actor ToolLibrary {
 
     private func safeParents(_ url: URL) throws {
         let parent = url.deletingLastPathComponent().standardizedFileURL
+        // resolvingSymlinksInPath 对尚不存在的后缀不能保证解析每一级；
+        // 新建 skills/ 或收据目录前也要检查已存在的上级。
+        var cursor = parent
+        while cursor.path != home.path && cursor.path != "/" {
+            if (try? fm.destinationOfSymbolicLink(atPath: cursor.path)) != nil { throw LibraryIssue.unsafe }
+            cursor.deleteLastPathComponent()
+        }
         guard parent.resolvingSymlinksInPath().path == parent.path else { throw LibraryIssue.unsafe }
         try fm.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }

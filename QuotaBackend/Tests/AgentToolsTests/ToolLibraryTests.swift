@@ -158,6 +158,18 @@ final class ToolLibraryTests: XCTestCase {
         await rejects { _ = try await lib.preview(mcp, agent: .claude) }
     }
 
+    func testMissingChildUnderLinkedDirectoryAndRelativeOverridesDoNotWrite() async throws {
+        let destination = home.appendingPathComponent("external")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: home.appendingPathComponent(".agents"), withDestinationURL: destination)
+        let (tool, bundle) = try fixtureSkill()
+        let lib = library(), plan = try await lib.preview(tool, agent: .codex, bundle: bundle)
+        await rejects { try await lib.apply(plan) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("skills").path))
+        let relative = library(["CLAUDE_CONFIG_DIR": "profile"])
+        await rejects { _ = try await relative.preview(mcp, agent: .claude) }
+    }
+
     func testCatalogSearchDoesNotDiscardUnsupportedEntriesOrInjectArguments() async throws {
         let data = Data(#"{"servers":[{"server":{"name":"demo/secured","remotes":[{"url":"https://fixture.org","type":"streamable-http","headers":[{"isRequired":true}]}]}},{"server":{"name":"demo/available","remotes":[{"type":"streamable-http","url":"https://fixture.org/mcp"}]}}]}"#.utf8)
         let rows = try await ToolCatalog.search("hello & world", kind: .mcp) { url, _ in

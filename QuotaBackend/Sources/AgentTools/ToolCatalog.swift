@@ -95,7 +95,7 @@ public enum ToolCatalog {
             let slug = String(last.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") ? $0 : "-" }.prefix(96))
             guard ToolRules.name(slug) else { return nil }
             let remote = s.remotes?.first { r in
-                r.type == "streamable-http" && ToolRules.https(r.url) && !(r.headers ?? []).contains { $0.isRequired == true || $0.value != nil }
+                r.type == "streamable-http" && ToolRules.https(r.url) && (r.headers ?? []).isEmpty
             }
             return .init(slug, title: s.title ?? last, summary: s.description ?? "", source: s.name, kind: .mcp,
                          payload: remote.map { .http($0.url) } ?? s.packages?.compactMap(\.payload).first ?? .unavailable("manual"))
