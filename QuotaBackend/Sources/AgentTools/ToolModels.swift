@@ -229,3 +229,20 @@ struct SkillFrontMatter {
         return value
     }
 }
+
+/// 一次批量纳管：每个可纳管的物理位置一项预览；不能纳管的列出原因。纳管只写收据，不改任何配置或文件。
+public struct ToolBatch: Identifiable, Sendable {
+    public struct Skipped: Identifiable, Sendable {
+        public let item: ToolInstall, issue: LibraryIssue
+        public var id: String { item.location }
+    }
+    public let id = UUID()
+    public let changes: [ToolChange]
+    public let skipped: [Skipped]
+}
+
+public struct ToolBatchResult: Sendable {
+    public struct Failure: Sendable { public let change: ToolChange, issue: LibraryIssue }
+    public internal(set) var applied: [ToolChange] = []
+    public internal(set) var failed: [Failure] = []
+}

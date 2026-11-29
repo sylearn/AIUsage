@@ -494,6 +494,31 @@ public actor ToolLibrary {
         return change
     }
 
+    /// 批量纳管的预览：同一物理位置只取一次；已托管或登记后被修改的不在此列。
+    public func previewAdoptions(_ items: [ToolInstall]) -> ToolBatch {
+        var changes: [ToolChange] = [], skipped: [ToolBatch.Skipped] = [], seen = Set<String>()
+        for item in items where item.state == .external && seen.insert(item.location).inserted {
+            switch item.nextAction {
+            case .adopt:
+                do { changes.append(try previewAdoption(item)) }
+                catch { skipped.append(.init(item: item, issue: issue(error))) }
+            case .unavailable(let reason): skipped.append(.init(item: item, issue: reason))
+            case .remove: continue
+            }
+        }
+        return ToolBatch(changes: changes, skipped: skipped)
+    }
+
+    /// 逐项提交，每项各自核对；某一项在预览后变了只跳过它，其余照常登记。
+    public func applyAll(_ batch: ToolBatch) -> ToolBatchResult {
+        var result = ToolBatchResult()
+        for change in batch.changes {
+            do { try apply(change); result.applied.append(change) }
+            catch { result.failed.append(.init(change: change, issue: issue(error))) }
+        }
+        return result
+    }
+
     public func previewRemoval(_ item: ToolInstall) throws -> ToolChange {
         if let blocker = item.blocker { throw blocker }
         try validateExisting(agent: item.agent, kind: item.kind, name: item.name, path: item.path, scope: item.scope)

@@ -220,3 +220,64 @@ final class ToolReviewRegressionTests: XCTestCase {
         XCTAssertEqual(partial.failures.map(\.0), [.skill])
     }
 }
+
+/// 一键纳管：首次使用时把已有工具一次登记，任何配置或文件都不改动。
+final class ToolBatchAdoptionTests: XCTestCase {
+    private var home: URL!
+    private let fm = FileManager.default
+    override func setUpWithError() throws {
+        home = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString).resolvingSymlinksInPath()
+        try fm.createDirectory(at: home, withIntermediateDirectories: true)
+    }
+    override func tearDownWithError() throws { try fm.removeItem(at: home) }
+    private func write(_ relative: String, _ text: String) throws {
+        let url = home.appendingPathComponent(relative)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+    /// 夹具中除 AIUsage 自己的状态目录外所有文件的内容快照。
+    private func snapshot() throws -> [String: Data] {
+        var files: [String: Data] = [:]
+        let enumerator = fm.enumerator(at: home, includingPropertiesForKeys: [.isRegularFileKey])!
+        for case let url as URL in enumerator where !url.path.contains("/.config/aiusage/") {
+            if (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true { files[url.path] = try Data(contentsOf: url) }
+        }
+        return files
+    }
+
+    func testAdoptAllRegistersEveryUnmanagedLocationWithoutChangingFiles() async throws {
+        try write(".claude.json", #"{"mcpServers":{"github":{"type":"http","url":"https://api.example.com/mcp"},"files":{"command":"npx","args":["-y","fs"]}},"projects":{"/work":{"mcpServers":{"db":{"command":"db"}}}}}"#)
+        try write(".codex/config.toml", "[mcp_servers.docs]\nurl = \"https://docs.example.com/mcp\"\n")
+        try write(".agents/skills/review/SKILL.md", "---\nname: review\ndescription: r\n---\n")
+        try write(".claude/skills/notes/SKILL.md", "# no front matter\n")
+        let before = try snapshot()
+        let lib = ToolLibrary(home: home, variables: [:])
+        let inventory = await lib.inventory()
+        let batch = await lib.previewAdoptions(inventory.locations)
+        XCTAssertEqual(Set(batch.changes.map(\.name)), ["github", "files", "docs", "review", "notes"])
+        XCTAssertEqual(batch.skipped.map(\.item.name), ["db"], "项目级条目保持只读并说明原因")
+        XCTAssertEqual(batch.changes.first { $0.name == "review" }?.affectedAgents, [.codex, .openCode], "共享目录只登记一次并列出全部使用者")
+
+        let result = await lib.applyAll(batch)
+        XCTAssertEqual(result.applied.count, 5)
+        XCTAssertTrue(result.failed.isEmpty)
+        XCTAssertEqual(try snapshot(), before, "纳管不得改动任何配置或文件")
+        let after = await lib.inventory()
+        XCTAssertEqual(after.locations.filter { $0.state == .managed }.count, 5)
+        XCTAssertTrue(after.entries.filter { $0.name == "review" }.allSatisfy { $0.state == .managed })
+        let again = await lib.previewAdoptions(after.locations)
+        XCTAssertTrue(again.changes.isEmpty)
+    }
+
+    func testAdoptAllSkipsOnlyTheEntryThatChangedAfterPreview() async throws {
+        try write(".claude.json", #"{"mcpServers":{"a":{"command":"a"},"b":{"command":"b"}}}"#)
+        let lib = ToolLibrary(home: home, variables: [:])
+        let batch = await lib.previewAdoptions(await lib.inventory().locations)
+        try write(".claude.json", #"{"mcpServers":{"a":{"command":"a"},"b":{"command":"changed"}}}"#)
+        let result = await lib.applyAll(batch)
+        XCTAssertEqual(result.applied.map(\.name), ["a"])
+        XCTAssertEqual(result.failed.map(\.change.name), ["b"])
+        let states = await lib.inventory().locations.map { "\($0.name):\($0.state.rawValue)" }
+        XCTAssertEqual(states, ["a:managed", "b:external"])
+    }
+}
