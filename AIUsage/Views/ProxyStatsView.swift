@@ -20,7 +20,6 @@ struct ProxyStatsView: View {
     @State var contentWidth: CGFloat = 0
     @State var expandedModels: Set<String> = []
     @State var selectedModels: Set<String> = []
-    @State var activeHeatmapTooltip: HeatmapTooltipPresentation?
 
     // MARK: - Types
 
@@ -144,58 +143,45 @@ struct ProxyStatsView: View {
     // MARK: - Body
 
     var body: some View {
-        GeometryReader { viewport in
-            ZStack(alignment: .topLeading) {
-                VStack(spacing: 0) {
-                    if localProviders.isEmpty {
-                        emptyState
-                    } else {
-                        ScrollView {
-                            let ranked = rankedTrendSeries
-                            let colorMap = buildModelColorMap(from: ranked)
-                            LazyVStack(spacing: 16) {
-                                controlDeck
-                                if sourceFamily == .claude, effectiveTrack != .proxy,
-                                   let metric = claudeLocalProviders.flatMap(\.metrics).first(where: { ["Unverified Tokens", "待确认 Token"].contains($0.label) }) {
-                                    Text(L("History: \(metric.value) tokens awaiting source verification · excluded from totals",
-                                           "历史中 \(metric.value) Token 来源待确认 · 未计入合计"))
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                summaryStrip
-                                heatmapSection
-                                insightPanelsSection(colorMap: colorMap, sparklineMap: buildSparklineMap(from: ranked))
-                            }
-                            .padding(20)
-                            .background(
-                                GeometryReader { proxy in
-                                    Color.clear
-                                        .preference(key: StatsContentWidthKey.self, value: proxy.size.width)
-                                }
-                            )
+        VStack(spacing: 0) {
+            if localProviders.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    let ranked = rankedTrendSeries
+                    let colorMap = buildModelColorMap(from: ranked)
+                    LazyVStack(spacing: 16) {
+                        controlDeck
+                        if sourceFamily == .claude, effectiveTrack != .proxy,
+                           let metric = claudeLocalProviders.flatMap(\.metrics).first(where: { ["Unverified Tokens", "待确认 Token"].contains($0.label) }) {
+                            Text(L("History: \(metric.value) tokens awaiting source verification · excluded from totals",
+                                   "历史中 \(metric.value) Token 来源待确认 · 未计入合计"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        summaryStrip
+                        heatmapSection
+                        insightPanelsSection(colorMap: colorMap, sparklineMap: buildSparklineMap(from: ranked))
                     }
-                }
-
-                if let activeHeatmapTooltip {
-                    HeatmapFloatingTooltipLayer(
-                        presentation: activeHeatmapTooltip,
-                        containerSize: viewport.size
+                    .padding(20)
+                    .background(
+                        GeometryReader { proxy in
+                            Color.clear
+                                .preference(key: StatsContentWidthKey.self, value: proxy.size.width)
+                        }
                     )
-                    .id(activeHeatmapTooltip.identity)
-                    .zIndex(10_000)
                 }
             }
-            .coordinateSpace(name: HeatmapTooltipCoordinateSpace.name)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 热力图 tooltip 由悬停格经 anchorPreference 上报，本页 body 不持有悬停状态。
+        .heatmapTooltipOverlay()
         .appPageChrome(colorScheme)
         .onChange(of: familyRaw) { _, _ in
-            activeHeatmapTooltip = nil
             pruneSelectedModels()
         }
         .onChange(of: trackRaw) { _, _ in
-            activeHeatmapTooltip = nil
             pruneSelectedModels()
         }
         .onPreferenceChange(StatsContentWidthKey.self) { newWidth in
@@ -379,14 +365,7 @@ struct ProxyStatsView: View {
                     brandLabel: effectiveTrack == .combined ? "Claude" : "Claude · \(effectiveTrack.label)",
                     brandAsset: "claude",
                     accent: HeatmapBrandColor.claude(colorScheme),
-                    track: effectiveTrack,
-                    onTooltipChange: { presentation in
-                        if let presentation {
-                            activeHeatmapTooltip = presentation
-                        } else if activeHeatmapTooltip?.sourceID == "claude" {
-                            activeHeatmapTooltip = nil
-                        }
-                    }
+                    track: effectiveTrack
                 )
             }
             if showCodex && !codexLocalProviders.isEmpty {
@@ -395,14 +374,7 @@ struct ProxyStatsView: View {
                     brandLabel: codexHeatmapLabel,
                     brandAsset: "codex",
                     accent: HeatmapBrandColor.codex(colorScheme),
-                    track: effectiveTrack,
-                    onTooltipChange: { presentation in
-                        if let presentation {
-                            activeHeatmapTooltip = presentation
-                        } else if activeHeatmapTooltip?.sourceID == "codex" {
-                            activeHeatmapTooltip = nil
-                        }
-                    }
+                    track: effectiveTrack
                 )
             }
             if showOpenCode && !opencodeLocalProviders.isEmpty {
@@ -410,14 +382,7 @@ struct ProxyStatsView: View {
                     providers: opencodeLocalProviders,
                     brandLabel: "OpenCode",
                     brandAsset: "opencode",
-                    accent: HeatmapBrandColor.openCode(colorScheme),
-                    onTooltipChange: { presentation in
-                        if let presentation {
-                            activeHeatmapTooltip = presentation
-                        } else if activeHeatmapTooltip?.sourceID == "opencode" {
-                            activeHeatmapTooltip = nil
-                        }
-                    }
+                    accent: HeatmapBrandColor.openCode(colorScheme)
                 )
             }
             if showAntigravity && !antigravityLocalProviders.isEmpty {
@@ -425,14 +390,7 @@ struct ProxyStatsView: View {
                     providers: antigravityLocalProviders,
                     brandLabel: "Antigravity",
                     brandAsset: "antigravity",
-                    accent: HeatmapBrandColor.antigravity(colorScheme),
-                    onTooltipChange: { presentation in
-                        if let presentation {
-                            activeHeatmapTooltip = presentation
-                        } else if activeHeatmapTooltip?.sourceID == "antigravity" {
-                            activeHeatmapTooltip = nil
-                        }
-                    }
+                    accent: HeatmapBrandColor.antigravity(colorScheme)
                 )
             }
         }

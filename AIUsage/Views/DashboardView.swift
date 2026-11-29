@@ -4,45 +4,33 @@ struct DashboardView: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var refreshCoordinator: ProviderRefreshCoordinator
     @Environment(\.colorScheme) private var colorScheme
-    @State private var activeHeatmapTooltip: HeatmapTooltipPresentation?
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .topLeading) {
-                ScrollView {
-                    VStack(spacing: 22) {
-                        // 本地数据（概览/热力图/聚合）始终立即渲染，不再被网络刷新的全局骨架屏遮挡。
-                        if let error = refreshCoordinator.errorMessage {
-                            inlineErrorBanner(error)
-                        }
-
-                        overviewSection
-
-                        if !costTrackingProviders.isEmpty {
-                            heatmapSection
-                        } else if isAwaitingLocalStats {
-                            skeletonHeatmap
-                        }
-
-                        if !isAccountsModuleHidden {
-                            providersSection
-                        }
-                    }
-                    .padding()
+        ScrollView {
+            VStack(spacing: 22) {
+                // 本地数据（概览/热力图/聚合）始终立即渲染，不再被网络刷新的全局骨架屏遮挡。
+                if let error = refreshCoordinator.errorMessage {
+                    inlineErrorBanner(error)
                 }
 
-                if let activeHeatmapTooltip {
-                    HeatmapFloatingTooltipLayer(
-                        presentation: activeHeatmapTooltip,
-                        containerSize: proxy.size
-                    )
-                    .id(activeHeatmapTooltip.identity)
-                    .zIndex(10_000)
+                overviewSection
+
+                if !costTrackingProviders.isEmpty {
+                    heatmapSection
+                } else if isAwaitingLocalStats {
+                    skeletonHeatmap
+                }
+
+                if !isAccountsModuleHidden {
+                    providersSection
                 }
             }
-            .coordinateSpace(name: HeatmapTooltipCoordinateSpace.name)
-            .background(AppSurface.page(colorScheme))
+            .padding()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // 热力图 tooltip 由悬停格经 anchorPreference 上报，仪表盘 body 不持有悬停状态。
+        .heatmapTooltipOverlay()
+        .background(AppSurface.page(colorScheme))
     }
 
     /// 订阅账号模块被隐藏（设置 → 侧边栏可见性）时，仪表盘的额度告警区随之消失。
@@ -150,14 +138,7 @@ struct DashboardView: View {
             brandLabel: spec.label,
             brandAsset: spec.asset,
             accent: spec.accent,
-            weeks: dashboardHeatmapWeeks,
-            onTooltipChange: { presentation in
-                if let presentation {
-                    activeHeatmapTooltip = presentation
-                } else if activeHeatmapTooltip?.sourceID == spec.asset {
-                    activeHeatmapTooltip = nil
-                }
-            }
+            weeks: dashboardHeatmapWeeks
         )
     }
 

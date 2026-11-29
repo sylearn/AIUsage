@@ -1,6 +1,10 @@
 import SwiftUI
 
 // MARK: - Local Token Usage Heatmap
+// 渲染策略：整张网格由一个 Canvas 一次绘制（不再是 364 个带 onHover/shadow/动画的独立视图），
+// 悬停用单个 onContinuousHover 按坐标换算格子，高亮只叠一个小视图；
+// tooltip 位置经 anchorPreference 交给页面根层解析（见 heatmapTooltipOverlay），
+// 页面 body 不持有悬停状态，热力图也不读 frame(in:)，滚动与悬停都不会重建网格。
 
 struct LocalTokenUsageHeatmap: View {
     let providers: [ProviderData]
@@ -19,46 +23,10 @@ struct LocalTokenUsageHeatmap: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var hoveredCell: HeatmapCellID?
+    /// 当前悬停格（快照内绝对下标 + 所属快照 key）。只驱动本卡片的高亮层与 tooltip 偏好值。
+    @State private var hover: HeatmapHoverState?
     /// GeometryReader 本身没有内容固有高度；由实际格子尺寸回传精确高度，避免小格子仍占用最大网格高度。
     @State private var gridContentHeight: CGFloat = 108
-
-    /// tooltip 必须由页面根层统一绘制；LazyVGrid 单元格内部的 overlay 无法跨越后续网格行。
-    var onTooltipChange: ((HeatmapTooltipPresentation?) -> Void)? = nil
-
-    // MARK: - Data
-
-    /// 每日 Token 量聚合。直接使用 provider costSummary：Claude 为代理归档，
-    /// Codex 合计为代理归档 + 非代理 token-only 日志，单轨从 modelTimelines 后缀过滤。
-    private var dailyTotals: [Date: Int] {
-        let calendar = Calendar.current
-        var result: [Date: Int] = [:]
-
-        // 单轨：合计口径无分轨数据，改从带后缀的 modelTimelines 过滤汇总。
-        if track != .combined {
-            for provider in providers {
-                guard let timelines = provider.costSummary?.modelTimelines else { continue }
-                for series in timelines where track.matches(series.model) {
-                    for point in series.daily {
-                        guard let pointDate = point.resolvedDate, point.tokens > 0 else { continue }
-                        let day = calendar.startOfDay(for: pointDate)
-                        result[day, default: 0] += point.tokens
-                    }
-                }
-            }
-            return result
-        }
-
-        for provider in providers {
-            guard let daily = provider.costSummary?.timeline?.daily else { continue }
-            for point in daily {
-                guard let pointDate = point.resolvedDate, point.tokens > 0 else { continue }
-                let day = calendar.startOfDay(for: pointDate)
-                result[day, default: 0] += point.tokens
-            }
-        }
-        return result
-    }
 
     struct ModelDetail {
         let model: String
@@ -69,51 +37,172 @@ struct LocalTokenUsageHeatmap: View {
         var cacheCreateTokens: Int = 0
     }
 
-    private func modelBreakdown(for targetDate: Date) -> [ModelDetail] {
-        let calendar = Calendar.current
-        let targetDay = calendar.startOfDay(for: targetDate)
+    // MARK: - Snapshot
+    // 网格所需的一切（格子日期、token、色阶、月份、逐日模型明细）只在数据或日期变化时算一次，
+    // body 与悬停只做下标 / 字典访问。
 
-        var detailMap: [String: ModelDetail] = [:]
+    private struct HeatmapSnapshot {
+        let key: String
+        let hasData: Bool
+        let totalTokens: Int
+        let activeDayCount: Int
+        let maxDayTokens: (date: Date, tokens: Int)?
+        /// 以下数组按列主序展开：下标 = 周序号 * 7 + 行（行 0 = 周一）。
+        let dates: [Date]
+        let counts: [Int]
+        /// -1 = 未来日期；0 = 无用量；1...4 = 强度色阶。
+        let levels: [Int8]
+        let todayIndex: Int?
+        /// 每列首日（周一）所在月份，供月份标尺使用。
+        let columnMonths: [Int]
+        /// 日 → 模型明细（tooltip 用），悬停时直接取值，不再遍历全部 modelTimelines。
+        let modelsByDay: [Date: [ModelDetail]]
+    }
+
+    // 静态缓存按「本地日 + 周数 + 轨道 + provider 指纹(id@fetchedAt)」记忆：悬停 / 父视图重渲染时直接命中。
+    // 日键取本地零点（跨本地午夜即失效），保证「今天」高亮与网格起止日期不会陈旧。
+    private static var snapshotCache: [String: HeatmapSnapshot] = [:]
+
+    private var snapshotKey: String {
+        let today = Calendar.current.startOfDay(for: Date()).timeIntervalSinceReferenceDate
+        let fingerprint = providers
+            .map { "\($0.id)@\($0.fetchedAt ?? "-")" }
+            .sorted()
+            .joined(separator: ",")
+        return "\(Int(today))|\(weeks)|\(track.rawValue)|\(fingerprint)"
+    }
+
+    private var snapshot: HeatmapSnapshot {
+        let key = snapshotKey
+        if let cached = Self.snapshotCache[key] { return cached }
+        let snap = computeSnapshot(key: key)
+        if Self.snapshotCache.count > 16 { Self.snapshotCache.removeAll() }
+        Self.snapshotCache[key] = snap
+        return snap
+    }
+
+    private func computeSnapshot(key: String) -> HeatmapSnapshot {
+        let calendar = Calendar.current
+        let tokens = dailyTotals(calendar: calendar)
+        let values = tokens.values.filter { $0 > 0 }.sorted()
+        let thresholds: [Int]
+        if values.count < 2 {
+            thresholds = values.isEmpty ? [] : [values[0], values[0], values[0]]
+        } else {
+            func percentile(_ p: Double) -> Int {
+                let idx = Int((Double(values.count) - 1) * p)
+                return values[max(0, min(values.count - 1, idx))]
+            }
+            thresholds = [percentile(0.25), percentile(0.50), percentile(0.75)]
+        }
+
+        let today = calendar.startOfDay(for: Date())
+        let start = Self.gridStartDate(today: today, weeks: weeks, calendar: calendar)
+        let cellCount = weeks * 7
+        var dates: [Date] = []
+        var counts: [Int] = []
+        var levels: [Int8] = []
+        var columnMonths: [Int] = []
+        dates.reserveCapacity(cellCount)
+        counts.reserveCapacity(cellCount)
+        levels.reserveCapacity(cellCount)
+        columnMonths.reserveCapacity(weeks)
+        var todayIndex: Int?
+
+        for index in 0..<cellCount {
+            let date = calendar.date(byAdding: .day, value: index, to: start) ?? .distantPast
+            let isActive = date <= today
+            let count = isActive ? (tokens[date] ?? 0) : 0
+            dates.append(date)
+            counts.append(count)
+            levels.append(isActive ? Int8(Self.bin(for: count, thresholds: thresholds)) : -1)
+            if isActive && date == today { todayIndex = index }
+            if index % 7 == 0 { columnMonths.append(calendar.component(.month, from: date)) }
+        }
+
+        return HeatmapSnapshot(
+            key: key,
+            hasData: !tokens.isEmpty,
+            totalTokens: tokens.values.reduce(0, +),
+            activeDayCount: values.count,
+            maxDayTokens: tokens.max(by: { $0.value < $1.value }).map { ($0.key, $0.value) },
+            dates: dates,
+            counts: counts,
+            levels: levels,
+            todayIndex: todayIndex,
+            columnMonths: columnMonths,
+            modelsByDay: modelDetailsByDay(calendar: calendar)
+        )
+    }
+
+    /// 每日 Token 量聚合。直接使用 provider costSummary：Claude 为代理归档，
+    /// Codex 合计为代理归档 + 非代理 token-only 日志，单轨从 modelTimelines 后缀过滤。
+    private func dailyTotals(calendar: Calendar) -> [Date: Int] {
+        var result: [Date: Int] = [:]
+
+        // 单轨：合计口径无分轨数据，改从带后缀的 modelTimelines 过滤汇总。
+        if track != .combined {
+            for provider in providers {
+                guard let timelines = provider.costSummary?.modelTimelines else { continue }
+                for series in timelines where track.matches(series.model) {
+                    for point in series.daily {
+                        guard point.tokens > 0, let pointDate = point.resolvedDate else { continue }
+                        result[calendar.startOfDay(for: pointDate), default: 0] += point.tokens
+                    }
+                }
+            }
+            return result
+        }
+
+        for provider in providers {
+            guard let daily = provider.costSummary?.timeline?.daily else { continue }
+            for point in daily {
+                guard point.tokens > 0, let pointDate = point.resolvedDate else { continue }
+                result[calendar.startOfDay(for: pointDate), default: 0] += point.tokens
+            }
+        }
+        return result
+    }
+
+    /// 逐日模型明细，一次遍历建好；按轨过滤并清洗模型名（先剥轨道后缀，再剥 OpenCode 受管前缀 `aiusage-`）。
+    private func modelDetailsByDay(calendar: Calendar) -> [Date: [ModelDetail]] {
+        var byDay: [Date: [String: ModelDetail]] = [:]
 
         for provider in providers {
             guard let timelines = provider.costSummary?.modelTimelines else { continue }
             for series in timelines where track.matches(series.model) {
-                // 先按轨剥后缀（Codex），再剥 OpenCode 受管前缀 `aiusage-`，让热力图 tooltip 模型名干净统一。
                 let base = track == .combined ? series.model : UsageTrack.stripSuffix(series.model)
                 let modelName = StatsDataAdapter.displayModelLabel(base)
                 for point in series.daily {
-                    guard let pointDate = point.resolvedDate, point.tokens > 0 else { continue }
-                    if calendar.startOfDay(for: pointDate) == targetDay {
-                        var detail = detailMap[modelName] ?? ModelDetail(model: modelName)
-                        detail.tokens += point.tokens
-                        detail.inputTokens += point.inputTokens ?? 0
-                        detail.outputTokens += point.outputTokens ?? 0
-                        detail.cacheReadTokens += point.cacheReadTokens ?? 0
-                        detail.cacheCreateTokens += point.cacheCreateTokens ?? 0
-                        detailMap[modelName] = detail
-                    }
+                    guard point.tokens > 0, let pointDate = point.resolvedDate else { continue }
+                    let day = calendar.startOfDay(for: pointDate)
+                    var detail = byDay[day]?[modelName] ?? ModelDetail(model: modelName)
+                    detail.tokens += point.tokens
+                    detail.inputTokens += point.inputTokens ?? 0
+                    detail.outputTokens += point.outputTokens ?? 0
+                    detail.cacheReadTokens += point.cacheReadTokens ?? 0
+                    detail.cacheCreateTokens += point.cacheCreateTokens ?? 0
+                    byDay[day, default: [:]][modelName] = detail
                 }
             }
         }
 
-        return detailMap.values.sorted { $0.tokens > $1.tokens }
+        return byDay.mapValues { models in
+            models.values.sorted {
+                $0.tokens != $1.tokens ? $0.tokens > $1.tokens : $0.model < $1.model
+            }
+        }
     }
 
-    private var startDate: Date {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        // 周一作为每列（每周）的第一行：weekday 1=周日…7=周六 → 距本周一的天数。
+    /// 周一作为每列（每周）的第一行：weekday 1=周日…7=周六 → 距本周一的天数。
+    private static func gridStartDate(today: Date, weeks: Int, calendar: Calendar) -> Date {
         let weekday = calendar.component(.weekday, from: today)
         let daysFromMonday = (weekday + 5) % 7
         let currentWeekStart = calendar.date(byAdding: .day, value: -daysFromMonday, to: today) ?? today
         return calendar.date(byAdding: .day, value: -(weeks - 1) * 7, to: currentWeekStart) ?? today
     }
 
-    private func date(forWeek week: Int, day: Int) -> Date {
-        Calendar.current.date(byAdding: .day, value: week * 7 + day, to: startDate) ?? .distantPast
-    }
-
-    private func bin(for tokens: Int, thresholds: [Int]) -> Int {
+    private static func bin(for tokens: Int, thresholds: [Int]) -> Int {
         guard tokens > 0 else { return 0 }
         guard thresholds.count == 3 else { return 1 }
         if tokens <= thresholds[0] { return 1 }
@@ -122,90 +211,13 @@ struct LocalTokenUsageHeatmap: View {
         return 4
     }
 
-    /// 每个格子先铺不透明底色，再叠品牌色。这样强度仍有层次，但不会把卡片内容透到格子里。
-    private func cellBaseColor(active: Bool) -> Color {
-        if colorScheme == .dark {
-            return active
-                ? Color(red: 0.196, green: 0.208, blue: 0.235)
-                : Color(red: 0.145, green: 0.153, blue: 0.173)
-        }
-        return active
-            ? Color(red: 0.871, green: 0.894, blue: 0.925)
-            : Color(red: 0.929, green: 0.945, blue: 0.965)
-    }
-
-    private func accentOpacity(for bin: Int) -> Double {
-        switch bin {
-        case 1: return colorScheme == .dark ? 0.44 : 0.38
-        case 2: return colorScheme == .dark ? 0.62 : 0.56
-        case 3: return colorScheme == .dark ? 0.80 : 0.74
-        case 4: return colorScheme == .dark ? 0.98 : 0.92
-        default: return 0
-        }
-    }
-
-    // MARK: - Precomputed Heatmap Data
-
-    private struct HeatmapSnapshot {
-        let tokens: [Date: Int]
-        let thresholds: [Int]
-        let totalTokens: Int
-        let activeDayCount: Int
-        let maxDayTokens: (date: Date, tokens: Int)?
-    }
-
-    // snapshot/dailyTotals 仅依赖 providers + track，但 body 会因 hover（hoveredCell 变化）频繁重算。
-    // 用静态缓存按「日 + 轨道 + provider 指纹(id@fetchedAt)」记忆：移动鼠标 / 切换轨道时直接命中，
-    // 不再每次都重聚合全年数据。指纹含 fetchedAt（刷新即变）和日桶（跨午夜即变），保证不取到陈旧网格。
-    private static var snapshotCache: [String: HeatmapSnapshot] = [:]
-
-    private var snapshotSignature: String {
-        let dayBucket = Int(Date().timeIntervalSince1970 / 86_400)
-        let fingerprint = providers
-            .map { "\($0.id)@\($0.fetchedAt ?? "-")" }
-            .sorted()
-            .joined(separator: ",")
-        return "\(dayBucket)|\(track.rawValue)|\(fingerprint)"
-    }
-
-    private var snapshot: HeatmapSnapshot {
-        let key = snapshotSignature
-        if let cached = Self.snapshotCache[key] { return cached }
-        let snap = computeSnapshot()
-        if Self.snapshotCache.count > 16 { Self.snapshotCache.removeAll() }
-        Self.snapshotCache[key] = snap
-        return snap
-    }
-
-    private func computeSnapshot() -> HeatmapSnapshot {
-        let tokens = dailyTotals
-        let values = tokens.values.filter { $0 > 0 }.sorted()
-        let computedThresholds: [Int]
-        if values.count < 2 {
-            computedThresholds = values.isEmpty ? [] : [values[0], values[0], values[0]]
-        } else {
-            func percentile(_ p: Double) -> Int {
-                let idx = Int((Double(values.count) - 1) * p)
-                return values[max(0, min(values.count - 1, idx))]
-            }
-            computedThresholds = [percentile(0.25), percentile(0.50), percentile(0.75)]
-        }
-        return HeatmapSnapshot(
-            tokens: tokens,
-            thresholds: computedThresholds,
-            totalTokens: tokens.values.reduce(0, +),
-            activeDayCount: values.count,
-            maxDayTokens: tokens.max(by: { $0.value < $1.value }).map { ($0.key, $0.value) }
-        )
-    }
-
     // MARK: - Body
 
     var body: some View {
         let snap = snapshot
         VStack(alignment: .leading, spacing: 0) {
             header
-            if snap.tokens.isEmpty {
+            if !snap.hasData {
                 emptyState
                     .padding(.top, 8)
             } else {
@@ -220,8 +232,7 @@ struct LocalTokenUsageHeatmap: View {
         .background(RoundedRectangle(cornerRadius: 18).fill(AppSurface.card(colorScheme)))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppStroke.card(colorScheme), lineWidth: 1))
         .onDisappear {
-            hoveredCell = nil
-            onTooltipChange?(nil)
+            hover = nil
         }
     }
 
@@ -250,54 +261,60 @@ struct LocalTokenUsageHeatmap: View {
     private static let monthLabelHeight: CGFloat = 14
     private static let monthToGridSpacing: CGFloat = 4
 
-    /// 用 GeometryReader 实测可用宽度，自适应推导格子边长与显示周数：
-    /// 宽窗口铺满整年（16pt 格子），窄窗口先压缩格子、连最小格子都放不下时再从最近周向前裁剪，永不溢出卡片。
+    private struct GridMetrics {
+        let cellSide: CGFloat
+        let spacing: CGFloat
+        let visibleWeeks: Int
+        /// 窄宽时从最早几周裁剪：可见第 0 列对应快照第 weekOffset 周。
+        let weekOffset: Int
+        let gridWidth: CGFloat
+        let gridHeight: CGFloat
+        let contentHeight: CGFloat
+
+        var pitch: CGFloat { cellSide + spacing }
+    }
+
+    /// 按可用宽度推导格子边长与显示周数：宽窗口铺满（16pt 格子），
+    /// 窄窗口先压缩格子、连最小格子都放不下时再从最早周裁剪，永不溢出卡片。
+    private func gridMetrics(totalWidth: CGFloat) -> GridMetrics {
+        let availableWidth = max(0, totalWidth - Self.weekdayLabelWidth)
+        let spacing = totalWidth < 340 ? Self.compactGridSpacing : Self.regularGridSpacing
+        let fitWeeks = max(1, Int((availableWidth + spacing) / (Self.minCellSide + spacing)))
+        let visibleWeeks = max(1, min(weeks, fitWeeks))
+        let cellSide = max(
+            Self.minCellSide,
+            min(Self.maxCellSide, (availableWidth - CGFloat(visibleWeeks - 1) * spacing) / CGFloat(visibleWeeks))
+        )
+        let gridHeight = cellSide * 7 + spacing * 6
+        return GridMetrics(
+            cellSide: cellSide,
+            spacing: spacing,
+            visibleWeeks: visibleWeeks,
+            weekOffset: weeks - visibleWeeks,
+            gridWidth: CGFloat(visibleWeeks) * cellSide + CGFloat(visibleWeeks - 1) * spacing,
+            gridHeight: gridHeight,
+            contentHeight: Self.monthLabelHeight + Self.monthToGridSpacing + gridHeight
+        )
+    }
+
+    /// GeometryReader 只读尺寸（不读 frame(in:)），因此滚动不会让网格重建。
     private func gridSection(snap: HeatmapSnapshot) -> some View {
         GeometryReader { proxy in
-            let weekdayLabelWidth = Self.weekdayLabelWidth
-            let monthLabelHeight = Self.monthLabelHeight
-            let availableWidth = max(0, proxy.size.width - weekdayLabelWidth)
-            let spacing = proxy.size.width < 340 ? Self.compactGridSpacing : Self.regularGridSpacing
-
-            // 先按「最小格子」算出最多能放下多少周，再据此反推真实格子边长。
-            let fitWeeks = max(1, Int((availableWidth + spacing) / (Self.minCellSide + spacing)))
-            let visibleWeeks = max(1, min(weeks, fitWeeks))
-            let weekOffset = weeks - visibleWeeks
-            let cellSide = max(
-                Self.minCellSide,
-                min(Self.maxCellSide, (availableWidth - CGFloat(visibleWeeks - 1) * spacing) / CGFloat(visibleWeeks))
-            )
-            let columnPitch = cellSide + spacing
-            let gridHeight = cellSide * 7 + spacing * 6
-            let contentHeight = monthLabelHeight + Self.monthToGridSpacing + gridHeight
-            let containerFrame = proxy.frame(in: .named(HeatmapTooltipCoordinateSpace.name))
+            let metrics = gridMetrics(totalWidth: proxy.size.width)
 
             VStack(alignment: .leading, spacing: Self.monthToGridSpacing) {
-                monthLabelsRow(
-                    cellSide: cellSide,
-                    columnPitch: columnPitch,
-                    height: monthLabelHeight,
-                    visibleWeeks: visibleWeeks,
-                    weekOffset: weekOffset
-                )
-                .frame(height: monthLabelHeight)
+                monthLabelsRow(metrics: metrics, snap: snap)
+                    .frame(height: Self.monthLabelHeight)
 
                 HStack(alignment: .top, spacing: 0) {
-                    weekdayLabels(cellSide: cellSide, spacing: spacing)
-                        .frame(width: weekdayLabelWidth, height: gridHeight, alignment: .topLeading)
+                    weekdayLabels(cellSide: metrics.cellSide, spacing: metrics.spacing)
+                        .frame(width: Self.weekdayLabelWidth, height: metrics.gridHeight, alignment: .topLeading)
 
-                    gridColumns(
-                        cellSide: cellSide,
-                        spacing: spacing,
-                        snap: snap,
-                        visibleWeeks: visibleWeeks,
-                        weekOffset: weekOffset,
-                        containerFrame: containerFrame
-                    )
+                    cellGrid(metrics: metrics, snap: snap)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: contentHeight, maxHeight: contentHeight, alignment: .topLeading)
-            .preference(key: HeatmapGridHeightKey.self, value: contentHeight)
+            .frame(maxWidth: .infinity, minHeight: metrics.contentHeight, maxHeight: metrics.contentHeight, alignment: .topLeading)
+            .preference(key: HeatmapGridHeightKey.self, value: metrics.contentHeight)
         }
         .frame(height: gridContentHeight)
         .onPreferenceChange(HeatmapGridHeightKey.self) { height in
@@ -320,18 +337,19 @@ struct LocalTokenUsageHeatmap: View {
         return f
     }()
 
-    private func monthLabelsRow(cellSide: CGFloat, columnPitch: CGFloat, height: CGFloat, visibleWeeks: Int, weekOffset: Int) -> some View {
+    private func monthLabelsRow(metrics: GridMetrics, snap: HeatmapSnapshot) -> some View {
         let weekdayLabelWidth = Self.weekdayLabelWidth
+        let columnPitch = metrics.pitch
         let formatter = appState.language == "zh" ? Self.monthFormatterZh : Self.monthFormatterEn
 
-        let calendar = Calendar.current
         var labels: [(column: Int, text: String)] = []
         var previousMonth = -1
-        for column in 0..<visibleWeeks {
-            let day = date(forWeek: column + weekOffset, day: 0)
-            let month = calendar.component(.month, from: day)
+        for column in 0..<metrics.visibleWeeks {
+            let week = column + metrics.weekOffset
+            guard week < snap.columnMonths.count else { break }
+            let month = snap.columnMonths[week]
             if month != previousMonth {
-                labels.append((column, formatter.string(from: day)))
+                labels.append((column, formatter.string(from: snap.dates[week * 7])))
                 previousMonth = month
             }
         }
@@ -389,83 +407,102 @@ struct LocalTokenUsageHeatmap: View {
         }
     }
 
-    private func gridColumns(
-        cellSide: CGFloat,
-        spacing: CGFloat,
-        snap: HeatmapSnapshot,
-        visibleWeeks: Int,
-        weekOffset: Int,
-        containerFrame: CGRect
-    ) -> some View {
-        let tokens = snap.tokens
-        let computedThresholds = snap.thresholds
-        let today = Calendar.current.startOfDay(for: Date())
+    /// Canvas 一次画完所有格子；悬停高亮是唯一的额外视图，通过 anchorPreference 上报位置给根层 tooltip。
+    private func cellGrid(metrics: GridMetrics, snap: HeatmapSnapshot) -> some View {
+        let firstIndex = metrics.weekOffset * 7
+        let visibleLevels = Array(snap.levels[min(firstIndex, snap.levels.count)...])
+        let visibleToday = snap.todayIndex.flatMap { $0 >= firstIndex ? $0 - firstIndex : nil }
+        let activeHover = hover.flatMap { state -> HeatmapHoverState? in
+            guard state.snapshotKey == snap.key,
+                  state.cellIndex >= firstIndex,
+                  state.cellIndex < snap.levels.count else { return nil }
+            return state
+        }
 
-        return HStack(alignment: .top, spacing: spacing) {
-            ForEach(0..<visibleWeeks, id: \.self) { week in
-                VStack(spacing: spacing) {
-                    ForEach(0..<7, id: \.self) { day in
-                        let cellDate = date(forWeek: week + weekOffset, day: day)
-                        let isActive = cellDate <= today
-                        let count = isActive ? (tokens[cellDate] ?? 0) : 0
-                        let binIndex = bin(for: count, thresholds: computedThresholds)
-                        let isToday = isActive && cellDate == today
-                        let isHovered = hoveredCell?.week == week && hoveredCell?.day == day
-                        let cornerRadius = max(2, min(4, cellSide * 0.24))
+        return ZStack(alignment: .topLeading) {
+            HeatmapCellCanvas(
+                levels: visibleLevels,
+                columns: metrics.visibleWeeks,
+                cellSide: metrics.cellSide,
+                spacing: metrics.spacing,
+                accent: accent,
+                isDark: colorScheme == .dark,
+                todayIndex: visibleToday
+            )
+            .equatable()
+            .frame(width: metrics.gridWidth, height: metrics.gridHeight)
 
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(cellBaseColor(active: isActive))
-                            .frame(width: cellSide, height: cellSide)
-                            .overlay {
-                                if binIndex > 0 {
-                                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                        .fill(accent.opacity(accentOpacity(for: binIndex)))
-                                }
-                            }
-                            .overlay(
-                                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                    .stroke(
-                                        isHovered
-                                            ? AppContent.primary(colorScheme).opacity(0.92)
-                                            : (isToday ? accent : Color.clear),
-                                        lineWidth: isHovered ? 1.5 : (isToday ? 1.2 : 0)
-                                    )
-                            )
-                            .shadow(color: isHovered ? accent.opacity(0.50) : .clear, radius: 3)
-                            .scaleEffect(isHovered && !reduceMotion ? 1.16 : 1.0)
-                            .zIndex(isHovered ? 10 : 0)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: isHovered)
-                            .onHover { hovering in
-                                let cell = HeatmapCellID(week: week, day: day)
-                                if hovering {
-                                    let gridTopY = Self.monthLabelHeight + Self.monthToGridSpacing
-                                    let anchor = CGRect(
-                                        x: containerFrame.minX + Self.weekdayLabelWidth + CGFloat(week) * (cellSide + spacing),
-                                        y: containerFrame.minY + gridTopY + CGFloat(day) * (cellSide + spacing),
-                                        width: cellSide,
-                                        height: cellSide
-                                    )
-                                    let models = (isActive && count > 0) ? modelBreakdown(for: cellDate) : []
-                                    updateHoveredCell(
-                                        cell,
-                                        presentation: HeatmapTooltipPresentation(
-                                            sourceID: brandAsset ?? brandLabel ?? "local-token-usage",
-                                            date: cellDate,
-                                            isActive: isActive,
-                                            tokens: count,
-                                            models: models,
-                                            accent: accent,
-                                            anchor: anchor
-                                        )
-                                    )
-                                } else if hoveredCell == cell {
-                                    updateHoveredCell(nil, presentation: nil)
-                                }
-                            }
+            if let activeHover {
+                let local = activeHover.cellIndex - firstIndex
+                let presentation = tooltipPresentation(forCell: activeHover.cellIndex, snap: snap)
+                hoverHighlight(level: snap.levels[activeHover.cellIndex], cellSide: metrics.cellSide)
+                    .scaleEffect(reduceMotion ? 1.0 : 1.16)
+                    .anchorPreference(key: HeatmapHoverPreferenceKey.self, value: .bounds) { anchor in
+                        [HeatmapHoverEntry(presentation: presentation, anchor: anchor)]
                     }
-                }
+                    .padding(.leading, CGFloat(local / 7) * metrics.pitch)
+                    .padding(.top, CGFloat(local % 7) * metrics.pitch)
+                    .allowsHitTesting(false)
             }
         }
+        .frame(width: metrics.gridWidth, height: metrics.gridHeight, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let location):
+                updateHover(at: location, metrics: metrics, snap: snap)
+            case .ended:
+                if hover != nil { hover = nil }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(brandLabel ?? L("Local Token Usage", "本地 Token 用量"))
+    }
+
+    /// 坐标 → 格子：格间缝隙归入左 / 上方格子，鼠标在相邻格之间移动时 tooltip 不闪烁。
+    private func updateHover(at location: CGPoint, metrics: GridMetrics, snap: HeatmapSnapshot) {
+        guard location.x >= 0, location.y >= 0, metrics.pitch > 0 else {
+            if hover != nil { hover = nil }
+            return
+        }
+        let column = min(metrics.visibleWeeks - 1, Int(location.x / metrics.pitch))
+        let row = min(6, Int(location.y / metrics.pitch))
+        let index = (column + metrics.weekOffset) * 7 + row
+        guard index < snap.levels.count else {
+            if hover != nil { hover = nil }
+            return
+        }
+        let next = HeatmapHoverState(cellIndex: index, snapshotKey: snap.key)
+        if hover != next { hover = next }
+    }
+
+    private func tooltipPresentation(forCell index: Int, snap: HeatmapSnapshot) -> HeatmapTooltipPresentation {
+        let date = snap.dates[index]
+        let isActive = snap.levels[index] >= 0
+        let count = snap.counts[index]
+        return HeatmapTooltipPresentation(
+            sourceID: brandAsset ?? brandLabel ?? "local-token-usage",
+            date: date,
+            isActive: isActive,
+            tokens: count,
+            models: (isActive && count > 0) ? (snap.modelsByDay[date] ?? []) : [],
+            accent: accent
+        )
+    }
+
+    private func hoverHighlight(level: Int8, cellSide: CGFloat) -> some View {
+        let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: HeatmapCellStyle.cornerRadius(for: cellSide), style: .continuous)
+        return shape
+            .fill(HeatmapCellStyle.baseColor(active: level >= 0, isDark: isDark))
+            .frame(width: cellSide, height: cellSide)
+            .overlay {
+                if level > 0 {
+                    shape.fill(accent.opacity(HeatmapCellStyle.accentOpacity(for: Int(level), isDark: isDark)))
+                }
+            }
+            .overlay(shape.stroke(AppContent.primary(colorScheme).opacity(0.92), lineWidth: 1.5))
+            .shadow(color: accent.opacity(0.50), radius: 3)
     }
 
     // MARK: - Footer
@@ -529,11 +566,6 @@ struct LocalTokenUsageHeatmap: View {
 
     // MARK: - Helpers
 
-    private func updateHoveredCell(_ cell: HeatmapCellID?, presentation: HeatmapTooltipPresentation?) {
-        hoveredCell = cell
-        onTooltipChange?(presentation)
-    }
-
     private static let peakDateFormatterZh: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "zh_CN")
@@ -559,11 +591,84 @@ struct LocalTokenUsageHeatmap: View {
     }
 }
 
+// MARK: - Cell Canvas
+
+/// 整张网格的单次绘制。Equatable：悬停只改高亮层，色阶 / 尺寸 / 配色不变时 SwiftUI 直接跳过重绘。
+private struct HeatmapCellCanvas: View, Equatable {
+    let levels: [Int8]
+    let columns: Int
+    let cellSide: CGFloat
+    let spacing: CGFloat
+    let accent: Color
+    let isDark: Bool
+    let todayIndex: Int?
+
+    var body: some View {
+        Canvas { context, _ in
+            let pitch = cellSide + spacing
+            let radius = HeatmapCellStyle.cornerRadius(for: cellSide)
+            let activeBase = GraphicsContext.Shading.color(HeatmapCellStyle.baseColor(active: true, isDark: isDark))
+            let inactiveBase = GraphicsContext.Shading.color(HeatmapCellStyle.baseColor(active: false, isDark: isDark))
+            let accentShadings: [GraphicsContext.Shading] = (0...4).map {
+                .color(accent.opacity(HeatmapCellStyle.accentOpacity(for: $0, isDark: isDark)))
+            }
+
+            for index in 0..<min(levels.count, columns * 7) {
+                let level = Int(levels[index])
+                let rect = CGRect(
+                    x: CGFloat(index / 7) * pitch,
+                    y: CGFloat(index % 7) * pitch,
+                    width: cellSide,
+                    height: cellSide
+                )
+                let path = Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
+                context.fill(path, with: level >= 0 ? activeBase : inactiveBase)
+                if level > 0 {
+                    context.fill(path, with: accentShadings[min(level, 4)])
+                }
+                if index == todayIndex {
+                    context.stroke(path, with: .color(accent), lineWidth: 1.2)
+                }
+            }
+        }
+    }
+}
+
+/// 格子配色：每个格子先铺不透明底色，再叠品牌色。这样强度仍有层次，但不会把卡片内容透到格子里。
+private enum HeatmapCellStyle {
+    static func cornerRadius(for cellSide: CGFloat) -> CGFloat {
+        max(2, min(4, cellSide * 0.24))
+    }
+
+    static func baseColor(active: Bool, isDark: Bool) -> Color {
+        if isDark {
+            return active
+                ? Color(red: 0.196, green: 0.208, blue: 0.235)
+                : Color(red: 0.145, green: 0.153, blue: 0.173)
+        }
+        return active
+            ? Color(red: 0.871, green: 0.894, blue: 0.925)
+            : Color(red: 0.929, green: 0.945, blue: 0.965)
+    }
+
+    static func accentOpacity(for level: Int, isDark: Bool) -> Double {
+        switch level {
+        case 1: return isDark ? 0.44 : 0.38
+        case 2: return isDark ? 0.62 : 0.56
+        case 3: return isDark ? 0.80 : 0.74
+        case 4: return isDark ? 0.98 : 0.92
+        default: return 0
+        }
+    }
+}
+
 // MARK: - Supporting Types
 
-private struct HeatmapCellID: Equatable {
-    let week: Int
-    let day: Int
+private struct HeatmapHoverState: Equatable {
+    /// 快照数组内的绝对下标（周序号 * 7 + 行），窗口宽度变化导致裁剪列数变化时仍指向同一天。
+    let cellIndex: Int
+    /// 数据刷新后快照 key 改变，旧悬停自动失效，鼠标再动一下即按新数据重建 tooltip。
+    let snapshotKey: String
 }
 
 /// 热力图品牌色需要同时承担标题、焦点描边和色阶端点，因此按主题分别校准。
@@ -594,10 +699,6 @@ enum HeatmapBrandColor {
     }
 }
 
-enum HeatmapTooltipCoordinateSpace {
-    static let name = "aiusage-heatmap-tooltip-root"
-}
-
 struct HeatmapTooltipPresentation {
     let sourceID: String
     let date: Date
@@ -605,17 +706,61 @@ struct HeatmapTooltipPresentation {
     let tokens: Int
     let models: [LocalTokenUsageHeatmap.ModelDetail]
     let accent: Color
-    let anchor: CGRect
 
     var identity: String {
         "\(sourceID)|\(date.timeIntervalSinceReferenceDate)"
     }
 }
 
-/// 页面根层唯一的热力图检查器。它是 ScrollView/LazyVGrid 的同级视图，
-/// 因而不会再受单个网格行的绘制顺序或卡片边界限制。
+// MARK: - Root Tooltip Overlay
+
+/// 悬停格上报的 tooltip 内容 + 自身位置锚点（由根层解析到根坐标系）。
+struct HeatmapHoverEntry {
+    let presentation: HeatmapTooltipPresentation
+    let anchor: Anchor<CGRect>
+}
+
+struct HeatmapHoverPreferenceKey: PreferenceKey {
+    static var defaultValue: [HeatmapHoverEntry] = []
+    static func reduce(value: inout [HeatmapHoverEntry], nextValue: () -> [HeatmapHoverEntry]) {
+        value.append(contentsOf: nextValue())
+    }
+}
+
+extension View {
+    /// 在页面根层挂载热力图 tooltip。悬停格经 anchorPreference 上报位置与内容，这里解析后绘制浮层：
+    /// 页面 body 不持有悬停状态（悬停不触发整页重渲染），热力图也无需读取 frame(in:)（滚动不重建网格）。
+    /// 浮层是 ScrollView / LazyVGrid 的上层，不受单个网格行的绘制顺序或卡片边界限制。
+    func heatmapTooltipOverlay() -> some View {
+        overlayPreferenceValue(HeatmapHoverPreferenceKey.self) { entries in
+            HeatmapTooltipOverlayHost(entry: entries.last)
+        }
+    }
+}
+
+private struct HeatmapTooltipOverlayHost: View {
+    let entry: HeatmapHoverEntry?
+
+    var body: some View {
+        if let entry {
+            GeometryReader { proxy in
+                HeatmapFloatingTooltipLayer(
+                    presentation: entry.presentation,
+                    anchor: proxy[entry.anchor],
+                    containerSize: proxy.size
+                )
+                .id(entry.presentation.identity)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// 页面根层唯一的热力图检查器，由 heatmapTooltipOverlay 挂载。
 struct HeatmapFloatingTooltipLayer: View {
     let presentation: HeatmapTooltipPresentation
+    /// 悬停格在根层坐标系中的位置。
+    let anchor: CGRect
     let containerSize: CGSize
 
     @EnvironmentObject private var appState: AppState
@@ -656,10 +801,10 @@ struct HeatmapFloatingTooltipLayer: View {
 
     private func panelOrigin(width: CGFloat, height: CGFloat) -> CGPoint {
         let maxX = max(Self.horizontalMargin, containerSize.width - width - Self.horizontalMargin)
-        let x = min(max(presentation.anchor.midX - width / 2, Self.horizontalMargin), maxX)
+        let x = min(max(anchor.midX - width / 2, Self.horizontalMargin), maxX)
 
-        let above = presentation.anchor.minY - Self.anchorGap - height
-        let below = presentation.anchor.maxY + Self.anchorGap
+        let above = anchor.minY - Self.anchorGap - height
+        let below = anchor.maxY + Self.anchorGap
         let maxY = max(Self.verticalMargin, containerSize.height - height - Self.verticalMargin)
         let y: CGFloat
         if above >= Self.verticalMargin {
