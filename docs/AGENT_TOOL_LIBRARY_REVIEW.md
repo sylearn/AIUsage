@@ -6,7 +6,7 @@
 
 - 通读设计、实现清单、验证记录与相对 main 的全部改动（26 个文件，+2611 行）。
 - **真实数据只读取样**：用 `ToolLibrary(home: 真实 HOME).inventory()` 统计形态，不打印名称，也不写入。结果：清单 46 条，实际只有 26 个物理位置，其中 20 个被不止一个 CLI 读取。OpenCode 自己没有 MCP 或 Skill，却因为会读 Claude 和 Codex 的共享目录，被覆盖环计为"已配置"。
-- **原生窗口测试壳**：Debug 版 App 启动时会迁移真实的 `~/.codex` 会话、恢复 OpenCode 进程；`homeDirectoryForCurrentUser` 也不认 `HOME` 环境变量，所以没有在真实目录上跑完整 App。测试壳直接编译生产源码 `AgentToolLibraryView.swift`、`AgentToolLibraryDesign.swift`、`AgentToolSheets.swift`、`AppSurfaceTokens.swift`、`ProviderIconView.swift`，链接本地 AgentTools，在 NSWindow 中运行，HOME 指向夹具目录。
+- **原生窗口测试壳**：Debug 版 App 启动时会迁移真实的 `~/.codex` 会话、恢复 OpenCode 进程；`homeDirectoryForCurrentUser` 也不认 `HOME` 环境变量，所以首轮用测试壳，没有用真实目录跑完整 App。合并后的完整 App 隔离走查见文末。测试壳直接编译生产源码 `AgentToolLibraryView.swift`、`AgentToolLibraryDesign.swift`、`AgentToolSheets.swift`、`AppSurfaceTokens.swift`、`ProviderIconView.swift`，链接本地 AgentTools，在 NSWindow 中运行，HOME 指向夹具目录。
   - 夹具模拟一位首次使用者：Claude Code 有 2 个用户级 MCP（其中一个带 Authorization 请求头）、1 个项目级 MCP、2 个 Skill；Codex 有 1 个 MCP 和 1 个位于 `~/.agents/skills` 的共享 Skill；没有装 OpenCode。
   - 操作走页面自身的无障碍树（与 VoiceOver 同一层）以及进程内键鼠事件；截图来自窗口自身渲染。
 - 对照项目：
@@ -154,11 +154,21 @@
 - [窄窗英文](images/agent-tool-library-review/4-narrow-en.png)
 - [卸载之后](images/agent-tool-library-review/7-removed.png)
 
-## 遗留与风险
+## 合并后复验（0.17.0）
 
-- **跨进程原子性。** 读取与原子替换之间仍有毫秒级窗口：若第三方恰好在此期间写入同一文件，它的写入会被覆盖。要彻底避免，需要与各 CLI 约定文件锁，超出本地应用能单方面保证的范围。
-- **环境变量。** 从访达启动的 App 读不到 shell 中设置的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`。这与 App 其他模块一致，本次未改。
-- **恢复。** 卸载留下的副本目前需要手动恢复。下一步可在工具库里列出 Removed 记录，提供一键还原。
-- **客户端扩展。** 新增 CLI 需要补一项 `ClientLayout`，再给 `MCPDocument` 补一个配置格式分支。
-- **本地化。** 旧文案在 `.strings` 中留下少量不再引用的条目，无害；按仓库约定，不在功能提交里重跑生成器。
-- **验证范围。** 走查在测试壳中运行生产页面源码，没有在真实用户目录上启动完整 App：Debug 版启动会迁移真实的 Codex 会话，`homeDirectoryForCurrentUser` 也不认 `HOME` 环境变量。
+| 原遗留项 | 处理与验收 |
+|---|---|
+| 配置写入与其他程序冲突 | 新建使用独占改名；替换已有配置使用原子交换，核对换下的内容，遇到变化尝试换回并提示重新预览。回归在交换前注入另一进程的写入，核对对方的内容保留，失败的卸载不进入历史。 |
+| 访达启动与终端使用不同的配置位置 | 首次使用时从登录 shell 补读工具库支持的路径变量；4 秒没有结果就回退到进程环境。夹具验证自定义 Codex 路径和变量筛选。 |
+| 卸载后取回工具 | 完成提示提供「撤销」，页头的「最近卸载」可逐项预览、恢复并重新纳管。回归覆盖三种 MCP 格式、Skill 目录、相对软链接及目标重名。 |
+| 扩展客户端 | 每个客户端在 `ClientLayout` 选择配置格式；兼容现有格式的客户端可复用 `MCPFormat`，无需改读写算法。当前产品支持 Codex、Claude Code、OpenCode。 |
+| 中英文本地化 | 只同步工具库和导航相关静态资源；每种语言 115 个当前键，两个资源均通过 `plutil -lint`。 |
+
+- 完整合并后的 SwiftPM 套件 **540 项，0 失败**，其中工具库 **36 项**。Claude 代理、Science 认证代理、CLIProxy 更新器三项发布回归均通过。
+- 用单独签名的 Debug 副本运行完整 App，启用 macOS App Sandbox 和独立应用标识，在独立容器内写入一条合成的 Claude Code HTTP MCP 配置。从首次启动进入侧边栏工具库，界面识别该项并显示夹具路径；实际点击全部纳管、卸载、最近卸载、预览并恢复。已托管数为 1 → 0 → 1，恢复后的 MCP 定义与夹具一致，卸载历史中未留下已恢复的记录。此走查不执行 MCP 服务。
+- Debug、Release 和本地打包通过；主 App 与内嵌 QuotaServer 都包含 arm64、x86_64。线上发行包的签名与更新订阅由发布工作流验证。
+
+## 仍有的边界
+
+- 与第三方 CLI 没有跨进程锁。测试覆盖一次竞争写入；连续多个写入者、进程在交换后崩溃、卷不支持交换或回换失败，不具备跨进程事务保证。
+- shell 初始化失败或超时会使用进程已有的路径；不会推测未读到的自定义目录。与现有格式不兼容的新客户端仍需实现相应适配。
