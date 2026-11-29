@@ -58,17 +58,31 @@ final class ToolLibraryTests: XCTestCase {
         }
     }
 
-    func testStalePreviewAndModifiedInstallFailClosed() async throws {
+    /// 预览后其他程序改写了无关字段（Claude Code 常这样做）：在最新内容上完成安装并保留它的改动；
+    /// 目标条目本身在预览后出现或被改动：拒绝，文件不变。
+    func testStalePreviewRebasesUnrelatedEditsButRejectsTargetChanges() async throws {
         let lib = library()
         let change = try await lib.preview(mcp, agent: .claude)
         try write(change.path, "{\"counter\": 27}")
-        await rejects { try await lib.apply(change) }
-        let fresh = try await lib.preview(mcp, agent: .claude)
-        try await lib.apply(fresh)
+        try await lib.apply(change)
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: change.path))) as? [String: Any]
+        XCTAssertEqual(root?["counter"] as? Int, 27)
+        XCTAssertEqual(((root?["mcpServers"] as? [String: Any])?["sample"] as? [String: Any])?["url"] as? String, "https://example.org/mcp")
+
+        let other = LibraryTool("other", title: "Other", summary: "", source: "Fixture", kind: .mcp, payload: .http("https://example.net/mcp"))
+        let racing = try await lib.preview(other, agent: .claude)
+        let raced = #"{"counter": 28, "mcpServers": {"other": {"command": "third-party"}}}"#
+        try write(change.path, raced)
+        await rejects { try await lib.apply(racing) }
+        XCTAssertEqual(try String(contentsOfFile: change.path, encoding: .utf8), raced)
+
+        try write(change.path, "{}")
+        try await lib.apply(lib.preview(mcp, agent: .claude))
         let text = try String(contentsOfFile: change.path, encoding: .utf8).replacingOccurrences(of: "example.org", with: "changed.org")
         try write(change.path, text)
-        let inv = await lib.inventory(), item = try XCTUnwrap(inv.entries.first)
+        let inv = await lib.inventory(), item = try XCTUnwrap(inv.entries.first { $0.name == "sample" })
         XCTAssertEqual(item.state, .modified)
+        XCTAssertEqual(item.nextAction, .unavailable(LibraryIssue.modified))
         await rejects { _ = try await lib.previewRemoval(item) }
         XCTAssertEqual(try String(contentsOfFile: change.path, encoding: .utf8), text)
     }
@@ -163,8 +177,12 @@ final class ToolLibraryTests: XCTestCase {
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: home.appendingPathComponent(".agents"), withDestinationURL: destination)
         let (tool, bundle) = try fixtureSkill()
-        let lib = library(), plan = try await lib.preview(tool, agent: .codex, bundle: bundle)
-        await rejects { try await lib.apply(plan) }
+        let lib = library()
+        // 预览阶段就说明是哪一级软链接，界面据此在点击前给出原因。
+        do { _ = try await lib.preview(tool, agent: .codex, bundle: bundle); XCTFail("Expected refusal") }
+        catch let issue as LibraryIssue { XCTAssertTrue(issue.en.contains("~/.agents is a symbolic link")) }
+        let targets = await lib.targets(for: tool, in: lib.inventory())
+        guard case .unavailable? = targets.first(where: { $0.agent == .codex })?.action else { return XCTFail("Codex target should be unavailable") }
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("skills").path))
         let relative = library(["CLAUDE_CONFIG_DIR": "profile"])
         await rejects { _ = try await relative.preview(mcp, agent: .claude) }

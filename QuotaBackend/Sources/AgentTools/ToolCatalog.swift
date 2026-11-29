@@ -42,6 +42,33 @@ public enum ToolCatalog {
         try await search(query, kind: kind, fetch: { try await fetch($0, $1) })
     }
 
+    /// 同时查询多个来源：结果按传入顺序合并，单个来源失败不影响其他来源。
+    public static func search(_ query: String, kinds: [ToolKind]) async -> (tools: [LibraryTool], failures: [(ToolKind, Error)]) {
+        await search(query, kinds: kinds, fetch: { try await fetch($0, $1) })
+    }
+
+    static func search(_ query: String, kinds: [ToolKind], fetch: @escaping Fetch) async -> (tools: [LibraryTool], failures: [(ToolKind, Error)]) {
+        await withTaskGroup(of: (Int, Result<[LibraryTool], Error>).self) { group in
+            for (index, kind) in kinds.enumerated() {
+                group.addTask {
+                    do { return (index, .success(try await search(query, kind: kind, fetch: fetch))) }
+                    catch { return (index, .failure(error)) }
+                }
+            }
+            var results = Array<Result<[LibraryTool], Error>?>(repeating: nil, count: kinds.count)
+            for await (index, result) in group { results[index] = result }
+            var tools: [LibraryTool] = [], failures: [(ToolKind, Error)] = []
+            for (kind, result) in zip(kinds, results) {
+                switch result {
+                case .success(let rows)?: tools += rows
+                case .failure(let error)?: failures.append((kind, error))
+                case nil: break
+                }
+            }
+            return (tools, failures)
+        }
+    }
+
     static func search(_ query: String, kind: ToolKind, fetch: Fetch) async throws -> [LibraryTool] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return [] }
@@ -53,11 +80,11 @@ public enum ToolCatalog {
         guard let url = c.url else { throw LibraryIssue.unsafe }
         let bytes = try await fetch(url, 2_000_000)
         if kind == .skill {
-            struct Response: Decodable { struct Row: Decodable { let source: String, skillId: String; let name: String? }; let skills: [Row] }
+            struct Response: Decodable { struct Row: Decodable { let source: String, skillId: String; let name: String?; let installs: Int? }; let skills: [Row] }
             return try JSONDecoder().decode(Response.self, from: bytes).skills.compactMap { row in
                 guard validRepo(row.source), ToolRules.name(row.skillId) else { return nil }
                 return .init(row.skillId, title: row.name ?? row.skillId, summary: row.source, source: row.source,
-                             kind: .skill, payload: .github(repo: row.source, skill: row.skillId))
+                             kind: .skill, payload: .github(repo: row.source, skill: row.skillId), installs: row.installs)
             }
         }
         struct Response: Decodable {

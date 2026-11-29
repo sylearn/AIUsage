@@ -45,7 +45,8 @@ struct ExistingSkillContent {
 /// 借现有 TOML 解析器识别独立语句，保留不属于目标的所有原文；最终比较整棵解析树。
 /// 不能单独移除的混合内联表在纳管预览时就拒绝，不写配置。
 enum ExistingCodexServer {
-    static func removing(_ name: String, from text: String) throws -> Data {
+    /// 返回移除后的全文，以及被移除的原文（供卸载前归档）。
+    static func removing(_ name: String, from text: String) throws -> (data: Data, removed: String) {
         let unsupported = LibraryIssue("This TOML entry cannot be removed independently. Put it in a separate mcp_servers table first.",
                                        "此 TOML 条目无法单独移除，请先将它放入独立的 mcp_servers 表。")
         typealias Object = [String: Any]
@@ -55,7 +56,7 @@ enum ExistingCodexServer {
         guard var servers = expected["mcp_servers"] as? Object, servers.removeValue(forKey: name) != nil else { throw LibraryIssue.changed }
         expected["mcp_servers"] = servers.isEmpty ? nil : servers
 
-        var scope = Scope.root, cursor = text.startIndex, result = "", parseBudget = 16 * 1024 * 1024
+        var scope = Scope.root, cursor = text.startIndex, result = "", removed = "", parseBudget = 16 * 1024 * 1024
         func nextLine() -> Substring {
             let range = text.lineRange(for: cursor..<cursor)
             cursor = range.upperBound
@@ -86,12 +87,12 @@ enum ExistingCodexServer {
             case .target: remove = true
             case .other: remove = false
             }
-            if !remove { result += statement }
+            if remove { removed += statement } else { result += statement }
         }
         var checked = try Object(TOMLTable(source: result))
         if (checked["mcp_servers"] as? Object)?.isEmpty == true { checked["mcp_servers"] = nil }
         guard NSDictionary(dictionary: expected).isEqual(to: checked) else { throw unsupported }
-        return Data(result.utf8)
+        return (Data(result.utf8), removed)
     }
 }
 

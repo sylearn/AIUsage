@@ -17,14 +17,17 @@ public struct LibraryTool: Hashable, Identifiable, Sendable {
     public let summaryZh: String?
     public let kind: ToolKind
     public let payload: ToolPayload
+    /// 在线目录给出的安装量（skills.sh）；其他来源为 nil。
+    public let installs: Int?
     public var id: String { "\(kind.rawValue)/\(source)/\(name)" }
-    public init(_ name: String, title: String, summary: String, summaryZh: String? = nil, source: String, kind: ToolKind, payload: ToolPayload) {
+    public init(_ name: String, title: String, summary: String, summaryZh: String? = nil, source: String, kind: ToolKind,
+                payload: ToolPayload, installs: Int? = nil) {
         self.name = name; self.title = title; self.summary = summary; self.source = source
-        self.kind = kind; self.payload = payload; self.summaryZh = summaryZh
+        self.kind = kind; self.payload = payload; self.summaryZh = summaryZh; self.installs = installs
     }
 }
 
-public struct LibraryIssue: LocalizedError, Sendable {
+public struct LibraryIssue: LocalizedError, Sendable, Equatable {
     public let en: String, zh: String
     init(_ en: String, _ zh: String) { self.en = en; self.zh = zh }
     public var errorDescription: String? { en }
@@ -35,6 +38,10 @@ public struct LibraryIssue: LocalizedError, Sendable {
     static let unsafe = Self("Invalid name, path, or unsupported file type.", "名称、路径无效，或文件类型不受支持。")
     static let limit = Self("This package exceeds the file or download limit.", "此包超出文件数量或下载大小限制。")
     static let takeover = Self("Release the proxy configuration in AIUsage before changing its MCP servers.", "请先在 AIUsage 解除该代理的配置接管，再更改 MCP。")
+    static let modified = Self("Changed outside AIUsage after it was registered, so it will not be removed using the old record.",
+                               "登记后已在 AIUsage 之外修改，不会按旧记录卸载。")
+    static let manualSetup = Self("This registry entry needs a package, arguments or credentials. Use Add MCP server to configure it.",
+                                  "此目录项需要软件包、参数或凭据，请用「添加 MCP 服务」手动配置。")
 }
 
 enum ToolRules {
@@ -55,20 +62,96 @@ enum ToolRules {
     static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 }
 
+/// 不含任何值的配置摘要：只说明连接方式、主机或可执行文件名，以及各类设置的个数。
+public struct ToolSummary: Hashable, Sendable {
+    public enum Transport: String, Sendable { case http = "HTTP", stdio = "stdio" }
+    public var transport: Transport?
+    public var endpoint: String?
+    public var arguments = 0, environment = 0, headers = 0
+    /// Skill 的 SKILL.md 描述。
+    public var description: String?
+    public init() {}
+}
+
 public enum InstallationState: String, Sendable { case managed, external, modified }
+
+/// 下一步可做的事，由 AgentTools 依据收据、作用域和文件类型判断；界面只负责呈现。
+public enum ToolNextAction: Sendable, Equatable { case remove, adopt, unavailable(LibraryIssue) }
+
 public struct ToolInstall: Identifiable, Sendable {
     public let name: String, kind: ToolKind, agent: ToolAgent, path: String, state: InstallationState
     public let source: String?
     public internal(set) var adopted = false
-    public var id: String { "\(agent.rawValue)/\(kind.rawValue)/\(path)/\(name)" }
+    /// 会加载这个位置的全部 CLI。Skill 按目录实体判断（含软链接共享），MCP 只有所在客户端。
+    public internal(set) var readers: [ToolAgent]
+    /// 收据归属：同一物理位置只登记在一个客户端名下，任一使用方都能操作它。
+    public internal(set) var owner: ToolAgent
+    /// 项目级条目所在的项目；用户级为 nil。
+    public internal(set) var scope: String?
+    public internal(set) var summary: ToolSummary
+    /// 不能纳管或卸载的原因：附加配置层、项目级、软链接、无法读取的收据等。
+    public internal(set) var blocker: LibraryIssue?
+
+    init(name: String, kind: ToolKind, agent: ToolAgent, path: String, state: InstallationState, source: String?,
+         adopted: Bool = false, readers: [ToolAgent]? = nil, owner: ToolAgent? = nil, scope: String? = nil,
+         summary: ToolSummary = .init(), blocker: LibraryIssue? = nil) {
+        self.name = name; self.kind = kind; self.agent = agent; self.path = path; self.state = state; self.source = source
+        self.adopted = adopted; self.readers = readers ?? [agent]; self.owner = owner ?? agent; self.scope = scope
+        self.summary = summary; self.blocker = blocker
+    }
+
+    public var id: String { "\(agent.rawValue)/\(location)" }
+    /// 物理位置标识：多个 CLI 读取同一目录时取值相同。
+    public var location: String { "\(kind.rawValue)/\(path)/\(scope ?? "")/\(name)" }
+    public var nextAction: ToolNextAction {
+        if let blocker { return .unavailable(blocker) }
+        switch state {
+        case .managed: return .remove
+        case .external: return .adopt
+        case .modified: return .unavailable(.modified)
+        }
+    }
 }
+
 public struct InventoryNotice: Sendable {
     public let agent: ToolAgent, kind: ToolKind, issue: LibraryIssue
 }
+
 public struct ToolInventory: Sendable {
     public var entries: [ToolInstall] = []
     public var notices: [InventoryNotice] = []
+    /// 本机检测到配置目录的客户端。未检测到不代表没装，只是没有可读的配置。
+    public var detected: Set<ToolAgent> = []
     public init() {}
+
+    /// 每个物理位置一项，取收据归属方的那一条；操作都作用在它上面。
+    public var locations: [ToolInstall] {
+        var seen = Set<String>()
+        let owners = entries.filter { $0.agent == $0.owner }
+        return (owners + entries).filter { seen.insert($0.location).inserted }
+            .sorted { ($0.name.lowercased(), $0.path, $0.scope ?? "") < ($1.name.lowercased(), $1.path, $1.scope ?? "") }
+    }
+
+    /// 某个客户端在用的工具数：自有位置与经共享目录读取的分别计数。
+    public func usage(of agent: ToolAgent) -> (own: Int, shared: Int) {
+        let mine = entries.filter { $0.agent == agent }
+        let own = mine.filter { $0.owner == agent }.count
+        return (own, mine.count - own)
+    }
+}
+
+/// 目录中的一个工具对某个 CLI 而言：装到哪里、已有什么、还有谁会加载、可以做什么。
+public struct ToolTarget: Identifiable, Sendable {
+    public enum Action: Sendable, Equatable { case install, adopt, remove, unavailable(LibraryIssue) }
+    public let agent: ToolAgent
+    /// 已有安装的位置，或新安装的目标位置。
+    public let path: String
+    public let existing: ToolInstall?
+    /// 同一位置的其他读取方：安装或卸载会一并影响它们。
+    public let sharedWith: [ToolAgent]
+    public let detected: Bool
+    public let action: Action
+    public var id: ToolAgent { agent }
 }
 
 public struct SkillBundle: Sendable {
@@ -85,23 +168,10 @@ public struct SkillBundle: Sendable {
               files.contains(where: { $0.path == "SKILL.md" }) else { throw LibraryIssue.unsafe }
         guard let marker = files.first(where: { $0.path == "SKILL.md" }),
               let text = String(data: marker.data, encoding: .utf8) else { throw LibraryIssue.invalid }
-        let lines = text.components(separatedBy: .newlines)
-        guard lines.first?.trimmingCharacters(in: .whitespaces) == "---",
-              let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else {
+        guard let header = SkillFrontMatter(text) else {
             throw LibraryIssue("SKILL.md needs YAML front matter.", "SKILL.md 缺少 YAML 文件头。")
         }
-        let header = lines[1..<end]
-        func field(_ key: String) -> String? {
-            let matches = header.filter { $0.hasPrefix(key + ":") }.map {
-                String($0.dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
-            }
-            guard matches.count == 1, var value = matches.first, !value.isEmpty else { return nil }
-            if value.count >= 2, (value.first == "\"" || value.first == "'"), value.first == value.last {
-                value = String(value.dropFirst().dropLast())
-            }
-            return value
-        }
-        guard let name = field("name"), ToolRules.name(name), field("description") != nil else {
+        guard let name = header.field("name"), ToolRules.name(name), header.field("description") != nil else {
             throw LibraryIssue("SKILL.md requires a valid name and description.", "SKILL.md 需要有效的 name 和 description。")
         }
         self.name = name
@@ -135,3 +205,27 @@ public struct SkillBundle: Sendable {
     }
 }
 
+/// SKILL.md 文件头的最小解析：只取单值字段，多行块（`>` / `|`）拼成一行。
+struct SkillFrontMatter {
+    private let lines: ArraySlice<String>
+    init?(_ text: String) {
+        let all = text.components(separatedBy: .newlines)
+        guard all.first?.trimmingCharacters(in: .whitespaces) == "---",
+              let end = all.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else { return nil }
+        lines = all[1..<end]
+    }
+    func field(_ key: String) -> String? {
+        let matches = lines.indices.filter { lines[$0].hasPrefix(key + ":") }
+        guard matches.count == 1, let index = matches.first else { return nil }
+        var value = String(lines[index].dropFirst(key.count + 1)).trimmingCharacters(in: .whitespaces)
+        if [">", "|", ">-", "|-"].contains(value) {
+            value = lines[(index + 1)...].prefix { $0.hasPrefix(" ") || $0.isEmpty }
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        guard !value.isEmpty else { return nil }
+        if value.count >= 2, (value.first == "\"" || value.first == "'"), value.first == value.last {
+            value = String(value.dropFirst().dropLast())
+        }
+        return value
+    }
+}
