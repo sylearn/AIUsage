@@ -4,15 +4,15 @@
 
 <h1 align="center">AIUsage</h1>
 
-<h4 align="center">One dashboard for all your AI subscriptions</h4>
+<h4 align="center">AI subscriptions and coding tools on macOS</h4>
 
 <p align="center">
-  Track quotas, costs, and accounts across 10+ AI providers.<br>
-  Four native coding proxies, plus a managed CLIProxyAPI gateway that shares one subscription account pool across apps and API clients.
+  Track quotas and costs across AI accounts, and switch between subscriptions and API providers.<br>
+  Manage the MCP servers and skills that Codex, Claude Code, and OpenCode use on your Mac.
 </p>
 
 <p align="center">
-  <a href="README.zh-CN.md">中文说明</a> · <strong>English</strong>
+  <a href="README.zh-CN.md">中文说明</a> · <strong>English</strong> · <a href="https://github.com/sylearn/AIUsage/releases/latest">Download for macOS</a>
 </p>
 
 <p align="center">
@@ -81,6 +81,7 @@
 ## Table of Contents
 
 - [Features](#features)
+- [Tool Library](#tool-library)
 - [Preview](#preview)
 - [Install](#install)
 - [CPA Gateway](#cpa-gateway)
@@ -96,6 +97,7 @@
 | --- | --- |
 | **12+ AI Providers** | Codex, Copilot, Cursor, Antigravity, Kiro, Warp, Gemini CLI (Code Assist Standard / Enterprise), Droid, Claude Code, OpenCode, Kimi, MiniMax — one dashboard |
 | **Multi-account** | Multiple accounts per provider, independent refresh, one-click CLI switching |
+| **[Tool Library](#tool-library)** | Find MCP servers and skills, see which clients use them, and manage existing installations without reinstalling. |
 | **Usage Stats** | Unified cost & token breakdown from Claude/Codex proxy archives, token-only non-proxy Codex sessions, and OpenCode's local session ledger — per-model trends, time-period analysis, source-aware aggregation |
 | **Claude Code Proxy** | Use Claude Code with DeepSeek, GPT, Ollama or any OpenAI-compatible model; Anthropic passthrough for usage logging |
 | **Claude Desktop Gateway** | Connect the same Claude node pool to Claude Desktop's official third-party mode in one click, with safe model routes, per-model display names and 1M controls, localhost HTTPS, exact rollback, and verified connection state |
@@ -106,10 +108,21 @@
 | **Global Proxy** | One fixed local endpoint per agent — hot-swap the active upstream node with zero CLI restart, per-node cost attribution, and automatic cross-track port arbitration |
 | **Unified API Providers** | Configure one upstream (Base URL, format, key, model library/pricing) once and distribute it to Codex / Claude / OpenCode at once; linked nodes inherit from the master and sync on change, with per-field local overrides |
 | **Session Center** | Browse Claude Code, Codex & OpenCode history in one place — search titles, prompts and (optionally) full replies and tool calls, see which sessions are running right now, read full conversations, resume in your terminal with one click; read-only, nothing uploaded |
-| **[Tool Library](docs/AGENT_TOOL_LIBRARY.md)** | Find MCP servers and skills, inspect their source and files, and install or remove them for Codex, Claude Code and OpenCode. Search the MCP Registry and skills.sh, add a custom endpoint, import a local skill, or manage an existing installation in place. |
 | **Call Analytics** | Count MCP / Skill / tool calls across Claude Code, Codex & OpenCode from local session logs — Top-N rankings, daily trend, and per-app zero-call ("zombie" skill/MCP) detection; read-only, zero instrumentation |
 | **Menu Bar** | Multi-account status bar icons, quota/cost metrics, per-proxy node switchers, quick-glance popover, colored progress bars |
 | **Credential Vault** | macOS Keychain storage for all managed credentials |
+
+## Tool Library
+
+Open **Tool Library** in the sidebar. **Discover** shows what you can install; **Installed** shows what each client already loads and from which path.
+
+![Context7 in Discover: manage the existing Codex entry, install it for Claude Code, or see why OpenCode is locked.](docs/images/tool-library-discover-en.png)
+
+- **Install a tool.** Search the MCP Registry or skills.sh, or use **Add** for a custom MCP server or a local skill folder. Choose a client and review the destination and the changes before confirming.
+- **Manage what’s already there.** In **Installed**, register supported tools individually or with **Manage All…**. Registration leaves the original files untouched. If several clients share a skill folder, the details show which clients use it.
+- **Undo a removal.** Choose **Undo** immediately or open **Recently Removed** later to restore the MCP definition or skill to its original location. If the name is already in use, AIUsage leaves the existing tool alone.
+
+[See the Installed view (Chinese)](docs/images/tool-library-installed-zh.png) · [Supported locations and configuration formats](docs/AGENT_TOOL_LIBRARY.md)
 
 ## Preview
 

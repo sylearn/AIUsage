@@ -4,15 +4,15 @@
 
 <h1 align="center">AIUsage</h1>
 
-<h4 align="center">AI 订阅一站式看板</h4>
+<h4 align="center">Mac 上的 AI 订阅与编程工具管理</h4>
 
 <p align="center">
-  额度、费用、多账号、代理切换，尽在掌控。<br>
-  四套原生编程代理，加上一套受管 CLIProxyAPI 网关：一个订阅账号池，同时服务多个应用与 API 客户端。
+  查看各个 AI 账号的额度和费用，按需切换订阅账号或 API 提供商。<br>
+  在同一个窗口管理 Codex、Claude Code 和 OpenCode 使用的 MCP 服务与 Skill。
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>中文说明</strong>
+  <a href="README.md">English</a> · <strong>中文说明</strong> · <a href="https://github.com/sylearn/AIUsage/releases/latest">下载 macOS 版</a>
 </p>
 
 <p align="center">
@@ -81,6 +81,7 @@
 ## 目录
 
 - [功能](#功能)
+- [工具库](#工具库)
 - [界面预览](#界面预览)
 - [安装](#安装)
 - [CPA 网关](#cpa-网关)
@@ -96,6 +97,7 @@
 | --- | --- |
 | **12+ AI 服务商** | Codex、Copilot、Cursor、Antigravity、Kiro、Warp、Gemini CLI（Code Assist Standard / Enterprise）、Droid、Claude Code、OpenCode、Kimi、MiniMax — 一个看板搞定 |
 | **多账号管理** | 同一服务商多个账号独立刷新，一键切换 CLI 活跃账号 |
+| **[工具库](#工具库)** | 查找 MCP 服务和 Skill，看清哪些客户端正在使用它们；已有安装也可直接纳入管理，无需重装。 |
 | **用量统计** | 统一汇总 Claude/Codex 代理归档、仅统计 Token 的 Codex 非代理会话，以及 OpenCode 本地会话账本：按模型拆分费用与 Token，趋势曲线、多时段分析，可按来源聚合查看 |
 | **Claude Code 代理** | 用 Claude Code 跑 DeepSeek、GPT、Ollama 等任意 OpenAI 兼容模型；Anthropic 透传模式记录用量 |
 | **Claude Desktop 网关** | 将同一套 Claude 节点一键接入 Desktop 官方第三方模式，提供安全模型路由、真实显示名称、逐模型 1M 开关、本机 HTTPS、精确恢复和真实连接验证 |
@@ -106,10 +108,21 @@
 | **全局代理** | 每套代理一个固定本地入口——运行时热切换激活上游节点、CLI 零重启，按节点归因费用，跨轨端口自动仲裁 |
 | **统一 API 提供商** | 一份上游配置（Base URL、接口格式、Key、模型库/定价）配好一次，即可一键分发到 Codex / Claude / OpenCode；链接节点继承主配置并随其变更同步，支持逐字段局部覆盖 |
 | **会话中心** | 在一个界面里浏览 Claude Code、Codex、OpenCode 的历史会话：按标题、提问搜索，可选全文搜索回复和工具调用，看得到哪些会话正在进行，读完整对话，一键在终端继续；只读，不上传 |
-| **[工具库](docs/AGENT_TOOL_LIBRARY.md)** | 搜索 MCP Registry 和 skills.sh，导入本地 Skill 或添加自定义 MCP；预览来源、文件和目标路径，再为 Codex、Claude Code、OpenCode 安装或卸载。之前安装的工具也可直接纳入管理，无需重装。 |
 | **调用分析** | 解析 Claude Code、Codex、OpenCode 的本地会话日志，统计 MCP / 技能 / 工具调用次数 —— Top-N 排行、每日趋势、按应用的零调用（「僵尸技能/MCP」）检测；只读、零埋点 |
 | **菜单栏快览** | 多账号状态栏图标 + 配额/费用指标、各代理节点切换器，快览弹窗含摘要统计、彩色进度条、费用追踪 |
 | **凭证保险库** | macOS Keychain 安全存储 |
+
+## 工具库
+
+从侧边栏打开**工具库**。「发现」用于查找和安装工具；「已安装」列出本机的安装位置，以及从各处加载工具的客户端。
+
+![工具库的「已安装」页：选中 frontend-design 后，右侧显示它的安装路径、使用者 OpenCode 和已托管状态。](docs/images/tool-library-installed-zh.png)
+
+- **安装新工具。** 在「发现」中搜索 MCP Registry 或 skills.sh，也可以点「添加」配置自定义 MCP 服务或导入本地 Skill 文件夹。选择目标客户端后，先预览路径和将要写入的内容，再确认安装。
+- **管理以前装好的工具。** 在「已安装」中逐项或批量纳入管理。登记时不修改原文件；如果多个客户端共用一个 Skill 目录，详情里能看到卸载会影响谁。
+- **恢复卸载的工具。** 卸载后可以立即「撤销」，也可以稍后从「最近卸载」把 MCP 定义或 Skill 恢复到原位置。如果已有同名项，恢复会停止，不会覆盖它。
+
+[查看「发现」界面（英文）](docs/images/tool-library-discover-en.png) · [支持的配置位置与格式](docs/AGENT_TOOL_LIBRARY.md)
 
 ## 界面预览
 
