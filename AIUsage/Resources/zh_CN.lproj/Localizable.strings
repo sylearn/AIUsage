@@ -1438,3 +1438,138 @@
 "sessions.unavailable.title" = "无法预览这个会话";
 "sessions.updated_prefix" = "更新于 ";
 "sessions.you" = "你";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Add MCP server…" = "添加 MCP 服务…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Change your filter, or install a tool from Discover." = "调整筛选条件，或前往「发现」安装工具。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Clear search" = "清除搜索";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Filter installed tools" = "筛选已安装工具";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Import skill folder…" = "导入 Skill 文件夹…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Name in use" = "名称已占用";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::No matching tools" = "没有匹配的工具";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::OpenCode also reads the standard Codex and Claude skill directories." = "OpenCode 也会读取 Codex 和 Claude 的标准共享技能目录。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Preparing installation preview…" = "正在准备安装预览…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Refresh installed tools" = "刷新本机安装状态";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search tools or publishers" = "搜索工具或发布者";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Some locations could not be read" = "部分位置未能读取";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::This registry entry requires a package or extra credentials. Use Add MCP server to configure it manually." = "此目录项需要软件包或额外凭据，请通过「添加 MCP 服务」手动配置。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Try a different name or search the online directory." = "换个名称，或搜索在线目录。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Arguments, one per line" = "参数，每行一个";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Choose a target" = "选择安装位置";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Executable path or name" = "可执行文件路径或名称";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Only this server entry will be removed from the target configuration." = "仅从目标配置中移除此 MCP 服务。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Server ID (letters, digits, - or _)" = "服务标识（字母、数字、- 或 _）";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The CLI will connect to this server or run this command when it loads the configuration." = "CLI 加载配置后会连接此服务或运行此命令。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The skill folder will move to AIUsage’s Removed folder. CLIs using this location will stop loading it." = "Skill 将移至工具库的 Removed 归档目录，使用此位置的 CLI 将不再加载它。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::This skill adds instructions and files that the CLI can use in future sessions." = "此 Skill 的指令和文件可供后续 CLI 会话使用。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Transport" = "连接方式";
+
+/* Views/AgentToolLibraryView.swift */
+"nav.agent_tools" = "工具库";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.add" = "添加";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.cancel" = "取消";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.discover" = "发现";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.external" = "外部管理";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.files" = "将安装的文件";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.install" = "安装";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.install_preview" = "安装…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.installed" = "已安装";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.locations" = "安装位置";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.modified" = "已修改";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.new_mcp" = "添加 MCP 服务";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.remove" = "卸载";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.remove_preview" = "卸载…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.reveal" = "在访达中显示";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_install" = "确认安装";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_removal" = "确认卸载";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.search_online" = "搜索在线目录";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.server_config" = "服务配置";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.source" = "来源";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.target" = "目标";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.type" = "类型";

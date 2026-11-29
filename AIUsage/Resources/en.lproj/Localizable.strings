@@ -1438,3 +1438,138 @@
 "sessions.unavailable.title" = "Preview not available";
 "sessions.updated_prefix" = "Updated ";
 "sessions.you" = "You";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Add MCP server…" = "Add MCP server…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Change your filter, or install a tool from Discover." = "Change your filter, or install a tool from Discover.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Clear search" = "Clear search";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Filter installed tools" = "Filter installed tools";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Import skill folder…" = "Import skill folder…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Name in use" = "Name in use";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::No matching tools" = "No matching tools";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::OpenCode also reads the standard Codex and Claude skill directories." = "OpenCode also reads the standard Codex and Claude skill directories.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Preparing installation preview…" = "Preparing installation preview…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Refresh installed tools" = "Refresh installed tools";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search tools or publishers" = "Search tools or publishers";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Some locations could not be read" = "Some locations could not be read";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::This registry entry requires a package or extra credentials. Use Add MCP server to configure it manually." = "This registry entry requires a package or extra credentials. Use Add MCP server to configure it manually.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Try a different name or search the online directory." = "Try a different name or search the online directory.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Arguments, one per line" = "Arguments, one per line";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Choose a target" = "Choose a target";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Executable path or name" = "Executable path or name";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Only this server entry will be removed from the target configuration." = "Only this server entry will be removed from the target configuration.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Server ID (letters, digits, - or _)" = "Server ID (letters, digits, - or _)";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The CLI will connect to this server or run this command when it loads the configuration." = "The CLI will connect to this server or run this command when it loads the configuration.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The skill folder will move to AIUsage’s Removed folder. CLIs using this location will stop loading it." = "The skill folder will move to AIUsage’s Removed folder. CLIs using this location will stop loading it.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::This skill adds instructions and files that the CLI can use in future sessions." = "This skill adds instructions and files that the CLI can use in future sessions.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Transport" = "Transport";
+
+/* Views/AgentToolLibraryView.swift */
+"nav.agent_tools" = "Tool Library";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.add" = "Add";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.cancel" = "Cancel";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.discover" = "Discover";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.external" = "External";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.files" = "Files to install";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.install" = "Install";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.install_preview" = "Install…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.installed" = "Installed";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.locations" = "Installation locations";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.modified" = "Modified";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.new_mcp" = "Add MCP server";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.remove" = "Remove";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.remove_preview" = "Remove…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.reveal" = "Show in Finder";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_install" = "Review installation";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_removal" = "Review removal";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.search_online" = "Search online";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.server_config" = "Server configuration";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.source" = "Source";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.target" = "Target";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.type" = "Type";

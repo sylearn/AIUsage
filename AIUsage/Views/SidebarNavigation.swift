@@ -67,6 +67,9 @@ enum SidebarNavigation {
 
     /// 代理分组下方的主条目。
     static let primaryBottom: [SidebarNavItem] = [
+        SidebarNavItem(section: .agentTools, titleEn: "Tool Library", titleZh: "工具库",
+                       localizationKey: "nav.agent_tools", icon: .system("books.vertical.fill"),
+                       tint: .teal, isHideable: true),
         SidebarNavItem(section: .costTracking, titleEn: "Usage Stats", titleZh: "用量统计",
                        localizationKey: "nav.cost_tracking", icon: .system("chart.bar.xaxis"),
                        tint: .green, isHideable: true),

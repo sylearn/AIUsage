@@ -77,6 +77,8 @@
 		5E55C0000000000000000006 /* SessionCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55C0000000000000000005 /* SessionCenterView.swift */; };
 		A1F1A5C12F99008000A15674 /* GatewayRuntimeControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F1A5C02F99008000A15674 /* GatewayRuntimeControl.swift */; };
 		5EFSNV012F99003300A15674 /* SidebarNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSNV002F99003300A15674 /* SidebarNavigation.swift */; };
+		A711B0012F99003300A15674 /* AgentToolLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0002F99003300A15674 /* AgentToolLibraryView.swift */; };
+		A711B0112F99003300A15674 /* AgentToolSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0102F99003300A15674 /* AgentToolSheets.swift */; };
 		5EFSSB012F99003400A15674 /* SettingsView+Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */; };
 		5EFSTC012F99003200A15674 /* DashboardStateCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSTC002F99003200A15674 /* DashboardStateCards.swift */; };
 		5EFSAA012F99004000A15674 /* SubscriptionAccountActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */; };
@@ -95,6 +97,7 @@
 		A1AGNT012F92000000A15674 /* AgentVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1AGNT002F92000000A15674 /* AgentVisibility.swift */; };
 		A1APPST022F92000000A15674 /* AppState+ProviderGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1APPST012F92000000A15674 /* AppState+ProviderGrouping.swift */; };
 		A1B2C3D4E5F60001 /* QuotaBackend in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60002 /* QuotaBackend */; };
+		B711C3D4E5F60001 /* AgentTools in Frameworks */ = {isa = PBXBuildFile; productRef = B711C3D4E5F60002 /* AgentTools */; };
 		A2B3C4D22F96001000A15674 /* ClaudeSettingsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D12F96001000A15674 /* ClaudeSettingsManager.swift */; };
 		A2B3C4D42F96001000A15674 /* ProxyViewModel+LogManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D32F96001000A15674 /* ProxyViewModel+LogManagement.swift */; };
 		A2B3C4D62F96001000A15674 /* ProxyViewModel+ProxyServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D52F96001000A15674 /* ProxyViewModel+ProxyServer.swift */; };
@@ -323,6 +326,8 @@
 		5E55C0000000000000000005 /* SessionCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCenterView.swift; sourceTree = "<group>"; };
 		A1F1A5C02F99008000A15674 /* GatewayRuntimeControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayRuntimeControl.swift; sourceTree = "<group>"; };
 		5EFSNV002F99003300A15674 /* SidebarNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarNavigation.swift; sourceTree = "<group>"; };
+		A711B0002F99003300A15674 /* AgentToolLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolLibraryView.swift; sourceTree = "<group>"; };
+		A711B0102F99003300A15674 /* AgentToolSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolSheets.swift; sourceTree = "<group>"; };
 		5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Sidebar.swift"; sourceTree = "<group>"; };
 		5EFSTC002F99003200A15674 /* DashboardStateCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardStateCards.swift; sourceTree = "<group>"; };
 		5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionAccountActions.swift; sourceTree = "<group>"; };
@@ -496,6 +501,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F60001 /* QuotaBackend in Frameworks */,
+				B711C3D4E5F60001 /* AgentTools in Frameworks */,
 				F1A2B3C4D5E60001 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -693,6 +699,8 @@
 				C1SP00042FB0000700B26789 /* SystemProxyWarningBanner.swift */,
 				5EFAD7462F87AC7100A15674 /* ContentView.swift */,
 				5EFSNV002F99003300A15674 /* SidebarNavigation.swift */,
+				A711B0002F99003300A15674 /* AgentToolLibraryView.swift */,
+				A711B0102F99003300A15674 /* AgentToolSheets.swift */,
 				C1CA00032FCA005000B26789 /* CallAnalyticsView.swift */,
 				C1CA00052FCA005000B26789 /* CallAnalyticsView+Rankings.swift */,
 				C1CA00072FCA005000B26789 /* CallAnalyticsView+ZeroCall.swift */,
@@ -848,6 +856,7 @@
 			name = AIUsage;
 			packageProductDependencies = (
 				A1B2C3D4E5F60002 /* QuotaBackend */,
+				B711C3D4E5F60002 /* AgentTools */,
 				F1A2B3C4D5E60002 /* Sparkle */,
 			);
 			productName = AIUsage;
@@ -971,6 +980,8 @@
 				C1CPA03B2FD0025000B26789 /* SubscriptionGatewayAccountDetailSheet.swift in Sources */,
 				5EFAD7732F87AFE700A15674 /* DashboardView.swift in Sources */,
 				5EFSNV012F99003300A15674 /* SidebarNavigation.swift in Sources */,
+				A711B0012F99003300A15674 /* AgentToolLibraryView.swift in Sources */,
+				A711B0112F99003300A15674 /* AgentToolSheets.swift in Sources */,
 				5EFHMP012F99002100A15674 /* DashboardView+Heatmap.swift in Sources */,
 				5EFSCD012F99003100A15674 /* DashboardStatCards.swift in Sources */,
 				5EFDAQ012F99005000A15674 /* DashboardQuotaAttentionSection.swift in Sources */,
@@ -1414,6 +1425,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1B2C3D4E5F60003 /* XCLocalSwiftPackageReference "QuotaBackend" */;
 			productName = QuotaBackend;
+		};
+		B711C3D4E5F60002 /* AgentTools */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F60003 /* XCLocalSwiftPackageReference "QuotaBackend" */;
+			productName = AgentTools;
 		};
 		F1A2B3C4D5E60002 /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;

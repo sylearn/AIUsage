@@ -173,6 +173,9 @@ struct ContentView: View {
                 case .apiProviders:
                     ProvidersView(category: .apiProviders)
                         .navigationTitle(L("API Providers", "API 提供商"))
+                case .agentTools:
+                    AgentToolLibraryView()
+                        .navigationTitle(L("Tool Library", "工具库", key: "nav.agent_tools"))
                 case .costTracking:
                     StatsHubView()
                         .navigationTitle(L("Usage Stats", "用量统计"))
