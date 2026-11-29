@@ -12,7 +12,7 @@
 ## 首版范围与数据流
 
 1. 全局工作区：可搜索离线精选、在线 MCP Registry / skills.sh、浏览本机已有项；支持本地 Skill 文件夹、自定义 MCP。一次操作针对一个明确的 CLI，不在后台同步。
-2. 网络目录只返回候选；明确选择后准备安装预览。MCP 支持无需额外参数的 HTTPS 与手动 stdio 命令；不能直接安装的注册表条目要给出原因。Skill 下载锁定 GitHub commit 并检查文件清单，拒绝符号链接/越界/超大文件。安装时不运行包或脚本。
+2. 网络目录只返回候选；明确选择后准备安装预览。MCP 支持无需自定义请求头的 HTTPS、无需额外参数或必填变量且钉选版本的 npm/stdio 包，以及手动输入的 stdio 命令；不能直接安装的注册表条目要给出原因。Skill 下载锁定 GitHub commit 并检查文件清单，拒绝符号链接/越界/超大文件。安装时不运行包或脚本。
 3. 目标适配：Claude JSON、Codex TOML、OpenCode 的现有 resolver + JSONCEditor。写前重新解析，保留无关配置、注释和权限；遇到代理接管或其他层冲突时停止。Skill 使用客户端发现目录；显示共享目录的影响。
 4. 本机是安装状态的依据；收据记录来源、目标和内容指纹。相同名字的外部项不接管；预览后配置变化则重新预览。单次单目标，写入失败不得报告成功。
 5. 展示与文件 I/O 分层。界面只显示所选条目的来源、安装内容、目标和操作结果，不回显现有配置中的凭据。
@@ -33,15 +33,41 @@
 
 ## 实现清单（按依赖顺序）
 
-- [ ] 独立模型、配置适配、带收据的安装/卸载与临时目录回归。
-- [ ] 离线、在线和本地来源；限制包大小，校验来源和下载内容。
-- [ ] 侧栏入口、搜索与筛选、安装预览和已安装管理，中英双语。
-- [ ] 回归测试、原生应用构建、界面取样和交付记录。
+- [x] 独立模型、配置适配、带收据的安装/卸载与临时目录回归。
+- [x] 离线、在线和本地来源；限制包大小，校验来源和下载内容。
+- [x] 侧栏入口、搜索与筛选、安装预览和已安装管理，中英双语。
+- [x] 回归测试、原生应用构建、界面取样和交付记录。
 
 ## 边界
 
 本版不管理项目级配置、外部项的强制删除、OAuth 凭据、自动升级或 MCP 进程。后续可在同一适配层扩展项目作用域、凭据与更新；不作为本次成功条件。验收看三个客户端的真实落盘格式、发现 → 预览 → 安装 → 刷新 → 卸载闭环和外部编辑保护。
 
-## 验证记录
+## 实现记录
 
-实施后填写实际执行的命令、结果和未覆盖条件。
+| 阶段 | 分支提交 | 结果 |
+|---|---|---|
+| 设计 | `803a744` | 在编码前确认范围、参考、视觉方案和验收条件 |
+| 核心 | `444a0af` | 独立 AgentTools SwiftPM 产品；配置适配、安装收据、本地与在线来源、边界回归 |
+| 界面 | `5226366` | 顶层可隐藏入口、目录与检查器、双语预览、安装和卸载 |
+| 收尾 | `bc35456` | 拒绝相对配置根、经符号链接的写入以及不能直接配置的 HTTP 请求头 |
+
+源文件在 `QuotaBackend/Sources/AgentTools/`：`ToolCatalog` 读取来源，`SkillBundle` 核对文件，`MCPDocument` 负责三种配置格式，`ToolLibrary` 串行执行预览、提交与回读。生产页面在 `AIUsage/Views/AgentToolLibraryView.swift` 与 `AgentToolSheets.swift`。App 直接链接该库；QuotaServer 不负责安装，也不增加后台服务。
+
+| 目标 | MCP 全局配置 | 新 Skill 的默认位置 |
+|---|---|---|
+| Codex | `$CODEX_HOME/config.toml`，默认 `~/.codex/config.toml` | `~/.agents/skills/<name>`；另列出现有 Codex 私有目录中的 Skill |
+| Claude Code | 默认 `~/.claude.json`；复用现存旧位置或显式配置目录中的 `.claude.json` | `$CLAUDE_CONFIG_DIR/skills/<name>`，默认 `~/.claude/skills/<name>` |
+| OpenCode | 由 OpenCodeConfigResolver 决定，识别 XDG、JSONC、叠加层和 v2 结构 | XDG 配置目录的 `opencode/skills/<name>`；列出默认兼容目录中的条目 |
+
+收据位于 `~/.config/aiusage/tool-library/receipts/`。安装时使用私有临时文件/目录，目标独立生效；收据写入失败时尝试按当前内容回退。卸载受管 Skill 时将原目录移入 `~/.config/aiusage/tool-library/Removed/<操作 ID>/`，保留用户可取回的副本。MCP 只移除当前服务器，不动同一文件里的其他服务器。对于外部项和已修改的项，可查看来源和路径、在访达定位；程序不强删或接管。写入前会比对预览快照，但不对并发写入的第三方进程提供跨进程事务保证。
+
+在线 Skill 通过 skills.sh 定位仓库、从 GitHub 按 commit 获取文件并校验 Git blob 哈希，不安装整个仓库。支持能唯一定位、带 `SKILL.md` 的普通文件目录；不展开子模块、符号链接或隐藏资源，单文件上限 4 MiB、总大小 24 MiB、最多 256 个文件。网络不可用或受限时仍可用精选条目、已有安装和本地导入；精选 GitHub Skill 首次下载仍需联网。npm 配置要求目标 CLI 可以找到 `npx`，由 CLI 在加载服务时启动，AIUsage 不替用户下载或运行 npm 工具。
+
+## 验证记录（2026-11-29，macOS / arm64）
+
+- 完整构建：`xcodebuild -project AIUsage.xcodeproj -scheme AIUsage -configuration Debug -derivedDataPath .derived-data CODE_SIGNING_ALLOWED=NO build` 成功。未发布或覆盖 /Applications 中的应用。
+- SwiftPM：先用 `swift build --package-path QuotaBackend --build-system native --product QuotaServer` 编译 helper，再将该可执行文件的绝对路径传给 `AIUSAGE_TEST_CLAUDE_HELPER`，运行 `swift test --package-path QuotaBackend --build-system native`。共 **516 项，0 失败**，其中工具库 12 项。单独复测：`swift test --package-path QuotaBackend --build-system native --filter AgentToolsTests`。
+- 安装验收覆盖三种目标的 MCP 和 Skill、独立实例重载收据、共享技能目录、安装冲突、文件变化、符号链接、损坏的配置、代理接管、OpenCode 叠加层、旧/新 schema、权限与原有注释、网络包篡改或越界。实测时修正了 macOS 枚举临时目录时 /var 和 /private/var 导致的收据误判。
+- 真实来源取样：MCP Registry 搜索 `context7` 返回 3 项；skills.sh 搜索 `doc-coauthoring` 返回 38 项。下载 Anthropic Skill `doc-coauthoring`（`anthropics/skills@e4bb5d960d87126ff3b3a8af1a104b7db67560ba`），校验后在隔离的 Claude 目录完成安装、回读和卸载。目录数量仅记录当次结果。
+- 原生 CLI 读回：隔离配置分别经 `codex mcp get aiusage-fixture --json`、`claude mcp get aiusage-fixture`、`opencode debug config` 读到相同的测试 endpoint。验的是配置能被 CLI 消费；未运行第三方包，未验证远端服务的认证及调用。
+- 界面：使用真实 SwiftUI 页面、虚构用户目录离屏渲染中文浅色（840 × 600 pt）及英文深色（700 × 600 pt），核对结果列表、选中项、目录路径及三个安装按钮。见[中文预览](images/Agent_tool_library_zh.png)、[英文预览](images/Agent_tool_library_en.png)。
