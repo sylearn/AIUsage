@@ -1615,3 +1615,30 @@
 
 /* Views/AgentToolLibraryDesign.swift */
 "tool_library.on_mac" = "此 Mac 上";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Existing local installation" = "本机已有安装";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Current server" = "当前服务";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Keep the installation at its current location and register it with AIUsage. You can then remove it from the tool library." = "保留当前位置和内容，在 AIUsage 登记这条已有安装。确认后即可在工具库卸载。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Shared location: " = "共用此位置的客户端：";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::This skill is a symbolic link. Removal moves only the link and leaves the original folder in place." = "此 Skill 是软链接。卸载只移走链接，源目录会保留。";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.adopt" = "纳入管理";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.adopt_preview" = "纳入管理…";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_adopt" = "纳入管理";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.unmanaged" = "未托管";

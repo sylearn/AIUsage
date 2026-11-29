@@ -59,6 +59,7 @@ public enum InstallationState: String, Sendable { case managed, external, modifi
 public struct ToolInstall: Identifiable, Sendable {
     public let name: String, kind: ToolKind, agent: ToolAgent, path: String, state: InstallationState
     public let source: String?
+    public internal(set) var adopted = false
     public var id: String { "\(agent.rawValue)/\(kind.rawValue)/\(path)/\(name)" }
 }
 public struct InventoryNotice: Sendable {

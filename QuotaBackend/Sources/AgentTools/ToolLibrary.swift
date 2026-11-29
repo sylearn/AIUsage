@@ -3,12 +3,16 @@ import QuotaBackend
 
 struct ToolReceipt: Codable {
     let marker: UUID, name: String, path: String, source: String, digest: String, blockHash: String?
+    var adopted: Bool? // 旧版本的收据没有此字段。
 }
 
+public enum ToolAction: Sendable { case install, adopt, remove }
 public struct ToolChange: Identifiable, Sendable {
     public let id = UUID()
-    public let agent: ToolAgent, kind: ToolKind, name: String, source: String, path: String, removing: Bool
+    public let agent: ToolAgent, kind: ToolKind, name: String, source: String, path: String, action: ToolAction
     public let details: [String], instructions: String?
+    public internal(set) var affectedAgents: [ToolAgent] = []
+    public internal(set) var linkedSkill = false
     fileprivate let before: Data?, after: Data?, receipt: Data?, oldReceipt: Data?, bundle: SkillBundle?
 }
 
@@ -49,6 +53,31 @@ public actor ToolLibrary {
         if agent == .openCode { roots += [home.appendingPathComponent(".claude/skills"), skillRoot(.codex)] }
         var seen = Set<String>()
         return roots.filter { seen.insert($0.standardizedFileURL.path).inserted }
+    }
+
+    private func readers(ofSkillAt path: String, name: String) -> [ToolAgent] {
+        ToolAgent.allCases.filter { agent in skillRoots(agent).contains { $0.appendingPathComponent(name).path == path } }
+    }
+
+    /// 同一目录可能被多个 CLI 发现。收据按存放位置归属，避免重复登记同一个目录。
+    private func receiptOwner(_ agent: ToolAgent, kind: ToolKind, path: String, name: String) -> ToolAgent {
+        guard kind == .skill else { return agent }
+        let readers = readers(ofSkillAt: path, name: name)
+        return readers.first { skillRoot($0).appendingPathComponent(name).path == path } ?? readers.first ?? agent
+    }
+
+    private func validateExisting(agent: ToolAgent, kind: ToolKind, name: String, path: String) throws {
+        try validateScope(agent)
+        guard !name.isEmpty, !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { throw LibraryIssue.unsafe }
+        if kind == .skill {
+            guard !name.hasPrefix("."), !name.contains("/"), readers(ofSkillAt: path, name: name).contains(agent) else { throw LibraryIssue.unsafe }
+        } else if path != configURL(agent).path {
+            throw LibraryIssue("This entry comes from a separate configuration layer. Manage it in that layer.", "此项来自附加配置层，请在该配置层管理。")
+        }
+    }
+
+    private func skillDigest(_ url: URL, receipt: ToolReceipt) throws -> String {
+        receipt.adopted == true ? try ExistingSkillContent(url).digest : try SkillBundle.read(folder: url).digest
     }
 
     private func configURL(_ agent: ToolAgent) -> URL {
@@ -145,7 +174,7 @@ public actor ToolLibrary {
                             for name in doc.entries.keys {
                                 let r = try receipt(path, name, agent)
                                 let state: InstallationState = r == nil ? .external : (r?.digest == doc.digest(name) ? .managed : .modified)
-                                items[name] = .init(name: name, kind: kind, agent: agent, path: path, state: state, source: r?.source)
+                                items[name] = .init(name: name, kind: kind, agent: agent, path: path, state: state, source: r?.source, adopted: r?.adopted == true)
                             }
                         }
                         snapshot.entries += items.values
@@ -156,9 +185,10 @@ public actor ToolLibrary {
                                 // 枚举返回的 URL 在 macOS 上可能把 /var 改写成 /private/var；
                                 // 收据始终使用与安装预览一致的逻辑路径。
                                 let path = root.appendingPathComponent(folder.lastPathComponent).path
-                                let r = try receipt(path, folder.lastPathComponent, agent)
-                                let state: InstallationState = r == nil ? .external : ((try? SkillBundle.read(folder: folder).digest) == r?.digest ? .managed : .modified)
-                                snapshot.entries.append(.init(name: folder.lastPathComponent, kind: kind, agent: agent, path: path, state: state, source: r?.source))
+                                let owner = receiptOwner(agent, kind: kind, path: path, name: folder.lastPathComponent)
+                                let r = try receipt(path, folder.lastPathComponent, owner)
+                                let state: InstallationState = r.map { (try? skillDigest(folder, receipt: $0)) == $0.digest ? .managed : .modified } ?? .external
+                                snapshot.entries.append(.init(name: folder.lastPathComponent, kind: kind, agent: agent, path: path, state: state, source: r?.source, adopted: r?.adopted == true))
                             }
                         }
                     }
@@ -196,10 +226,11 @@ public actor ToolLibrary {
             before = nil; after = nil; digest = bundle.digest; blockHash = nil
             details = [bundle.revision] + bundle.files.map(\.path)
         }
+        let owner = receiptOwner(agent, kind: tool.kind, path: path, name: tool.name)
         let r = ToolReceipt(marker: marker, name: tool.name, path: path, source: tool.source, digest: digest, blockHash: blockHash)
-        return .init(agent: agent, kind: tool.kind, name: tool.name, source: tool.source, path: path, removing: false,
+        return .init(agent: agent, kind: tool.kind, name: tool.name, source: tool.source, path: path, action: .install,
                      details: details, instructions: bundle?.instructions, before: before, after: after, receipt: try JSONEncoder().encode(r),
-                     oldReceipt: try read(receiptURL(path, tool.name, agent)), bundle: bundle)
+                     oldReceipt: try read(receiptURL(path, tool.name, owner)), bundle: bundle)
     }
 
     private func checkVacantSkill(_ agent: ToolAgent, _ name: String) throws {
@@ -209,10 +240,39 @@ public actor ToolLibrary {
         }
     }
 
+    /// 纳管只登记现有内容，不安装、不改写。预演一次移除，确保承诺的管理动作确实可用。
+    public func previewAdoption(_ item: ToolInstall) throws -> ToolChange {
+        try validateExisting(agent: item.agent, kind: item.kind, name: item.name, path: item.path)
+        let owner = receiptOwner(item.agent, kind: item.kind, path: item.path, name: item.name)
+        let record = receiptURL(item.path, item.name, owner)
+        guard item.state == .external, try read(record) == nil else { throw LibraryIssue.changed }
+        let url = URL(fileURLWithPath: item.path), marker = UUID()
+        try validateParents(url)
+        let before: Data, digest: String
+        var linked = false, details: [String] = []
+        if item.kind == .mcp {
+            guard let data = try read(url) else { throw LibraryIssue.changed }
+            let doc = try MCPDocument(data, agent: item.agent, modern: modernOpenCode)
+            try guardMCP(item.agent, item.name, url, doc.text)
+            guard let signature = doc.digest(item.name) else { throw LibraryIssue.invalid }
+            _ = try doc.edited(name: item.name, payload: nil, marker: marker, blockHash: nil, adopted: true)
+            before = data; digest = signature
+            if let label = doc.endpointLabel(item.name) { details = [label] }
+        } else {
+            let content = try ExistingSkillContent(url)
+            before = Data(content.digest.utf8); digest = content.digest; linked = content.isLink
+        }
+        let r = ToolReceipt(marker: marker, name: item.name, path: item.path, source: item.path, digest: digest, blockHash: nil, adopted: true)
+        return .init(agent: item.agent, kind: item.kind, name: item.name, source: item.path, path: item.path,
+                     action: .adopt, details: details, instructions: nil,
+                     affectedAgents: item.kind == .skill ? readers(ofSkillAt: item.path, name: item.name) : [item.agent], linkedSkill: linked,
+                     before: before, after: nil, receipt: try JSONEncoder().encode(r), oldReceipt: nil, bundle: nil)
+    }
+
     public func previewRemoval(_ item: ToolInstall) throws -> ToolChange {
-        try validateScope(item.agent)
-        guard ToolRules.name(item.name), item.path == destination(item.agent, kind: item.kind, name: item.name),
-              let r = try receipt(item.path, item.name, item.agent) else { throw LibraryIssue.external }
+        try validateExisting(agent: item.agent, kind: item.kind, name: item.name, path: item.path)
+        let owner = receiptOwner(item.agent, kind: item.kind, path: item.path, name: item.name)
+        guard let r = try receipt(item.path, item.name, owner) else { throw LibraryIssue.external }
         let url = URL(fileURLWithPath: item.path)
         let before: Data?, after: Data?
         if item.kind == .mcp {
@@ -220,22 +280,40 @@ public actor ToolLibrary {
             let doc = try MCPDocument(before, agent: item.agent, modern: modernOpenCode)
             try guardMCP(item.agent, item.name, url, doc.text)
             guard doc.digest(item.name) == r.digest else { throw LibraryIssue.external }
-            after = try doc.edited(name: item.name, payload: nil, marker: r.marker, blockHash: r.blockHash).0
+            after = try doc.edited(name: item.name, payload: nil, marker: r.marker, blockHash: r.blockHash, adopted: r.adopted == true).0
         } else {
-            guard try SkillBundle.read(folder: url).digest == r.digest else { throw LibraryIssue.external }
+            guard try skillDigest(url, receipt: r) == r.digest else { throw LibraryIssue.external }
             before = Data(r.digest.utf8); after = nil
         }
-        return .init(agent: item.agent, kind: item.kind, name: item.name, source: r.source, path: item.path, removing: true,
-                     details: [], instructions: nil, before: before, after: after, receipt: nil,
-                     oldReceipt: try read(receiptURL(item.path, item.name, item.agent)), bundle: nil)
+        return .init(agent: item.agent, kind: item.kind, name: item.name, source: r.source, path: item.path, action: .remove,
+                     details: [], instructions: nil,
+                     affectedAgents: item.kind == .skill ? readers(ofSkillAt: item.path, name: item.name) : [item.agent],
+                     linkedSkill: item.kind == .skill && (try? fm.destinationOfSymbolicLink(atPath: item.path)) != nil,
+                     before: before, after: after, receipt: nil, oldReceipt: try read(receiptURL(item.path, item.name, owner)), bundle: nil)
     }
 
     /// 提交前再次核对目标与收据；完成目标变更后更新收据，失败时回退本次写入。
     public func apply(_ plan: ToolChange) throws {
-        guard plan.path == destination(plan.agent, kind: plan.kind, name: plan.name) else { throw LibraryIssue.changed }
-        let url = URL(fileURLWithPath: plan.path), record = receiptURL(plan.path, plan.name, plan.agent)
-        try safeParents(url); try safeParents(record)
+        if plan.action == .install {
+            guard plan.path == destination(plan.agent, kind: plan.kind, name: plan.name) else { throw LibraryIssue.changed }
+        } else {
+            try validateExisting(agent: plan.agent, kind: plan.kind, name: plan.name, path: plan.path)
+        }
+        let owner = receiptOwner(plan.agent, kind: plan.kind, path: plan.path, name: plan.name)
+        let url = URL(fileURLWithPath: plan.path), record = receiptURL(plan.path, plan.name, owner)
+        try validateParents(url); try validateParents(record)
         guard try read(record) == plan.oldReceipt else { throw LibraryIssue.changed }
+        if plan.action == .adopt {
+            if plan.kind == .mcp {
+                guard try read(url) == plan.before else { throw LibraryIssue.changed }
+                try guardMCP(plan.agent, plan.name, url, String(decoding: plan.before ?? Data(), as: UTF8.self))
+            } else {
+                guard Data(try ExistingSkillContent(url).digest.utf8) == plan.before else { throw LibraryIssue.changed }
+            }
+            try replace(record, data: plan.receipt, expected: nil)
+            return
+        }
+        try safeParents(url); try safeParents(record)
         if plan.kind == .mcp {
             try guardMCP(plan.agent, plan.name, url, String(decoding: plan.before ?? Data(), as: UTF8.self))
             guard try read(url) == plan.before, let after = plan.after else { throw LibraryIssue.changed }
@@ -246,8 +324,9 @@ public actor ToolLibrary {
                 try replace(url, data: plan.before, expected: after)
                 throw error
             }
-        } else if plan.removing {
-            guard Data(try SkillBundle.read(folder: url).digest.utf8) == plan.before else { throw LibraryIssue.changed }
+        } else if plan.action == .remove {
+            guard let r = try receipt(plan.path, plan.name, owner),
+                  Data(try skillDigest(url, receipt: r).utf8) == plan.before else { throw LibraryIssue.changed }
             let archived = state.appendingPathComponent("Removed/\(plan.id)/\(plan.name)")
             try safeParents(archived)
             try fm.moveItem(at: url, to: archived)
@@ -275,7 +354,7 @@ public actor ToolLibrary {
         }
     }
 
-    private func safeParents(_ url: URL) throws {
+    private func validateParents(_ url: URL) throws {
         let parent = url.deletingLastPathComponent().standardizedFileURL
         // resolvingSymlinksInPath 对尚不存在的后缀不能保证解析每一级；
         // 新建 skills/ 或收据目录前也要检查已存在的上级。
@@ -285,7 +364,11 @@ public actor ToolLibrary {
             cursor.deleteLastPathComponent()
         }
         guard parent.resolvingSymlinksInPath().path == parent.path else { throw LibraryIssue.unsafe }
-        try fm.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+
+    private func safeParents(_ url: URL) throws {
+        try validateParents(url)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
 
     private func replace(_ url: URL, data: Data?, expected: Data?) throws {

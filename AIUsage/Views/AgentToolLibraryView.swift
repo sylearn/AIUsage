@@ -51,7 +51,7 @@ struct AgentToolLibraryView: View {
         }
         if installed {
             return inventory.entries.filter { (kind == nil || $0.kind == kind) && matches([$0.name, $0.agent.rawValue, $0.source ?? ""]) }.map {
-                .init(tool: .init($0.name, title: $0.name, summary: "", source: $0.source ?? $0.agent.rawValue, kind: $0.kind, payload: .unavailable("installed")), install: $0)
+                .init(tool: .init($0.name, title: $0.name, summary: "", source: $0.adopted ? L("Existing local installation", "本机已有安装") : ($0.source ?? $0.agent.rawValue), kind: $0.kind, payload: .unavailable("installed")), install: $0)
             }
         }
         var seen = Set<String>()
@@ -148,8 +148,12 @@ struct AgentToolLibraryView: View {
                 perform {
                     try await library.apply(plan)
                     await refresh()
-                    feedback = .init(message: plan.removing ? L("Removed from \(plan.agent.rawValue).", "已从 \(plan.agent.rawValue) 卸载。")
-                        : L("Installed for \(plan.agent.rawValue). Start a new CLI session to load it.", "已安装到 \(plan.agent.rawValue)，新建 CLI 会话即可加载。"))
+                    let message: String = switch plan.action {
+                    case .install: L("Installed for \(plan.agent.rawValue). Start a new CLI session to load it.", "已安装到 \(plan.agent.rawValue)，新建 CLI 会话即可加载。")
+                    case .remove: L("Removed from \(plan.agent.rawValue).", "已从 \(plan.agent.rawValue) 卸载。")
+                    case .adopt: L("AIUsage now manages \(plan.name).", "已将 \(plan.name) 纳入管理。")
+                    }
+                    feedback = .init(message: message)
                 }
             }
         }
@@ -297,7 +301,7 @@ struct AgentToolLibraryView: View {
     }
 
     private func target(_ tool: LibraryTool, _ agent: ToolAgent, _ item: ToolInstall?) -> some View {
-        let removable = item?.state == .managed && (installed || item?.source == tool.source)
+        let removable = item?.state == .managed && (installed || item?.adopted == true || item?.source == tool.source)
         let path = item?.path ?? locations[agent] ?? ""
         return HStack(spacing: 10) {
             ProviderIconView(agent.libraryAsset, size: 20)
@@ -321,6 +325,10 @@ struct AgentToolLibraryView: View {
                 if removable {
                     Button(L("Remove…", "卸载…", key: "tool_library.remove_preview")) { perform { change = try await library.previewRemoval(item) } }
                         .buttonBorderShape(.capsule).controlSize(.small)
+                } else if item.state == .external {
+                    Button(L("Manage…", "纳入管理…", key: "tool_library.adopt_preview")) {
+                        perform { change = try await library.previewAdoption(item) }
+                    }.buttonBorderShape(.capsule).controlSize(.small)
                 }
             } else {
                 Button { prepare(tool, agent) } label: {
@@ -334,7 +342,7 @@ struct AgentToolLibraryView: View {
         switch item.state {
         case .managed where removable: ToolBadge(title: L("Managed", "已托管"), symbol: "checkmark", color: ToolKind.mcp.ink(scheme))
         case .managed: ToolBadge(title: L("Name in use", "名称已占用"), symbol: "equal.circle", color: .secondary)
-        case .external: ToolBadge(title: L("External", "外部管理", key: "tool_library.external"), symbol: "arrow.up.right", color: .secondary)
+        case .external: ToolBadge(title: L("Unmanaged", "未托管", key: "tool_library.unmanaged"), symbol: "arrow.up.right", color: .secondary)
         case .modified: ToolBadge(title: L("Modified", "已修改", key: "tool_library.modified"), symbol: "pencil", color: .orange)
         }
     }

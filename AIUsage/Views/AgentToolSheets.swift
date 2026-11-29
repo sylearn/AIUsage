@@ -5,6 +5,20 @@ struct AgentToolReviewSheet: View {
     let plan: ToolChange, confirm: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
+    private var heading: String {
+        switch plan.action {
+        case .install: L("Review installation", "确认安装", key: "tool_library.review_install")
+        case .adopt: L("Manage existing tool", "纳入管理", key: "tool_library.review_adopt")
+        case .remove: L("Review removal", "确认卸载", key: "tool_library.review_removal")
+        }
+    }
+    private var buttonTitle: String {
+        switch plan.action {
+        case .install: L("Install", "安装", key: "tool_library.install")
+        case .adopt: L("Manage in AIUsage", "纳入管理", key: "tool_library.adopt")
+        case .remove: L("Remove", "卸载", key: "tool_library.remove")
+        }
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 14) {
@@ -12,7 +26,7 @@ struct AgentToolReviewSheet: View {
                     .frame(width: 46, height: 46).foregroundStyle(plan.kind.ink(scheme))
                     .background(plan.kind.ink(scheme).opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(plan.removing ? L("Review removal", "确认卸载", key: "tool_library.review_removal") : L("Review installation", "确认安装", key: "tool_library.review_install"))
+                    Text(heading)
                         .font(.callout.weight(.medium)).foregroundStyle(.secondary)
                     Text(plan.name).font(.title2.bold()).textSelection(.enabled)
                 }
@@ -21,10 +35,27 @@ struct AgentToolReviewSheet: View {
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow { Text(L("Client", "客户端")).foregroundStyle(.secondary); Label { Text(plan.agent.rawValue) } icon: { ProviderIconView(plan.agent.libraryAsset, size: 15) } }
-                GridRow { Text(L("Source", "来源", key: "tool_library.source")).foregroundStyle(.secondary); Text(plan.source).textSelection(.enabled) }
+                if plan.action == .adopt, let endpoint = plan.details.first {
+                    GridRow { Text(L("Current server", "当前服务")).foregroundStyle(.secondary); Text(endpoint).textSelection(.enabled) }
+                }
+                if plan.source != plan.path {
+                    GridRow { Text(L("Source", "来源", key: "tool_library.source")).foregroundStyle(.secondary); Text(plan.source).textSelection(.enabled) }
+                }
                 GridRow { Text(L("Target", "目标", key: "tool_library.target")).foregroundStyle(.secondary); Text(plan.path).textSelection(.enabled) }
             }.font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading).modifier(ToolSurface())
-            if !plan.removing {
+            if plan.affectedAgents.count > 1 {
+                Label(L("Shared location: ", "共用此位置的客户端：") + ListFormatter.localizedString(byJoining: plan.affectedAgents.map(\.rawValue)), systemImage: "arrow.triangle.branch")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            if plan.action == .adopt {
+                Text(L("Keep the installation at its current location and register it with AIUsage. You can then remove it from the tool library.",
+                       "保留当前位置和内容，在 AIUsage 登记这条已有安装。确认后即可在工具库卸载。"))
+            }
+            if plan.linkedSkill {
+                Text(L("This skill is a symbolic link. Removal moves only the link and leaves the original folder in place.", "此 Skill 是软链接。卸载只移走链接，源目录会保留。"))
+                    .font(.callout)
+            }
+            if plan.action == .install {
                 Divider()
                 Text(plan.kind == .skill ? L("Files to install", "将安装的文件", key: "tool_library.files") : L("Server configuration", "服务配置", key: "tool_library.server_config")).font(.headline)
                 ScrollView {
@@ -39,15 +70,15 @@ struct AgentToolReviewSheet: View {
                 }
                 Text(plan.kind == .mcp ? L("The CLI will connect to this server or run this command when it loads the configuration.", "CLI 加载配置后会连接此服务或运行此命令。")
                      : L("This skill adds instructions and files that the CLI can use in future sessions.", "此 Skill 的指令和文件可供后续 CLI 会话使用。")).font(.caption).foregroundStyle(.secondary)
-            } else if plan.kind == .skill {
+            } else if plan.action == .remove && plan.kind == .skill && !plan.linkedSkill {
                 Text(L("The skill folder will move to AIUsage’s Removed folder. CLIs using this location will stop loading it.", "Skill 将移至工具库的 Removed 归档目录，使用此位置的 CLI 将不再加载它。"))
-            } else {
+            } else if plan.action == .remove && plan.kind == .mcp {
                 Text(L("Only this server entry will be removed from the target configuration.", "仅从目标配置中移除此 MCP 服务。"))
             }
             Divider()
             HStack {
                 Spacer(); Button(L("Cancel", "取消", key: "tool_library.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(plan.removing ? L("Remove", "卸载", key: "tool_library.remove") : L("Install", "安装", key: "tool_library.install"), role: plan.removing ? .destructive : nil, action: confirm)
+                Button(buttonTitle, role: plan.action == .remove ? .destructive : nil, action: confirm)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }.padding(22).frame(width: 510).background(AppSurface.page(scheme))

@@ -1615,3 +1615,30 @@
 
 /* Views/AgentToolLibraryDesign.swift */
 "tool_library.on_mac" = "On this Mac";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Existing local installation" = "Existing local installation";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Current server" = "Current server";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Keep the installation at its current location and register it with AIUsage. You can then remove it from the tool library." = "Keep the installation at its current location and register it with AIUsage. You can then remove it from the tool library.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Shared location: " = "Shared location: ";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::This skill is a symbolic link. Removal moves only the link and leaves the original folder in place." = "This skill is a symbolic link. Removal moves only the link and leaves the original folder in place.";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.adopt" = "Manage in AIUsage";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.adopt_preview" = "Manage…";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_adopt" = "Manage existing tool";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.unmanaged" = "Unmanaged";

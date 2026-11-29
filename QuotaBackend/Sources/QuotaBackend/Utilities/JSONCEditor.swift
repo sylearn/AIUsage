@@ -14,8 +14,9 @@ public enum JSONCEditor {
 
     /// 解析根节点为对象的 JSON/JSONC。发现与编辑共用同一解析器，
     /// 避免“能识别但不能编辑”或“能编辑但被判非法”的口径分裂。
-    public static func parseObject(_ text: String) -> [String: Any]? {
+    public static func parseObject(_ text: String, rejectingDuplicateKeys: Bool = false) -> [String: Any]? {
         var parser = Parser(chars: Array(text))
+        parser.rejectingDuplicateKeys = rejectingDuplicateKeys
         guard let root = try? parser.parseDocument(), root.kind == .object else { return nil }
         return root.value as? [String: Any]
     }
@@ -417,6 +418,7 @@ public enum JSONCEditor {
     // MARK: - Recursive Descent Parser
 
     private struct Parser {
+        var rejectingDuplicateKeys = false
         let chars: [Character]
         var i = 0
 
@@ -478,6 +480,7 @@ public enum JSONCEditor {
                 guard chars[i] == "\"" else { throw ParseError() }
                 let keyStart = i
                 let key = try parseStringLiteral()
+                if rejectingDuplicateKeys && dict[key] != nil { throw ParseError() }
                 skipTrivia()
                 guard i < chars.count, chars[i] == ":" else { throw ParseError() }
                 i += 1

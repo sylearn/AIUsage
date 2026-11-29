@@ -116,7 +116,7 @@ final class ToolLibraryTests: XCTestCase {
             XCTAssertEqual(e.path, plan.path)
             XCTAssertEqual(e.state, .managed)
             if agent != .openCode {
-                XCTAssertTrue(inv.entries.contains { $0.agent == .openCode && $0.path == plan.path && $0.state == .external })
+                XCTAssertTrue(inv.entries.contains { $0.agent == .openCode && $0.path == plan.path && $0.state == .managed })
             }
             XCTAssertEqual(try String(contentsOfFile: plan.path + "/refs/notes.md", encoding: .utf8), "Notes")
             let removal = try await lib.previewRemoval(e)

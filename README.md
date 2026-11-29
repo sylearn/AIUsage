@@ -106,7 +106,7 @@
 | **Global Proxy** | One fixed local endpoint per agent — hot-swap the active upstream node with zero CLI restart, per-node cost attribution, and automatic cross-track port arbitration |
 | **Unified API Providers** | Configure one upstream (Base URL, format, key, model library/pricing) once and distribute it to Codex / Claude / OpenCode at once; linked nodes inherit from the master and sync on change, with per-field local overrides |
 | **Session Center** | Browse Claude Code, Codex & OpenCode history in one place — search titles, prompts and (optionally) full replies and tool calls, see which sessions are running right now, read full conversations, resume in your terminal with one click; read-only, nothing uploaded |
-| **[Tool Library](docs/AGENT_TOOL_LIBRARY.md)** | Find MCP servers and skills, inspect their source and files, and install or remove them for Codex, Claude Code and OpenCode. Search the MCP Registry and skills.sh, add a custom endpoint or import a local skill. |
+| **[Tool Library](docs/AGENT_TOOL_LIBRARY.md)** | Find MCP servers and skills, inspect their source and files, and install or remove them for Codex, Claude Code and OpenCode. Search the MCP Registry and skills.sh, add a custom endpoint, import a local skill, or manage an existing installation in place. |
 | **Call Analytics** | Count MCP / Skill / tool calls across Claude Code, Codex & OpenCode from local session logs — Top-N rankings, daily trend, and per-app zero-call ("zombie" skill/MCP) detection; read-only, zero instrumentation |
 | **Menu Bar** | Multi-account status bar icons, quota/cost metrics, per-proxy node switchers, quick-glance popover, colored progress bars |
 | **Credential Vault** | macOS Keychain storage for all managed credentials |
