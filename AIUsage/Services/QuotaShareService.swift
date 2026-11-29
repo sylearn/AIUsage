@@ -20,7 +20,7 @@ nonisolated enum QuotaShareTokenStore {
         return "\(bundleID).quotaShare"
     }()
 
-    static func load(_ slot: Slot) -> String? {
+    static func load(_ slot: Slot) throws -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
@@ -29,29 +29,38 @@ nonisolated enum QuotaShareTokenStore {
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)?.nilIfBlank
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        guard let data = result as? Data, let token = String(data: data, encoding: .utf8)?.nilIfBlank else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecDecode))
+        }
+        return token
     }
 
     /// 传 nil / 空串即删除该条目。
-    static func save(_ value: String?, slot: Slot) {
+    static func save(_ value: String?, slot: Slot) throws {
         let baseQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
             kSecAttrAccount as String: slot.rawValue
         ]
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank else {
-            SecItemDelete(baseQuery as CFDictionary)
+            let status = SecItemDelete(baseQuery as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+            }
             return
         }
         let update: [String: Any] = [
             kSecValueData as String: Data(value.utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
-        if SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary) == errSecItemNotFound {
-            SecItemAdd(baseQuery.merging(update) { $1 } as CFDictionary, nil)
+        var status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(baseQuery.merging(update) { $1 } as CFDictionary, nil)
         }
+        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
 
     static func generateToken() -> String {
@@ -152,7 +161,8 @@ final class QuotaShareService: ObservableObject {
 
     func regenerateToken() {
         let token = QuotaShareTokenStore.generateToken()
-        QuotaShareTokenStore.save(token, slot: .host)
+        do { try QuotaShareTokenStore.save(token, slot: .host) }
+        catch { status = .failed(message: error.localizedDescription, portInUse: false); return }
         hostToken = token
         restartServer()
     }
@@ -171,12 +181,18 @@ final class QuotaShareService: ObservableObject {
         }
 
         if hostToken.isEmpty {
-            if let stored = QuotaShareTokenStore.load(.host) {
-                hostToken = stored
-            } else {
-                let token = QuotaShareTokenStore.generateToken()
-                QuotaShareTokenStore.save(token, slot: .host)
-                hostToken = token
+            do {
+                if let stored = try QuotaShareTokenStore.load(.host) {
+                    hostToken = stored
+                } else {
+                    let token = QuotaShareTokenStore.generateToken()
+                    try QuotaShareTokenStore.save(token, slot: .host)
+                    hostToken = token
+                }
+            } catch {
+                // 拒绝读取不是「没有令牌」；不能随后写入新令牌、再次弹框或让其他设备掉线。
+                status = .failed(message: error.localizedDescription, portInUse: false)
+                return
             }
         }
         if server != nil, serverPort == port { return }

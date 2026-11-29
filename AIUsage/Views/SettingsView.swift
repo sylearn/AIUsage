@@ -79,6 +79,7 @@ struct SettingsView: View {
     @State var remoteHostInput: String = ""
     @State var remotePortInput: String = ""
     @State var remoteTokenInput: String = ""
+    @State var savedRemoteTokenInput: String = ""
     @State var sharePortInput: String = ""
     @State var isShareTokenRevealed = false
     @State var shareAddresses: [QuotaShareService.ShareAddress] = []
@@ -140,7 +141,6 @@ struct SettingsView: View {
         .onAppear {
             remoteHostInput = settings.remoteHost
             remotePortInput = "\(settings.remotePort)"
-            remoteTokenInput = QuotaShareTokenStore.load(.remote) ?? ""
             sharePortInput = "\(settings.shareQuotaPort)"
             shareAddresses = QuotaShareService.shareAddresses()
         }

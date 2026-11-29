@@ -1,7 +1,31 @@
 import XCTest
+import Security
 @testable import QuotaBackend
 
 final class AccountCredentialStoreIdentityTests: XCTestCase {
+    func testDeniedVaultReadCoalescesStartupRequestsAndAllowsLaterRecovery() throws {
+        for denial in [errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed] {
+            var attempts = 0, now: TimeInterval = 10
+            let vault = try JSONSerialization.data(withJSONObject: ["credentials": [], "auxiliary": [
+                LegacyKeychainCutover.sentinelAuxiliaryKey: "AQ==", "fixture": "AQ=="
+            ]])
+            let store = AccountCredentialStore(readVaultItem: {
+                attempts += 1
+                return attempts == 1 ? (denial, nil) : (errSecSuccess, vault)
+            }, uptime: { now })
+            XCTAssertTrue(store.loadAllCredentials().isEmpty)
+            XCTAssertNil(store.loadAuxiliaryData(forKey: "fixture"))
+            XCTAssertThrowsError(try store.saveAuxiliaryData(Data(), forKey: "fixture"))
+            now += 59
+            XCTAssertNil(store.loadAuxiliaryData(forKey: "fixture"))
+            XCTAssertEqual(attempts, 1)
+            now += 1
+            XCTAssertEqual(store.loadAuxiliaryData(forKey: "fixture"), Data([1]))
+            XCTAssertEqual(store.loadAuxiliaryData(forKey: "fixture"), Data([1]))
+            XCTAssertEqual(attempts, 2)
+        }
+    }
+
     private func credential(
         id: String,
         providerId: String = "codex",

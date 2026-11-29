@@ -78,6 +78,16 @@ extension SettingsView {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onAppear {
+            do {
+                let value = try APIService.shared.remoteAccessToken() ?? ""
+                savedRemoteTokenInput = value
+                remoteTokenInput = value
+            } catch {
+                remoteConnectionState = .failure
+                remoteConnectionMessage = error.localizedDescription
+            }
+        }
     }
 
     var remoteConnectionStatusView: some View {
@@ -106,7 +116,8 @@ extension SettingsView {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    func applyRemoteSettings(refreshDashboard: Bool = true) {
+    @discardableResult
+    func applyRemoteSettings(refreshDashboard: Bool = true) -> Bool {
         let parsed = AppSettings.parseRemoteAddress(remoteHostInput)
         if let pastedPort = parsed.port {
             remotePortInput = "\(pastedPort)"
@@ -118,8 +129,16 @@ extension SettingsView {
 
         let token = remoteTokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
         remoteTokenInput = token
-        QuotaShareTokenStore.save(token, slot: .remote)
-        APIService.shared.updateAccessToken(token)
+        if token != savedRemoteTokenInput {
+            do {
+                try APIService.shared.saveRemoteAccessToken(token)
+                savedRemoteTokenInput = token
+            } catch {
+                remoteConnectionState = .failure
+                remoteConnectionMessage = error.localizedDescription
+                return false
+            }
+        }
 
         settings.saveSettings()
         remoteConnectionState = .idle
@@ -127,11 +146,12 @@ extension SettingsView {
         if refreshDashboard {
             refreshCoordinator.refreshAllProviders()
         }
+        return true
     }
 
     @MainActor
     func testRemoteConnection() async {
-        applyRemoteSettings(refreshDashboard: false)
+        guard applyRemoteSettings(refreshDashboard: false) else { return }
         isTestingRemoteConnection = true
         defer { isTestingRemoteConnection = false }
 

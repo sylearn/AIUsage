@@ -5,7 +5,10 @@ class APIService {
     static let shared = APIService()
     
     private var baseURL: String
-    private var accessToken: String?
+    private enum TokenState {
+        case unread, loaded(String?), unavailable(Error, retryAfter: TimeInterval)
+    }
+    private var remoteToken: TokenState = .unread
     private let session: URLSession
     
     private init() {
@@ -13,7 +16,6 @@ class APIService {
         let host = defaults.string(forKey: DefaultsKey.remoteHost) ?? "127.0.0.1"
         let port = defaults.integer(forKey: DefaultsKey.remotePort) == 0 ? 4318 : defaults.integer(forKey: DefaultsKey.remotePort)
         self.baseURL = AppSettings.remoteBaseURL(host: host, port: port)
-        self.accessToken = QuotaShareTokenStore.load(.remote)
         
         // 远程主机是 Tailscale / 局域网直连地址：必须绕过系统 HTTP 代理（Clash 等），
         // 否则代理连不上 100.x 地址会回一个误导性的 502。快照也不能走 URLCache。
@@ -30,8 +32,24 @@ class APIService {
         self.baseURL = url.hasSuffix("/") ? String(url.dropLast()) : url
     }
 
-    func updateAccessToken(_ token: String?) {
-        accessToken = token?.nilIfBlank
+    // 只有远程请求和远程设置才读钥匙串；两条路径共享一次成功读取。
+    func remoteAccessToken() throws -> String? {
+        if case .loaded(let value) = remoteToken { return value }
+        let now = ProcessInfo.processInfo.systemUptime
+        if case .unavailable(let error, let retryAfter) = remoteToken, now < retryAfter { throw error }
+        do {
+            let value = try QuotaShareTokenStore.load(.remote)
+            remoteToken = .loaded(value)
+            return value
+        } catch {
+            remoteToken = .unavailable(error, retryAfter: ProcessInfo.processInfo.systemUptime + 60)
+            throw error
+        }
+    }
+
+    func saveRemoteAccessToken(_ value: String) throws {
+        try QuotaShareTokenStore.save(value, slot: .remote)
+        remoteToken = .loaded(value.nilIfBlank)
     }
     
     // MARK: - Dashboard API
@@ -84,7 +102,7 @@ class APIService {
 
     private func requestData(from url: URL) async throws -> Data {
         var request = URLRequest(url: url)
-        if let accessToken {
+        if let accessToken = try remoteAccessToken() {
             request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         }
 

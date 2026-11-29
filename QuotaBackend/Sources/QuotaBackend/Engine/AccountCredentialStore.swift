@@ -64,7 +64,18 @@ public final class AccountCredentialStore: @unchecked Sendable {
     /// so we never persist an empty stand-in vault over real credentials.
     private var vaultIsAuthoritative = false
 
-    private init() {}
+    private let readVaultItem: () -> (OSStatus, Data?)
+    private let uptime: () -> TimeInterval
+    private var retryVaultAfter: TimeInterval = 0
+
+    private convenience init() {
+        self.init(readVaultItem: Self.copyVaultItem, uptime: { ProcessInfo.processInfo.systemUptime })
+    }
+
+    init(readVaultItem: @escaping () -> (OSStatus, Data?), uptime: @escaping () -> TimeInterval) {
+        self.readVaultItem = readVaultItem
+        self.uptime = uptime
+    }
 
     private struct CredentialVault: Codable {
         let credentials: [AccountCredential]
@@ -309,6 +320,8 @@ public final class AccountCredentialStore: @unchecked Sendable {
             return cachedCredentialsByStorageKey
         }
 
+        // 调用方共用这把锁。拒绝或取消授权后，启动期间接连排队的读写不再重复弹框。
+        guard uptime() >= retryVaultAfter else { return [:] }
         switch readVaultFromKeychainUnsafe() {
         case .found(let vault):
             vaultIsAuthoritative = true
@@ -320,6 +333,10 @@ public final class AccountCredentialStore: @unchecked Sendable {
             let dict = applyLoadedVaultUnsafe(CredentialVault(credentials: [], auxiliary: nil))
             return finishVaultLoadUnsafe(dict)
         case .failed(let error):
+            if case .keychainReadFailed(let status) = error,
+               [errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed].contains(status) {
+                retryVaultAfter = uptime() + 60
+            }
             // Fail closed: do not cache an empty stand-in. Reads look empty for
             // this attempt; writes must refuse until a definitive load succeeds.
             vaultIsAuthoritative = false
@@ -465,7 +482,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
         }
     }
 
-    private func readVaultFromKeychainUnsafe() -> KeychainVaultRead {
+    private static func copyVaultItem() -> (OSStatus, Data?) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
@@ -476,9 +493,14 @@ public final class AccountCredentialStore: @unchecked Sendable {
 
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
+        return (status, result as? Data)
+    }
+
+    private func readVaultFromKeychainUnsafe() -> KeychainVaultRead {
+        let (status, data) = readVaultItem()
         switch status {
         case errSecSuccess:
-            guard let data = result as? Data else {
+            guard let data else {
                 return .failed(.keychainReadFailed(status))
             }
             do {

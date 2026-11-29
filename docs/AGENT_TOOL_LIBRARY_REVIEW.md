@@ -164,7 +164,7 @@
 | 扩展客户端 | 每个客户端在 `ClientLayout` 选择配置格式；兼容现有格式的客户端可复用 `MCPFormat`，无需改读写算法。当前产品支持 Codex、Claude Code、OpenCode。 |
 | 中英文本地化 | 只同步工具库和导航相关静态资源；每种语言 115 个当前键，两个资源均通过 `plutil -lint`。 |
 
-- 完整合并后的 SwiftPM 套件 **540 项，0 失败**，其中工具库 **36 项**。Claude 代理、Science 认证代理、CLIProxy 更新器三项发布回归均通过。
+- 完整合并后的 SwiftPM 套件 **541 项，0 失败**，其中工具库 **36 项**。Claude 代理、Science 认证代理、CLIProxy 更新器三项发布回归均通过。
 - 用单独签名的 Debug 副本运行完整 App，启用 macOS App Sandbox 和独立应用标识，在独立容器内写入一条合成的 Claude Code HTTP MCP 配置。从首次启动进入侧边栏工具库，界面识别该项并显示夹具路径；实际点击全部纳管、卸载、最近卸载、预览并恢复。已托管数为 1 → 0 → 1，恢复后的 MCP 定义与夹具一致，卸载历史中未留下已恢复的记录。此走查不执行 MCP 服务。
 - Debug、Release 和本地打包通过；主 App 与内嵌 QuotaServer 都包含 arm64、x86_64。线上发行包的签名与更新订阅由发布工作流验证。
 
