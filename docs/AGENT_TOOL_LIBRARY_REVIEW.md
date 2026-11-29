@@ -116,4 +116,49 @@
 
 ## 处理记录
 
-（逐项完成后补充：修改点、回归测试或交互复验、前后截图。）
+验证基线：完整 SwiftPM 套件 **534 项，0 失败**（原 523 项，加新增 11 项：`ToolReviewRegressionTests` 9 项、`ToolBatchAdoptionTests` 2 项），Debug 应用构建成功，工具库文件无新警告。界面复验都在原生窗口测试壳中完成，夹具相同；改前一列用 `ec5b0c8` 的原始源码编译。
+
+| # | 处理 | 复验 |
+|---|---|---|
+| 1 | 卸载 MCP 前，把原定义写入 `Removed/<操作 ID>/<名称>.mcp.json`（目录 0700，文件 0600），写入成功才改配置。Codex 另存被移除的 TOML 原文。确认窗显示备份位置，完成浮层提供「显示备份」 | `testRemovingMCPArchivesOriginalDefinitionPrivately`；测试壳卸载 `github` 后，备份为 `-rw-------`，Authorization 请求头保留 |
+| 2 | 读取方按设备号与 inode 判断，写入落在实体目录。安装前检查所有读取方的全部发现目录，有同名就拒绝并说明。安装、卸载、纳管的确认页都列出全部受影响的 CLI | `testSkillInstallRefusesNameAlreadyLoadedByAnotherReader`、`testLinkedSkillRootIsOneLocationForEveryReader`；Skill 确认页写明「Codex 和 OpenCode 都会加载它」 |
+| 3 | 清单穿过软链接读取，条目标为只读并写明链接目标。写入路径上任何一级软链接都会在打开预览前给出具体原因 | `testLinkedConfigurationIsListedReadOnly`、更新后的 `testMissingChildUnderLinkedDirectoryAndRelativeOverridesDoNotWrite` |
+| 4 | 提交时只核对目标条目的指纹，并在最新内容上重做同一编辑；目标条目在预览后出现或被改动则拒绝 | `testStalePreviewRebasesUnrelatedEditsButRejectsTargetChanges`、`testAdoptionAndRemovalSurviveUnrelatedRewrites` |
+| 5 | 新增 `ToolInstall.readers/owner/scope/summary/blocker/nextAction`、`ToolInventory.locations/usage(of:)/detected` 与 `ToolLibrary.targets(for:in:)`。视图删去来源比较、按名字配对和写死的共享提示 | `testTargetsCarryRulesTheViewUsedToGuess` |
+| 6 | 移除覆盖环，改为按客户端的分布与筛选（自有、共享分开计数，未检测到的客户端淡化）。真实数据只读核对：46 条归并为 26 个位置，读取耗时 32 ms | `testInventoryCountsSharedSkillsOnce` |
+| 7 | 只读列出 `projects[*].mcpServers`，标「项目级」，并给出 `claude mcp remove … -s local` 提示 | `testClaudeProjectServersAreVisibleButReadOnly`（同时断言清单不携带任何配置值） |
+| 8 | 发现目录、配置位置、作用域变量、默认安装目录、检测依据收拢到 `ClientLayout`。三种配置格式的读写仍在 `MCPDocument` 中按客户端分支，新增 CLI 时还需补一个格式分支 | 现有 MCP 与 Skill 往返测试全部通过 |
+| 9 | 页头改用会话页语汇（`SessionSegmentRow`、`SessionIconButtonStyle`、`ProviderActionLabel`、8pt 搜索框），支持 ⌘F、Esc、⌘R | 测试壳：⌘F 后输入进入搜索框，Esc 清空，Tab 在搜索框与列表间切换，方向键切换选中项并同步身份卡。对照图 1、2 |
+| 10 | 「已安装」每个物理位置一行，副标题先写使用者再写位置，行尾为状态胶囊。详情分「位置、使用者、管理、配置 / 说明」，底部只给一个下一步操作和一句影响说明 | 对照图 2、3 |
+| 11 | 身份卡缩为约 96pt 的紧凑标题块；未检测到的客户端标「未检测到」，安装按钮降为次要样式；窄窗改为上下排列 | 对照图 1、4 |
+| 12 | 安装确认显示将写入的条目原文（JSON 或 TOML），路径缩写为 `~` 并从中间截断 | 对照图 5、6 留在本地，未入库：改前版本的确认窗显示未缩写的临时目录绝对路径 |
+| 13 | 在线行尾显示「需手动配置」或安装量；两个来源并行请求，单个来源失败不影响另一个 | `testParallelSearchKeepsOrderAndIsolatesFailures`；[在线结果](images/agent-tool-library-review/9-online-results.png) |
+| 14 | 列表行合并读作「名称，类型，使用者 · 位置，状态」；按钮读作「安装到 Claude Code…」「从 Codex 卸载…」；装饰图标隐藏；搜索框有标签；选中行的图标和胶囊随选中态反白 | 测试壳无障碍树逐项核对（改前列表行先读「合上的书上的文字，实心」，再读名称和客户端，没有状态） |
+| 新增 | **一键纳管**：首次使用且尚未托管任何工具时只询问一次，「已安装」顶部常驻入口 | `testAdoptAllRegistersEveryUnmanagedLocationWithoutChangingFiles`（夹具文件前后逐字节一致）、`testAdoptAllSkipsOnlyTheEntryThatChangedAfterPreview`；[首次询问](images/agent-tool-library-review/8-first-run-adopt-all.png) |
+
+两条路径的实际走查：
+
+- **路径一，搜索 → 预览 → 安装。**
+  - 在线搜索 `context7`，返回 42 项。
+  - 选中注册表里的 `io.github.upstash/context7`，装到 Claude Code。确认页显示将写入的 stdio 条目，确认后以 `HOME=夹具 claude mcp get context7` 读回，作用域为 User config。读回由 Claude CLI 完成，它在检查连接时会通过 npx 拉起该包。
+  - 精选 Skill `doc-coauthoring` 按 commit `e4bb5d9` 下载并校验，装到 Codex；完成提示「OpenCode 也会加载」。
+- **路径二，首次使用者纳管 → 卸载。**
+  - 首次打开即询问是否纳管 6 项（项目级 `postgres` 保持只读），确认后夹具文件哈希不变。
+  - 选中 `github` 查看配置摘要「HTTP · api.githubcopilot.com · 1 个请求头（值已隐藏）」，卸载后从浮层打开备份。
+
+对照截图（左为改前，右为改后）：
+
+- [发现](images/agent-tool-library-review/1-discover.png)
+- [已安装](images/agent-tool-library-review/2-installed.png)
+- [深色](images/agent-tool-library-review/3-installed-dark.png)
+- [窄窗英文](images/agent-tool-library-review/4-narrow-en.png)
+- [卸载之后](images/agent-tool-library-review/7-removed.png)
+
+## 遗留与风险
+
+- **跨进程原子性。** 读取与原子替换之间仍有毫秒级窗口：若第三方恰好在此期间写入同一文件，它的写入会被覆盖。要彻底避免，需要与各 CLI 约定文件锁，超出本地应用能单方面保证的范围。
+- **环境变量。** 从访达启动的 App 读不到 shell 中设置的 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`。这与 App 其他模块一致，本次未改。
+- **恢复。** 卸载留下的副本目前需要手动恢复。下一步可在工具库里列出 Removed 记录，提供一键还原。
+- **客户端扩展。** 新增 CLI 需要补一项 `ClientLayout`，再给 `MCPDocument` 补一个配置格式分支。
+- **本地化。** 旧文案在 `.strings` 中留下少量不再引用的条目，无害；按仓库约定，不在功能提交里重跑生成器。
+- **验证范围。** 走查在测试壳中运行生产页面源码，没有在真实用户目录上启动完整 App：Debug 版启动会迁移真实的 Codex 会话，`homeDirectoryForCurrentUser` 也不认 `HOME` 环境变量。
