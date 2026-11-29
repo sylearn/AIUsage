@@ -1439,74 +1439,293 @@
 "sessions.updated_prefix" = "Updated ";
 "sessions.you" = "You";
 
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Add MCP server…" = "Add MCP server…";
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift:: (values hidden)" = " (values hidden)";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Details" = "Details";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Managed" = "Managed";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Modified" = "Modified";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Not managed" = "Not managed";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Project" = "Project";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Read-only" = "Read-only";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Change your filter, or install a tool from Discover." = "Change your filter, or install a tool from Discover.";
+"AIUsage/Views/AgentToolLibraryView.swift::Add MCP Server…" = "Add MCP Server…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Add an MCP server or import a skill folder" = "Add an MCP server or import a skill folder";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::All clients" = "All clients";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Change the filter or client." = "Change the filter or client.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Choose a folder that contains SKILL.md" = "Choose a folder that contains SKILL.md";
 
 /* Views/AgentToolLibraryView.swift */
 "AIUsage/Views/AgentToolLibraryView.swift::Clear search" = "Clear search";
 
 /* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Client" = "Client";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Configuration" = "Configuration";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Description" = "Description";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Dismiss" = "Dismiss";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Featured" = "Featured";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Featured and online" = "Featured and online";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Filter by name, path or client" = "Filter by name, path or client";
+
+/* Views/AgentToolLibraryView.swift */
 "AIUsage/Views/AgentToolLibraryView.swift::Filter installed tools" = "Filter installed tools";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Import skill folder…" = "Import skill folder…";
+"AIUsage/Views/AgentToolLibraryView.swift::Import Skill Folder…" = "Import Skill Folder…";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Name in use" = "Name in use";
+"AIUsage/Views/AgentToolLibraryView.swift::Install for" = "Install for";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Library view" = "Library view";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Location" = "Location";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Locations" = "Locations";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Manage All…" = "Manage All…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Managed by" = "Managed by";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Manual setup" = "Manual setup";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::No MCP servers or skills were found for Codex, Claude Code or OpenCode." = "No MCP servers or skills were found for Codex, Claude Code or OpenCode.";
 
 /* Views/AgentToolLibraryView.swift */
 "AIUsage/Views/AgentToolLibraryView.swift::No matching tools" = "No matching tools";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::OpenCode also reads the standard Codex and Claude skill directories." = "OpenCode also reads the standard Codex and Claude skill directories.";
+"AIUsage/Views/AgentToolLibraryView.swift::Not available" = "Not available";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Not detected" = "Not detected";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Not registered with AIUsage yet. Manage it to remove it here later." = "Not registered with AIUsage yet. Manage it to remove it here later.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Nothing here can be managed right now." = "Nothing here can be managed right now.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Only registers it with AIUsage; no file is changed." = "Only registers it with AIUsage; no file is changed.";
 
 /* Views/AgentToolLibraryView.swift */
 "AIUsage/Views/AgentToolLibraryView.swift::Preparing installation preview…" = "Preparing installation preview…";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Refresh installed tools" = "Refresh installed tools";
+"AIUsage/Views/AgentToolLibraryView.swift::Press Return to search MCP Registry and skills.sh." = "Press Return to search MCP Registry and skills.sh.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Processing changes…" = "Processing changes…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Project " = "Project ";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Project: " = "Project: ";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Register every tool in this list without changing any file" = "Register every tool in this list without changing any file";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Registered from an existing installation. AIUsage can remove it." = "Registered from an existing installation. AIUsage can remove it.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Removes only this entry. Its definition is kept, so you can undo or restore it later." = "Removes only this entry. Its definition is kept, so you can undo or restore it later.";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Rescan installed tools" = "Rescan installed tools";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Rescan installed tools (⌘R)" = "Rescan installed tools (⌘R)";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search MCP Registry and skills.sh (Return)" = "Search MCP Registry and skills.sh (Return)";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search Online" = "Search Online";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search tools" = "Search tools";
 
 /* Views/AgentToolLibraryView.swift */
 "AIUsage/Views/AgentToolLibraryView.swift::Search tools or publishers" = "Search tools or publishers";
 
 /* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Searching MCP Registry and skills.sh…" = "Searching MCP Registry and skills.sh…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Select a tool" = "Select a tool";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Shared folder: changes here affect every client listed." = "Shared folder: changes here affect every client listed.";
+
+/* Views/AgentToolLibraryView.swift */
 "AIUsage/Views/AgentToolLibraryView.swift::Some locations could not be read" = "Some locations could not be read";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::This registry entry requires a package or extra credentials. Use Add MCP server to configure it manually." = "This registry entry requires a package or extra credentials. Use Add MCP server to configure it manually.";
+"AIUsage/Views/AgentToolLibraryView.swift::Undo" = "Undo";
 
 /* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Try a different name or search the online directory." = "Try a different name or search the online directory.";
+"AIUsage/Views/AgentToolLibraryView.swift::Used by" = "Used by";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Used by " = "Used by ";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::AIUsage records each one as it is now. No configuration or file is changed. Afterwards you can see who uses each tool and remove it from one place." = "AIUsage records each one as it is now. No configuration or file is changed. Afterwards you can see who uses each tool and remove it from one place.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::AIUsage records the current entry as it is. The file is not changed; afterwards you can remove it from the tool library." = "AIUsage records the current entry as it is. The file is not changed; afterwards you can remove it from the tool library.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Add MCP Server" = "Add MCP Server";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Arguments" = "Arguments";
 
 /* Views/AgentToolSheets.swift */
 "AIUsage/Views/AgentToolSheets.swift::Arguments, one per line" = "Arguments, one per line";
 
 /* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::Choose a target" = "Choose a target";
+"AIUsage/Views/AgentToolSheets.swift::Backup" = "Backup";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Choose Where to Install" = "Choose Where to Install";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Client" = "Client";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Current server" = "Current server";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Describe the server, then choose which CLI to install it for. Nothing is written until you confirm." = "Describe the server, then choose which CLI to install it for. Nothing is written until you confirm.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Done" = "Done";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Each removal keeps a copy in AIUsage’s Removed folder. Restoring writes it back and manages it again." = "Each removal keeps a copy in AIUsage’s Removed folder. Restoring writes it back and manages it again.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Entry to be written" = "Entry to be written";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Entry to be written back" = "Entry to be written back";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Executable" = "Executable";
 
 /* Views/AgentToolSheets.swift */
 "AIUsage/Views/AgentToolSheets.swift::Executable path or name" = "Executable path or name";
 
 /* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::Only this server entry will be removed from the target configuration." = "Only this server entry will be removed from the target configuration.";
+"AIUsage/Views/AgentToolSheets.swift::Found tools you already use" = "Found tools you already use";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Location" = "Location";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Manage existing tools" = "Manage existing tools";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Not Now" = "Not Now";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Nothing is executed during installation." = "Nothing is executed during installation.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Only the symbolic link is moved to the backup above. The original folder stays in place." = "Only the symbolic link is moved to the backup above. The original folder stays in place.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Only this server entry is removed. Its original definition, including any headers or environment variables, is saved to the backup above (readable only by you)." = "Only this server entry is removed. Its original definition, including any headers or environment variables, is saved to the backup above (readable only by you).";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Recently Removed" = "Recently Removed";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Restore" = "Restore";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Restore removed tool" = "Restore removed tool";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Restore…" = "Restore…";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Server ID" = "Server ID";
 
 /* Views/AgentToolSheets.swift */
 "AIUsage/Views/AgentToolSheets.swift::Server ID (letters, digits, - or _)" = "Server ID (letters, digits, - or _)";
 
 /* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::The CLI will connect to this server or run this command when it loads the configuration." = "The CLI will connect to this server or run this command when it loads the configuration.";
+"AIUsage/Views/AgentToolSheets.swift::Server URL" = "Server URL";
 
 /* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::The skill folder will move to AIUsage’s Removed folder. CLIs using this location will stop loading it." = "The skill folder will move to AIUsage’s Removed folder. CLIs using this location will stop loading it.";
+"AIUsage/Views/AgentToolSheets.swift::Show the saved copy in Finder" = "Show the saved copy in Finder";
 
 /* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::This skill adds instructions and files that the CLI can use in future sessions." = "This skill adds instructions and files that the CLI can use in future sessions.";
+"AIUsage/Views/AgentToolSheets.swift::The CLI connects to this server or runs this command when it loads the configuration. Nothing runs now." = "The CLI connects to this server or runs this command when it loads the configuration. Nothing runs now.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The archived folder moves back to the location above and is managed by AIUsage again." = "The archived folder moves back to the location above and is managed by AIUsage again.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The definition saved at removal is written back to the location above and managed by AIUsage again. If an entry with this name exists now, nothing is changed." = "The definition saved at removal is written back to the location above and managed by AIUsage again. If an entry with this name exists now, nothing is changed.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The folder is moved to the backup above, so you can restore it by moving it back." = "The folder is moved to the backup above, so you can restore it by moving it back.";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::This skill is a symbolic link. Removal moves only the link and leaves the original folder in place." = "This skill is a symbolic link. Removal moves only the link and leaves the original folder in place.";
 
 /* Views/AgentToolSheets.swift */
 "AIUsage/Views/AgentToolSheets.swift::Transport" = "Transport";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::You can do this later from Installed." = "You can do this later from Installed.";
+
+/* Views/AgentToolLibraryView.swift */
+"common.all" = "All";
 
 /* Views/AgentToolLibraryView.swift */
 "nav.agent_tools" = "Tool Library";
@@ -1514,14 +1733,17 @@
 /* Views/AgentToolLibraryView.swift */
 "tool_library.add" = "Add";
 
+/* Views/AgentToolSheets.swift */
+"tool_library.adopt" = "Manage in AIUsage";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.adopt_preview" = "Manage…";
+
 /* Views/AgentToolLibraryView.swift */
 "tool_library.cancel" = "Cancel";
 
 /* Views/AgentToolLibraryView.swift */
 "tool_library.discover" = "Discover";
-
-/* Views/AgentToolLibraryView.swift */
-"tool_library.external" = "External";
 
 /* Views/AgentToolSheets.swift */
 "tool_library.files" = "Files to install";
@@ -1536,13 +1758,7 @@
 "tool_library.installed" = "Installed";
 
 /* Views/AgentToolLibraryView.swift */
-"tool_library.locations" = "Installation locations";
-
-/* Views/AgentToolLibraryView.swift */
-"tool_library.modified" = "Modified";
-
-/* Views/AgentToolSheets.swift */
-"tool_library.new_mcp" = "Add MCP server";
+"tool_library.on_mac" = "On this Mac";
 
 /* Views/AgentToolSheets.swift */
 "tool_library.remove" = "Remove";
@@ -1554,91 +1770,16 @@
 "tool_library.reveal" = "Show in Finder";
 
 /* Views/AgentToolSheets.swift */
+"tool_library.review_adopt" = "Manage existing tool";
+
+/* Views/AgentToolSheets.swift */
 "tool_library.review_install" = "Review installation";
 
 /* Views/AgentToolSheets.swift */
 "tool_library.review_removal" = "Review removal";
 
-/* Views/AgentToolLibraryView.swift */
-"tool_library.search_online" = "Search online";
-
-/* Views/AgentToolSheets.swift */
-"tool_library.server_config" = "Server configuration";
-
 /* Views/AgentToolSheets.swift */
 "tool_library.source" = "Source";
 
-/* Views/AgentToolSheets.swift */
-"tool_library.target" = "Target";
-
 /* Views/AgentToolLibraryView.swift */
 "tool_library.type" = "Type";
-
-/* Views/AgentToolLibraryDesign.swift */
-"AIUsage/Views/AgentToolLibraryDesign.swift::Counts clients with at least one visible MCP or skill." = "Counts clients with at least one visible MCP or skill.";
-
-/* Views/AgentToolLibraryDesign.swift */
-"AIUsage/Views/AgentToolLibraryDesign.swift::Details" = "Details";
-
-/* Views/AgentToolLibraryDesign.swift */
-"AIUsage/Views/AgentToolLibraryDesign.swift::Reading…" = "Reading…";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Catalog" = "Catalog";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Dismiss" = "Dismiss";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Library view" = "Library view";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Local installations" = "Local installations";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Managed" = "Managed";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Processing changes…" = "Processing changes…";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Reading…" = "Reading…";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Searching online…" = "Searching online…";
-
-/* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::Client" = "Client";
-
-/* Views/AgentToolLibraryDesign.swift */
-"tool_library.configured_clients" = "Configured clients";
-
-/* Views/AgentToolLibraryDesign.swift */
-"tool_library.on_mac" = "On this Mac";
-
-/* Views/AgentToolLibraryView.swift */
-"AIUsage/Views/AgentToolLibraryView.swift::Existing local installation" = "Existing local installation";
-
-/* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::Current server" = "Current server";
-
-/* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::Keep the installation at its current location and register it with AIUsage. You can then remove it from the tool library." = "Keep the installation at its current location and register it with AIUsage. You can then remove it from the tool library.";
-
-/* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::Shared location: " = "Shared location: ";
-
-/* Views/AgentToolSheets.swift */
-"AIUsage/Views/AgentToolSheets.swift::This skill is a symbolic link. Removal moves only the link and leaves the original folder in place." = "This skill is a symbolic link. Removal moves only the link and leaves the original folder in place.";
-
-/* Views/AgentToolSheets.swift */
-"tool_library.adopt" = "Manage in AIUsage";
-
-/* Views/AgentToolLibraryView.swift */
-"tool_library.adopt_preview" = "Manage…";
-
-/* Views/AgentToolSheets.swift */
-"tool_library.review_adopt" = "Manage existing tool";
-
-/* Views/AgentToolLibraryView.swift */
-"tool_library.unmanaged" = "Unmanaged";
