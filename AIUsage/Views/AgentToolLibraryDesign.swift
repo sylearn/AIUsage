@@ -1,7 +1,8 @@
 import SwiftUI
 import AgentTools
 
-/// 工具库复用全局页面色阶；大面积色彩只用于标识正在查看的工具。
+/// 工具库沿用 App 的页面色阶与控件语汇（会话页的分段行、图标按钮、8pt 搜索框）；
+/// 大面积色彩只留给标识当前工具的身份卡。
 extension ToolKind {
     var librarySymbol: String { self == .skill ? "text.book.closed.fill" : "point.3.connected.trianglepath.dotted" }
     func ink(_ scheme: ColorScheme) -> Color {
@@ -16,24 +17,176 @@ extension ToolAgent {
     }
 }
 
+/// 按 App 语言（而非系统区域）连接客户端名称：中文「A、B 和 C」，英文「A, B and C」。
+func toolAgentList(_ agents: [ToolAgent]) -> String {
+    let names = agents.map(\.rawValue)
+    guard let last = names.last, names.count > 1 else { return names.first ?? "" }
+    let head = names.dropLast()
+    return AppSettings.shared.language == "zh"
+        ? head.joined(separator: "、") + " 和 " + last
+        : head.joined(separator: ", ") + " and " + last
+}
+
+/// 把用户目录缩写成 ~，路径在界面上统一这样显示；完整路径放在悬停提示里。
+func toolDisplayPath(_ path: String) -> String { (path as NSString).abbreviatingWithTildeInPath }
+
+func toolIssueText(_ issue: LibraryIssue) -> String { L(issue.en, issue.zh) }
+
 struct ToolSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         content.background(AppSurface.card(scheme), in: shape)
             .overlay { shape.strokeBorder(AppStroke.subtle(scheme), lineWidth: 0.7).allowsHitTesting(false) }
     }
 }
 
-struct ToolBadge: View {
-    let title: String, symbol: String, color: Color
+// MARK: - 分段行
+
+/// 与会话页筛选同一套样式：9pt 轨道，7pt 选中块带轻微投影。
+struct ToolSegmentTrack<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Label(title, systemImage: symbol)
-            .font(.caption.weight(.semibold)).fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .foregroundStyle(color).background(color.opacity(0.12), in: Capsule())
+        SessionSegmentRow(spacing: 2) { content }
+            .padding(3)
+            .background(AppSurface.chip(scheme), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
+
+struct ToolSegmentButton<Label: View>: View {
+    let selected: Bool
+    let action: () -> Void
+    @ViewBuilder let label: Label
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) { label }
+                .lineLimit(1)
+                .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? AppContent.primary(scheme) : AppContent.secondary(scheme))
+                .padding(.horizontal, 9)
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(AppSurface.elevated(scheme))
+                            .shadow(color: AppShadow.card(scheme), radius: 2, y: 1)
+                    } else if hovering {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous).fill(AppSurface.row(scheme).opacity(0.7))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+// MARK: - 状态
+
+/// 列表与详情共用的状态胶囊。颜色只表达真实状态：托管（品牌青）、需留意（橙）、其余为中性。
+struct ToolStatusChip: View {
+    enum Tone { case managed, neutral, warning }
+    let title: String, symbol: String, tone: Tone
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let color = prominence == .increased ? .white : toneColor
+        Label(title, systemImage: symbol)
+            .labelStyle(ToolChipLabelStyle())
+            .font(.system(size: 10.5, weight: .semibold))
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 7).padding(.vertical, 2.5)
+            .foregroundStyle(color)
+            .background(color.opacity(prominence == .increased ? 0.22 : 0.12), in: Capsule())
+    }
+}
+
+extension ToolStatusChip {
+    fileprivate var toneColor: Color {
+        switch tone {
+        case .managed: ToolKind.mcp.ink(scheme)
+        case .warning: .orange
+        case .neutral: AppContent.secondary(scheme)
+        }
+    }
+}
+
+private struct ToolChipLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) { configuration.icon.imageScale(.small); configuration.title }
+    }
+}
+
+extension ToolInstall {
+    /// 状态胶囊：只读原因优先，其次是托管状态。文案与颜色均来自 AgentTools 给出的字段。
+    var statusChip: ToolStatusChip {
+        if scope != nil { return .init(title: L("Project", "项目级"), symbol: "folder", tone: .neutral) }
+        if blocker != nil { return .init(title: L("Read-only", "只读"), symbol: "lock.fill", tone: .neutral) }
+        switch state {
+        case .managed: return .init(title: L("Managed", "已托管"), symbol: "checkmark.circle.fill", tone: .managed)
+        case .external: return .init(title: L("Not managed", "未托管"), symbol: "circle.dashed", tone: .neutral)
+        case .modified: return .init(title: L("Modified", "已修改"), symbol: "exclamationmark.triangle.fill", tone: .warning)
+        }
+    }
+
+    /// 不含任何值的配置摘要，例如「HTTP · api.example.com · 1 个请求头（值已隐藏）」。
+    var summaryText: String? {
+        if kind == .skill { return summary.description }
+        var parts: [String] = []
+        if let transport = summary.transport { parts.append(transport.rawValue) }
+        if let endpoint = summary.endpoint { parts.append(endpoint) }
+        if summary.arguments > 0 { parts.append(L("\(summary.arguments) arguments", "\(summary.arguments) 个参数")) }
+        if summary.environment > 0 { parts.append(L("\(summary.environment) environment variables", "\(summary.environment) 个环境变量")) }
+        if summary.headers > 0 { parts.append(L("\(summary.headers) headers", "\(summary.headers) 个请求头")) }
+        guard !parts.isEmpty else { return nil }
+        let hidden = summary.environment + summary.headers > 0 ? L(" (values hidden)", "（值已隐藏）") : ""
+        return parts.joined(separator: " · ") + hidden
+    }
+}
+
+// MARK: - 列表行
+
+struct ToolListRow: View {
+    let kind: ToolKind, title: String, subtitle: String
+    var chip: ToolStatusChip? = nil
+    var tag: String? = nil
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        let selected = prominence == .increased
+        let tint = selected ? Color.white : kind.ink(scheme)
+        HStack(spacing: 9) {
+            Image(systemName: kind.librarySymbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 26, height: 26)
+                .foregroundStyle(tint)
+                .background(tint.opacity(selected ? 0.18 : 0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 4)
+            if let chip { chip }
+            if let tag {
+                Text(tag).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text([title, kind.rawValue, subtitle, chip?.title, tag].compactMap { $0 }.joined(separator: ", ")))
+    }
+}
+
+// MARK: - 身份卡
 
 /// 矢量图案以等距视图表现 MCP 接口和 Skill 文稿；不代表实时连接状态。
 private struct ToolEmblem: View {
@@ -56,7 +209,6 @@ private struct ToolEmblem: View {
                 var p = Path(); p.addLines(points); p.closeSubpath()
                 context.fill(p, with: .color(fill)); context.stroke(p, with: .color(edge), style: .init(lineWidth: 1.4, lineJoin: .round))
             }
-            // 图案底层：只有插画区域有点阵，不覆盖正文。
             for x in stride(from: 6, to: 148, by: 10) {
                 for y in stride(from: 3, to: 130, by: 10) {
                     context.fill(Path(ellipseIn: CGRect(x: CGFloat(x), y: CGFloat(y), width: 1.4, height: 1.4)), with: .color(tint.opacity(0.36)))
@@ -72,95 +224,68 @@ private struct ToolEmblem: View {
                 deck(48, surface, tint.opacity(0.75)); deck(37, surface, tint)
                 line([pt(44, 61), pt(57, 55), pt(69, 61), pt(85, 53), pt(99, 60)], .white.opacity(0.95), 2.3)
                 for point in [pt(43, 61), pt(70, 61), pt(99, 60)] {
-                    context.fill(Path(ellipseIn: .init(x: point.x-3, y: point.y-2, width: 6, height: 4)), with: .color(.white))
+                    context.fill(Path(ellipseIn: .init(x: point.x - 3, y: point.y - 2, width: 6, height: 4)), with: .color(.white))
                 }
             } else {
                 for y: CGFloat in [54, 45, 36] { deck(y, surface, tint) }
                 for n: CGFloat in [0, 7, 14] {
-                    line([pt(45 + n, 59 + n/2), pt(74 + n, 45 + n/2)], .white.opacity(0.85), 2)
+                    line([pt(45 + n, 59 + n / 2), pt(74 + n, 45 + n / 2)], .white.opacity(0.85), 2)
                 }
                 line([pt(75, 76), pt(87, 70)], tint, 2)
             }
-        }.accessibilityHidden(true).allowsHitTesting(false)
+        }
+        .accessibilityHidden(true).allowsHitTesting(false)
     }
 }
 
-struct ToolSpotlight: View {
-    let tool: LibraryTool
+/// 详情栏顶部的紧凑身份卡：类型、名称、来源与一句说明。
+struct ToolIdentityCard: View {
+    let kind: ToolKind, title: String, caption: String
+    var summary: String? = nil
+    var trailing: String? = nil
+
     var body: some View {
-        let kind = tool.kind, pale = kind.ink(.dark)
+        let pale = kind.ink(.dark)
         let base = kind == .mcp ? Color(red: 0.065, green: 0.22, blue: 0.25) : Color(red: 0.20, green: 0.16, blue: 0.30)
         let lift = kind == .mcp ? Color(red: 0.12, green: 0.33, blue: 0.35) : Color(red: 0.32, green: 0.25, blue: 0.45)
-        GeometryReader { proxy in
-            let art = min(147, proxy.size.width * 0.29)
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .center, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
                     Label(kind.rawValue, systemImage: kind.librarySymbol)
-                        .font(.caption.weight(.bold)).foregroundStyle(pale)
-                    Text(tool.title).font(.system(size: 26, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(.white).textSelection(.enabled).help(tool.title)
-                    Text(tool.source).font(.caption).foregroundStyle(.white.opacity(0.84)).lineLimit(1)
-                        .truncationMode(.middle).help(tool.source).textSelection(.enabled)
-                    if !tool.summary.isEmpty && tool.summary != tool.source {
-                        Text(L(tool.summary, tool.summaryZh ?? tool.summary))
-                            .font(.callout).foregroundStyle(.white.opacity(0.94)).lineLimit(2)
-                            .help(L(tool.summary, tool.summaryZh ?? tool.summary))
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(pale)
+                    if let trailing {
+                        Text(trailing).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.78))
                     }
-                }.padding(.leading, 17).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                ToolEmblem(kind: kind).frame(width: art).padding(.trailing, 6)
+                }
+                Text(title).font(.system(size: 21, weight: .semibold)).foregroundStyle(.white)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(title)
+                Text(caption).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(caption)
+                if let summary, !summary.isEmpty {
+                    Text(summary).font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.94))
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(summary)
+                        .padding(.top, 2)
+                }
             }
+            .padding(.leading, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ToolEmblem(kind: kind).frame(width: 104, height: 84).padding(.trailing, 8)
         }
+        .frame(minHeight: 96)
+        .fixedSize(horizontal: false, vertical: true)
         .background(LinearGradient(colors: [base, lift], startPoint: .bottomLeading, endPoint: .topTrailing))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 
-struct ToolInventoryTile: View {
-    let inventory: ToolInventory, loaded: Bool
-    @Environment(\.colorScheme) private var scheme
-    private var known: Set<ToolAgent> { Set(inventory.entries.map(\.agent)) }
-    private var uncertain: Set<ToolAgent> { Set(inventory.notices.map(\.agent)).subtracting(known) }
-    var body: some View {
-        let agents = ToolAgent.allCases
-        let value = !loaded ? "…" : (!uncertain.isEmpty ? "\(known.count)+" : "\(known.count)/\(agents.count)")
-        let label = L("Configured clients", "已配置客户端", key: "tool_library.configured_clients")
-        let hint = L("Counts clients with at least one visible MCP or skill.", "统计至少有一个可见 MCP 或 Skill 的客户端。")
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text(L("On this Mac", "此 Mac 上", key: "tool_library.on_mac")).font(.headline)
-                Spacer()
-                Image(systemName: "desktopcomputer").foregroundStyle(.secondary).accessibilityHidden(true)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 11) {
-                ZStack {
-                    ForEach(Array(agents.enumerated()), id: \.element) { index, agent in
-                        let selected = known.contains(agent)
-                        let unknown = !loaded || uncertain.contains(agent)
-                        Circle().trim(from: CGFloat(index)/3 + 0.022, to: CGFloat(index+1)/3 - 0.022)
-                            .stroke(selected ? ToolKind.mcp.ink(scheme) : AppStroke.strong(scheme),
-                                    style: .init(lineWidth: 4, lineCap: .round, dash: unknown ? [1, 4] : []))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    Text(value).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
-                }.frame(width: 48, height: 48)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(label).font(.callout.weight(.medium))
-                    Text(loaded ? L("\(inventory.entries.count) entries", "\(inventory.entries.count) 条工具记录") : L("Reading…", "读取中…"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 0)
-        }.padding(15).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).modifier(ToolSurface())
-            .help(hint).accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(label)).accessibilityValue(Text(value)).accessibilityHint(Text(hint))
-    }
-}
+// MARK: - 操作浮层
 
 struct ToolOperationIsland: View {
     enum Tone { case working, success, warning }
     let message: String, tone: Tone, actionLabel: String?, action: () -> Void
+    var secondaryLabel: String? = nil
+    var secondaryAction: () -> Void = {}
     @Environment(\.accessibilityReduceTransparency) private var solid
     @State private var showDetails = false
     private let ink = Color(red: 0.11, green: 0.14, blue: 0.17)
@@ -169,11 +294,11 @@ struct ToolOperationIsland: View {
         HStack(spacing: 9) {
             switch tone {
             case .working: ProgressView().controlSize(.small).tint(.white)
-            case .success: Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint)
-            case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            case .success: Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint).accessibilityHidden(true)
+            case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true)
             }
-            Text(message).font(.callout.weight(.medium)).foregroundStyle(.white)
-                .lineLimit(tone == .warning ? 2 : nil).fixedSize(horizontal: false, vertical: true)
+            Text(message).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
+                .lineLimit(tone == .warning ? 2 : 3).fixedSize(horizontal: false, vertical: true)
             if tone == .warning {
                 Button { showDetails = true } label: { Image(systemName: "info.circle") }
                     .buttonStyle(.plain).foregroundStyle(.white).accessibilityLabel(L("Details", "详情"))
@@ -182,16 +307,12 @@ struct ToolOperationIsland: View {
                             .frame(idealWidth: 320, maxWidth: 380, maxHeight: 240)
                     }
             }
-            if let actionLabel {
-                Button(action: action) {
-                    Text(actionLabel).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 9).padding(.vertical, 4).background(.white.opacity(0.14), in: Capsule())
-                }.buttonStyle(.plain)
-            }
+            if let secondaryLabel { capsule(secondaryLabel, action: secondaryAction) }
+            if let actionLabel { capsule(actionLabel, action: action) }
         }
         .padding(.vertical, 8).padding(.leading, 14).padding(.trailing, 8)
         .background {
-            let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             if solid { shape.fill(ink) }
             else if #available(macOS 26, *) {
                 // 深色衬底在材质之上：窗口失焦或离屏渲染时，白字仍保持对比度。
@@ -203,8 +324,26 @@ struct ToolOperationIsland: View {
                 shape.fill(.regularMaterial).overlay { shape.fill(ink.opacity(0.94)) }
             }
         }
-        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.14), lineWidth: 0.6).allowsHitTesting(false) }
+        .overlay { RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 0.6).allowsHitTesting(false) }
         .shadow(color: .black.opacity(0.20), radius: 7, y: 3)
         .accessibilityElement(children: .contain)
     }
+
+    private func capsule(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 9).padding(.vertical, 4).background(.white.opacity(0.14), in: Capsule())
+        }.buttonStyle(.plain)
+    }
+}
+
+/// 中文「万」、英文 K/M 的紧凑数量，用于在线目录的安装量。
+func toolCompactCount(_ value: Int) -> String {
+    if AppSettings.shared.language == "zh" {
+        if value >= 10_000 { return String(format: value >= 100_000 ? "%.0f万" : "%.1f万", Double(value) / 10_000) }
+        return "\(value)"
+    }
+    if value >= 1_000_000 { return String(format: "%.1fM", Double(value) / 1_000_000) }
+    if value >= 1_000 { return String(format: "%.0fK", Double(value) / 1_000) }
+    return "\(value)"
 }
