@@ -5,11 +5,15 @@ let package = Package(
     name: "QuotaBackend",
     platforms: [.macOS(.v14)],
     products: [
+        .library(name: "AgentTools", targets: ["AgentTools"]),
         .library(name: "QuotaBackend", targets: ["QuotaBackend"]),
         .library(name: "QuotaServerCore", targets: ["QuotaServerCore"]),
         .executable(name: "QuotaServer", targets: ["QuotaServer"])
     ],
+    dependencies: [.package(url: "https://github.com/dduan/TOMLDecoder", exact: "0.4.5")],
     targets: [
+        .target(name: "AgentTools", dependencies: ["QuotaBackend", .product(name: "TOMLDecoder", package: "TOMLDecoder")]),
+        .testTarget(name: "AgentToolsTests", dependencies: ["AgentTools"]),
         .target(
             name: "QuotaBackend",
             path: "Sources/QuotaBackend",

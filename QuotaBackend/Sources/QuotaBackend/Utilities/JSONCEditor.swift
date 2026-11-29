@@ -14,8 +14,9 @@ public enum JSONCEditor {
 
     /// 解析根节点为对象的 JSON/JSONC。发现与编辑共用同一解析器，
     /// 避免“能识别但不能编辑”或“能编辑但被判非法”的口径分裂。
-    public static func parseObject(_ text: String) -> [String: Any]? {
+    public static func parseObject(_ text: String, rejectingDuplicateKeys: Bool = false) -> [String: Any]? {
         var parser = Parser(chars: Array(text))
+        parser.rejectingDuplicateKeys = rejectingDuplicateKeys
         guard let root = try? parser.parseDocument(), root.kind == .object else { return nil }
         return root.value as? [String: Any]
     }
@@ -159,6 +160,14 @@ public enum JSONCEditor {
         // 是否存在新增键：删除最后一个成员时据此决定是否前移吞逗号。
         // 若吞逗号，delStart 会落在 lastKept 值结束处，与 appendInsertEdits 以 lastKept.node.end 为起点的插入区间重叠，导致 applyEdits 返回 nil、merge 失败并退化到丢注释的 writeObject。
         let hasInserts = target.keys.contains { existing[$0] == nil }
+        if allMembersDeleted && !hasInserts, let first = node.members.first, let last = node.members.last {
+            // 清空对象时移除成员与尾逗号，保留对象本身及首成员前的注释。
+            var end = last.node.end
+            while end < node.contentEnd && isWhitespace(node.chars[end]) { end += 1 }
+            if end < node.contentEnd && node.chars[end] == "," { end += 1 }
+            edits.append(Edit(start: first.memberStart, end: end, replacement: ""))
+            return
+        }
         if !allMembersDeleted {
             // 按「连续被删成员段」整体删除：每段一个 edit，段内成员之间不产生多个 edit。
             // 逐个删除时「中间成员删除 [a.memberStart, b.memberStart]」与「最后成员删除 [a.node.end, b.node.end]」
@@ -409,6 +418,7 @@ public enum JSONCEditor {
     // MARK: - Recursive Descent Parser
 
     private struct Parser {
+        var rejectingDuplicateKeys = false
         let chars: [Character]
         var i = 0
 
@@ -470,6 +480,7 @@ public enum JSONCEditor {
                 guard chars[i] == "\"" else { throw ParseError() }
                 let keyStart = i
                 let key = try parseStringLiteral()
+                if rejectingDuplicateKeys && dict[key] != nil { throw ParseError() }
                 skipTrivia()
                 guard i < chars.count, chars[i] == ":" else { throw ParseError() }
                 i += 1

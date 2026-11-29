@@ -9,6 +9,7 @@ enum AppSection: String, Hashable {
     case dashboard
     /// 会话中心：浏览 Claude Code / Codex / OpenCode 的本地会话并一键继续（docs/SESSION_CENTER_DESIGN.md）。
     case sessions
+    case agentTools
     /// 订阅账号：监控登录类账号（Claude / Codex / Cursor 等）的订阅额度与用量。
     case providerAccounts
     /// CPA 网关：管理官方 CLIProxyAPI sidecar、版本更新与多订阅账号池。

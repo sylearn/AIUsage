@@ -1438,3 +1438,348 @@
 "sessions.unavailable.title" = "无法预览这个会话";
 "sessions.updated_prefix" = "更新于 ";
 "sessions.you" = "你";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift:: (values hidden)" = "（值已隐藏）";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Details" = "详情";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Managed" = "已托管";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Modified" = "已修改";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Not managed" = "未托管";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Project" = "项目级";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Read-only" = "只读";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Add MCP Server…" = "添加 MCP 服务…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Add an MCP server or import a skill folder" = "添加 MCP 服务或导入 Skill 文件夹";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::All clients" = "全部客户端";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Change the filter or client." = "调整筛选条件或客户端。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Choose a folder that contains SKILL.md" = "选择包含 SKILL.md 的文件夹";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Clear search" = "清除搜索";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Client" = "客户端";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Configuration" = "配置";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Description" = "说明";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Dismiss" = "关闭";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Featured" = "精选";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Featured and online" = "精选与在线结果";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Filter by name, path or client" = "按名称、路径或客户端筛选";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Filter installed tools" = "筛选已安装工具";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Import Skill Folder…" = "导入 Skill 文件夹…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Install for" = "安装到";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Library view" = "工具库视图";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Location" = "位置";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Locations" = "安装位置";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Manage All…" = "全部纳入管理…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Managed by" = "管理";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Manual setup" = "需手动配置";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::No MCP servers or skills were found for Codex, Claude Code or OpenCode." = "没有在 Codex、Claude Code 或 OpenCode 中找到 MCP 服务或 Skill。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::No matching tools" = "没有匹配的工具";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Not available" = "不可操作";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Not detected" = "未检测到";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Not registered with AIUsage yet. Manage it to remove it here later." = "尚未在 AIUsage 登记。纳入管理后可在这里卸载。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Nothing here can be managed right now." = "当前没有可以纳入管理的工具。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Only registers it with AIUsage; no file is changed." = "只在 AIUsage 登记，不改动任何文件。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Preparing installation preview…" = "正在准备安装预览…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Press Return to search MCP Registry and skills.sh." = "按回车搜索 MCP Registry 与 skills.sh。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Processing changes…" = "正在处理变更…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Project " = "项目 ";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Project: " = "项目：";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Register every tool in this list without changing any file" = "登记当前列表中的全部工具，不改动任何文件";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Registered from an existing installation. AIUsage can remove it." = "由本机已有安装登记而来，可在这里卸载。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Removes only this entry. Its definition is kept, so you can undo or restore it later." = "只移除这一项。原定义会留存，可以撤销或稍后恢复。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Rescan installed tools" = "重新读取本机安装状态";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Rescan installed tools (⌘R)" = "重新读取本机安装状态（⌘R）";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search MCP Registry and skills.sh (Return)" = "搜索 MCP Registry 与 skills.sh（回车）";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search Online" = "在线搜索";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search tools" = "搜索工具";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Search tools or publishers" = "搜索工具或发布者";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Searching MCP Registry and skills.sh…" = "正在搜索 MCP Registry 与 skills.sh…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Select a tool" = "选择一个工具";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Shared folder: changes here affect every client listed." = "共享目录：在这里的改动会同时影响以上客户端。";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Some locations could not be read" = "部分位置未能读取";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Undo" = "撤销";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Used by" = "使用者";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Used by " = "使用者：";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::AIUsage records each one as it is now. No configuration or file is changed. Afterwards you can see who uses each tool and remove it from one place." = "AIUsage 按现状登记每一项，不改动任何配置或文件。之后可以在这里统一查看谁在使用、并随时卸载。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::AIUsage records the current entry as it is. The file is not changed; afterwards you can remove it from the tool library." = "AIUsage 按现状登记这一项，不改动文件；之后可在工具库卸载。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Add MCP Server" = "添加 MCP 服务";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Arguments" = "参数";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Arguments, one per line" = "参数，每行一个";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Backup" = "备份";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Choose Where to Install" = "选择安装位置";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Client" = "客户端";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Current server" = "当前服务";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Describe the server, then choose which CLI to install it for. Nothing is written until you confirm." = "填写服务信息后再选择安装到哪个 CLI；确认前不会写入任何文件。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Done" = "完成";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Each removal keeps a copy in AIUsage’s Removed folder. Restoring writes it back and manages it again." = "每次卸载都在 AIUsage 的 Removed 文件夹留有副本。恢复会把它写回原位置并重新托管。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Entry to be written" = "将写入的配置";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Entry to be written back" = "将写回的配置";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Executable" = "可执行文件";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Executable path or name" = "可执行文件路径或名称";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Found tools you already use" = "发现你已在使用的工具";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Location" = "位置";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Manage existing tools" = "纳入管理";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Not Now" = "以后再说";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Nothing is executed during installation." = "安装过程中不会执行任何文件。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Only the symbolic link is moved to the backup above. The original folder stays in place." = "只把软链接移到上面的备份位置，源目录保持不变。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Only this server entry is removed. Its original definition, including any headers or environment variables, is saved to the backup above (readable only by you)." = "只移除这一项服务。原定义（包括请求头与环境变量）先保存到上面的备份位置，仅你本人可读。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Recently Removed" = "最近卸载";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Restore" = "恢复";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Restore removed tool" = "恢复卸载";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Restore…" = "恢复…";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Server ID" = "服务标识";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Server ID (letters, digits, - or _)" = "服务标识（字母、数字、- 或 _）";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Server URL" = "服务地址";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Show the saved copy in Finder" = "在访达中显示留存副本";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The CLI connects to this server or runs this command when it loads the configuration. Nothing runs now." = "CLI 加载配置时才会连接此服务或运行此命令，现在不会运行任何程序。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The archived folder moves back to the location above and is managed by AIUsage again." = "归档的目录移回上面的位置，并重新由 AIUsage 托管。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The definition saved at removal is written back to the location above and managed by AIUsage again. If an entry with this name exists now, nothing is changed." = "把卸载时留存的原定义写回上面的位置，并重新由 AIUsage 托管。若现在已有同名条目，不会改动任何内容。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::The folder is moved to the backup above, so you can restore it by moving it back." = "目录移到上面的备份位置，需要时移回即可恢复。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::This skill is a symbolic link. Removal moves only the link and leaves the original folder in place." = "此 Skill 是软链接。卸载只移走链接，源目录会保留。";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Transport" = "连接方式";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::You can do this later from Installed." = "也可以稍后在「已安装」中操作。";
+
+/* Views/AgentToolLibraryView.swift */
+"common.all" = "全部";
+
+/* Views/AgentToolLibraryView.swift */
+"nav.agent_tools" = "工具库";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.add" = "添加";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.adopt" = "纳入管理";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.adopt_preview" = "纳入管理…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.cancel" = "取消";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.discover" = "发现";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.files" = "将安装的文件";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.install" = "安装";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.install_preview" = "安装…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.installed" = "已安装";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.on_mac" = "此 Mac 上";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.remove" = "卸载";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.remove_preview" = "卸载…";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.reveal" = "在访达中显示";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_adopt" = "纳入管理";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_install" = "确认安装";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.review_removal" = "确认卸载";
+
+/* Views/AgentToolSheets.swift */
+"tool_library.source" = "来源";
+
+/* Views/AgentToolLibraryView.swift */
+"tool_library.type" = "类型";
