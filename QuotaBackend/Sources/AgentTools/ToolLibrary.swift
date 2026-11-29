@@ -6,7 +6,7 @@ struct ToolReceipt: Codable {
     var adopted: Bool? // 旧版本的收据没有此字段。
 }
 
-public enum ToolAction: Sendable { case install, adopt, remove }
+public enum ToolAction: Sendable { case install, adopt, remove, restore }
 
 public struct ToolChange: Identifiable, Sendable {
     public let id: UUID
@@ -26,6 +26,10 @@ public struct ToolChange: Identifiable, Sendable {
     /// 预览时目标条目的指纹；安装时为 nil（条目尚不存在）。提交时只核对它，不要求整份文件不变。
     var entryDigest: String?
     var payload: ToolPayload?, marker = UUID(), blockHash: String?, adoptedEntry = false, archive: Data?
+    /// 卸载记录（写入 Removed/<操作 ID>/removal.json）；恢复时为被恢复的那一条。界面据此提供「撤销」。
+    public internal(set) var removal: ToolRemoval?
+    /// 恢复 MCP 时写回的原定义：JSON 条目与 Codex 的 TOML 原文。
+    var restoreEntry: Data?, restoreTOML: String?
 
     init(agent: ToolAgent, kind: ToolKind, name: String, source: String, path: String, action: ToolAction) {
         id = UUID()
@@ -38,6 +42,7 @@ public struct ToolChange: Identifiable, Sendable {
 struct ClientLayout {
     let scopeKey: String
     let config: URL
+    let format: MCPFormat
     let skillHome: URL
     let skillRoots: [URL]
     let markers: [URL]
@@ -45,16 +50,28 @@ struct ClientLayout {
 
 /// 每个窗口共享一个写入队列。预览没有副作用，只有 apply 可以改变配置。
 public actor ToolLibrary {
-    public static let shared = ToolLibrary(modernOpenCode: nil)
-    let home: URL, variables: [String: String], state: URL
+    public static let shared = ToolLibrary(modernOpenCode: nil, loginShell: LoginShellEnvironment.userShell)
+    let home: URL, state: URL
+    private let baseVariables: [String: String], loginShell: URL?
+    /// 进程环境叠加登录 shell 中决定配置位置的变量：从访达启动的 App 读不到 shell 里 export 的 CODEX_HOME 等，
+    /// 而 CLI 是在终端里按这些变量找配置的。只在第一次使用时读取一次，且不在主线程。
+    private(set) lazy var variables: [String: String] = {
+        guard let loginShell else { return baseVariables }
+        return baseVariables.merging(LoginShellEnvironment.read(Self.locationVariables, shell: loginShell)) { _, shell in shell }
+    }()
+    static let locationVariables: Set<String> = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME",
+                                                 "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"]
+    /// 测试用：在原子交换之前执行，用来模拟第三方程序恰好在这一刻写入。
+    private var beforeSwap: (@Sendable (URL) -> Void)?
+    func setBeforeSwap(_ hook: (@Sendable (URL) -> Void)?) { beforeSwap = hook }
     private let schemaOverride: Bool?
     private lazy var modernOpenCode = schemaOverride ?? (resolveOpenCodeStorage().schema == .v2)
     let fm = FileManager.default
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
                 variables: [String: String] = ProcessInfo.processInfo.environment,
-                modernOpenCode: Bool? = false) {
-        self.home = home.standardizedFileURL.resolvingSymlinksInPath(); self.variables = variables
+                modernOpenCode: Bool? = false, loginShell: URL? = nil) {
+        self.home = home.standardizedFileURL.resolvingSymlinksInPath(); baseVariables = variables; self.loginShell = loginShell
         state = self.home.appendingPathComponent(".config/aiusage/tool-library")
         schemaOverride = modernOpenCode
     }
@@ -70,17 +87,17 @@ public actor ToolLibrary {
         switch agent {
         case .codex:
             let codexHome = override("CODEX_HOME", ".codex"), shared = home.appendingPathComponent(".agents/skills")
-            return .init(scopeKey: "CODEX_HOME", config: codexHome.appendingPathComponent("config.toml"), skillHome: shared,
+            return .init(scopeKey: "CODEX_HOME", config: codexHome.appendingPathComponent("config.toml"), format: .codexTOML, skillHome: shared,
                          skillRoots: [shared, codexHome.appendingPathComponent("skills")], markers: [codexHome])
         case .claude:
             let dir = override("CLAUDE_CONFIG_DIR", ".claude"), legacy = dir.appendingPathComponent(".claude.json")
             let explicit = variables["CLAUDE_CONFIG_DIR"]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             let config = explicit || fm.fileExists(atPath: legacy.path) ? legacy : home.appendingPathComponent(".claude.json")
             let skills = dir.appendingPathComponent("skills")
-            return .init(scopeKey: "CLAUDE_CONFIG_DIR", config: config, skillHome: skills, skillRoots: [skills], markers: [dir, config])
+            return .init(scopeKey: "CLAUDE_CONFIG_DIR", config: config, format: .claudeJSON, skillHome: skills, skillRoots: [skills], markers: [dir, config])
         case .openCode:
             let dir = URL(fileURLWithPath: resolver.configDirectory), skills = dir.appendingPathComponent("skills")
-            return .init(scopeKey: "XDG_CONFIG_HOME", config: URL(fileURLWithPath: resolver.resolve().managementTarget.path), skillHome: skills,
+            return .init(scopeKey: "XDG_CONFIG_HOME", config: URL(fileURLWithPath: resolver.resolve().managementTarget.path), format: .openCodeJSONC, skillHome: skills,
                          skillRoots: [skills, home.appendingPathComponent(".claude/skills"), home.appendingPathComponent(".agents/skills")],
                          markers: [dir])
         }
@@ -267,11 +284,11 @@ public actor ToolLibrary {
         for path in paths {
             let url = URL(fileURLWithPath: path)
             if let bytes = try listing ? readForListing(url) : read(url) {
-                docs.append((path, try MCPDocument(bytes, agent: .openCode, modern: modernOpenCode)))
+                docs.append((path, try MCPDocument(bytes, format: layout(.openCode).format, modern: modernOpenCode)))
             }
         }
         if let inline = variables["OPENCODE_CONFIG_CONTENT"], !inline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            docs.append(("OPENCODE_CONFIG_CONTENT", try MCPDocument(Data(inline.utf8), agent: .openCode, modern: modernOpenCode)))
+            docs.append(("OPENCODE_CONFIG_CONTENT", try MCPDocument(Data(inline.utf8), format: layout(.openCode).format, modern: modernOpenCode)))
         }
         return docs
     }
@@ -304,13 +321,14 @@ public actor ToolLibrary {
             catch { for reader in group.readers { snapshot.notices.append(.init(agent: reader, kind: .skill, issue: issue(error))) } }
         }
         snapshot.entries.sort { ($0.name.lowercased(), $0.agent.rawValue, $0.path, $0.scope ?? "") < ($1.name.lowercased(), $1.agent.rawValue, $1.path, $1.scope ?? "") }
+        snapshot.removals = removals()
         return snapshot
     }
 
     private func mcpEntries(_ agent: ToolAgent) throws -> [ToolInstall] {
         let url = layout(agent).config
         let docs = agent == .openCode ? try openCodeLayers(listing: true)
-            : [(url.path, try MCPDocument(readForListing(url), agent: agent, modern: false))]
+            : [(url.path, try MCPDocument(readForListing(url), format: layout(agent).format, modern: false))]
         var items: [String: ToolInstall] = [:], projects: [ToolInstall] = []
         for (path, doc) in docs {
             let layerBlocker = path == url.path ? configBlocker(url) : layerIssue(path)
@@ -402,7 +420,7 @@ public actor ToolLibrary {
             let url = URL(fileURLWithPath: destination)
             if tool.kind == .mcp {
                 if let reason = configBlocker(url) { return reason }
-                let doc = try MCPDocument(read(url), agent: agent, modern: modernOpenCode)
+                let doc = try MCPDocument(read(url), format: layout(agent).format, modern: modernOpenCode)
                 try guardMCP(agent, tool.name, url, doc.text)
             } else {
                 if let reason = directoryBlocker(url.deletingLastPathComponent()) { return reason }
@@ -436,10 +454,10 @@ public actor ToolLibrary {
         if tool.kind == .mcp {
             if let reason = configBlocker(url) { throw reason }
             let before = try read(url)
-            let doc = try MCPDocument(before, agent: agent, modern: modernOpenCode)
+            let doc = try MCPDocument(before, format: layout(agent).format, modern: modernOpenCode)
             try guardMCP(agent, tool.name, url, doc.text)
             let edit = try doc.edited(name: tool.name, payload: tool.payload, marker: change.marker, blockHash: nil)
-            guard let d = try MCPDocument(edit.data, agent: agent, modern: modernOpenCode).digest(tool.name) else { throw LibraryIssue.invalid }
+            guard let d = try MCPDocument(edit.data, format: layout(agent).format, modern: modernOpenCode).digest(tool.name) else { throw LibraryIssue.invalid }
             digest = d
             change.before = before; change.after = edit.data; change.blockHash = edit.blockHash
             change.snippet = edit.snippet; change.payload = tool.payload; change.affectedAgents = [agent]
@@ -476,7 +494,7 @@ public actor ToolLibrary {
         let digest: String
         if item.kind == .mcp {
             guard let data = try read(url) else { throw LibraryIssue.changed }
-            let doc = try MCPDocument(data, agent: item.agent, modern: modernOpenCode)
+            let doc = try MCPDocument(data, format: layout(item.agent).format, modern: modernOpenCode)
             try guardMCP(item.agent, item.name, url, doc.text)
             guard let signature = doc.digest(item.name) else { throw LibraryIssue.invalid }
             _ = try doc.edited(name: item.name, payload: nil, marker: change.marker, blockHash: nil, adopted: true)
@@ -528,7 +546,7 @@ public actor ToolLibrary {
         var change = ToolChange(agent: item.agent, kind: item.kind, name: item.name, source: r.source, path: item.path, action: .remove)
         if item.kind == .mcp {
             let before = try read(url)
-            let doc = try MCPDocument(before, agent: item.agent, modern: modernOpenCode)
+            let doc = try MCPDocument(before, format: layout(item.agent).format, modern: modernOpenCode)
             try guardMCP(item.agent, item.name, url, doc.text)
             guard doc.digest(item.name) == r.digest else { throw LibraryIssue.external }
             let edit = try doc.edited(name: item.name, payload: nil, marker: r.marker, blockHash: r.blockHash, adopted: r.adopted == true)
@@ -545,6 +563,8 @@ public actor ToolLibrary {
             change.linkedSkill = (try? fm.destinationOfSymbolicLink(atPath: item.path)) != nil
         }
         change.oldReceipt = try read(receiptURL(item.path, item.name, owner))
+        change.removal = ToolRemoval(id: change.id, name: item.name, kind: item.kind, agent: item.agent, path: item.path,
+                                     removedAt: Date(), source: r.source, archive: change.archivePath ?? "")
         return change
     }
 
@@ -553,7 +573,7 @@ public actor ToolLibrary {
         var record: [String: Any] = ["client": item.agent.rawValue, "configuration": configuration.path, "name": item.name,
                                      "removedAt": ISO8601DateFormatter().string(from: Date())]
         if let entry, JSONSerialization.isValidJSONObject([entry]) { record["entry"] = entry }
-        if item.agent == .codex, let removed { record["toml"] = removed }
+        if layout(item.agent).format.syntax == .toml, let removed { record["toml"] = removed }
         return try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
@@ -563,6 +583,8 @@ public actor ToolLibrary {
     public func apply(_ plan: ToolChange) throws {
         if plan.action == .install {
             guard plan.path == destination(plan.agent, kind: plan.kind, name: plan.name) else { throw LibraryIssue.changed }
+        } else if plan.action == .restore {
+            try validateRestoreTarget(plan.agent, kind: plan.kind, name: plan.name, path: plan.path)
         } else {
             try validateExisting(agent: plan.agent, kind: plan.kind, name: plan.name, path: plan.path, scope: nil)
         }
@@ -571,6 +593,7 @@ public actor ToolLibrary {
         try validateParents(url); try validateParents(record)
         guard try read(record) == plan.oldReceipt else { throw LibraryIssue.changed }
         if plan.kind == .mcp { return try applyMCP(plan, url: url, record: record) }
+        if plan.action == .restore { return try restoreSkill(plan, url: url, record: record) }
         if plan.action == .adopt {
             guard Data(try ExistingSkillContent(url).digest.utf8) == plan.before else { throw LibraryIssue.changed }
             try replace(record, data: plan.receipt, expected: nil)
@@ -582,9 +605,11 @@ public actor ToolLibrary {
                   Data(try skillDigest(url, receipt: r).utf8) == plan.before else { throw LibraryIssue.changed }
             let archived = removedFolder(plan.id).appendingPathComponent(plan.name)
             try safeParents(archived)
-            try fm.moveItem(at: url, to: archived)
+            try writeRemovalRecord(plan)
+            do { try fm.moveItem(at: url, to: archived) }
+            catch { try? fm.removeItem(at: removedFolder(plan.id)); throw error }
             do { try replace(record, data: nil, expected: plan.oldReceipt) }
-            catch { try fm.moveItem(at: archived, to: url); throw error }
+            catch { try fm.moveItem(at: archived, to: url); try? fm.removeItem(at: removedFolder(plan.id)); throw error }
         } else {
             try checkVacantSkill(plan.agent, plan.name, destination: plan.path)
             guard let bundle = plan.bundle else { throw LibraryIssue.invalid }
@@ -612,7 +637,7 @@ public actor ToolLibrary {
     private func applyMCP(_ plan: ToolChange, url: URL, record: URL) throws {
         if let reason = configBlocker(url) { throw reason }
         let current = try read(url)
-        let doc = try MCPDocument(current, agent: plan.agent, modern: modernOpenCode)
+        let doc = try MCPDocument(current, format: layout(plan.agent).format, modern: modernOpenCode)
         try guardMCP(plan.agent, plan.name, url, doc.text)
         guard doc.digest(plan.name) == plan.entryDigest else { throw LibraryIssue.changed }
         if plan.action == .adopt {
@@ -622,22 +647,127 @@ public actor ToolLibrary {
         }
         let after: Data
         if current == plan.before, let planned = plan.after { after = planned }
-        else if plan.action == .install {
+        else if plan.action == .restore {
+            let entry = try plan.restoreEntry.map { try JSONSerialization.jsonObject(with: $0) as? MCPDocument.Object }
+            after = try doc.restoring(name: plan.name, entry: entry ?? nil, toml: plan.restoreTOML).data
+        } else if plan.action == .install {
             after = try doc.edited(name: plan.name, payload: plan.payload, marker: plan.marker, blockHash: nil).data
         } else {
             after = try doc.edited(name: plan.name, payload: nil, marker: plan.marker, blockHash: plan.blockHash, adopted: plan.adoptedEntry).data
         }
         try safeParents(url); try safeParents(record)
         if plan.action == .remove, let archive = plan.archive, let path = plan.archivePath {
+            try writeRemovalRecord(plan)
             try writePrivate(archive, to: URL(fileURLWithPath: path))
         }
-        try replace(url, data: after, expected: current)
-        guard try read(url) == after else { throw LibraryIssue.changed }
+        do {
+            try replace(url, data: after, expected: current)
+            guard try read(url) == after else { throw LibraryIssue.changed }
+        } catch {
+            // 配置没改成：不留下会出现在「最近卸载」里的记录。
+            if plan.action == .remove { try? fm.removeItem(at: removedFolder(plan.id)) }
+            throw error
+        }
         do { try replace(record, data: plan.receipt, expected: plan.oldReceipt) }
         catch {
             try replace(url, data: current, expected: after)
+            if plan.action == .remove { try? fm.removeItem(at: removedFolder(plan.id)) }
             throw error
         }
+        if plan.action == .restore, let removal = plan.removal { try? fm.removeItem(at: removedFolder(removal.id)) }
+    }
+
+    // MARK: - 卸载记录与恢复
+
+    private func writeRemovalRecord(_ plan: ToolChange) throws {
+        guard let removal = plan.removal else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        try writePrivate(try encoder.encode(removal), to: removedFolder(plan.id).appendingPathComponent("removal.json"))
+    }
+
+    /// 最近卸载、尚可恢复的项，新的在前。只列出带记录的操作；恢复后记录随之删除。
+    public func removals() -> [ToolRemoval] {
+        let root = state.appendingPathComponent("Removed")
+        guard let folders = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return folders.compactMap { folder -> ToolRemoval? in
+            guard let data = try? read(folder.appendingPathComponent("removal.json")),
+                  var removal = try? decoder.decode(ToolRemoval.self, from: data),
+                  removal.id.uuidString == folder.lastPathComponent else { return nil }
+            let archive = removedFolder(removal.id).appendingPathComponent(removal.kind == .mcp ? "\(removal.name).mcp.json" : removal.name)
+            guard fm.fileExists(atPath: archive.path) || (try? fm.destinationOfSymbolicLink(atPath: archive.path)) != nil else { return nil }
+            removal.archive = archive.path
+            return removal
+        }
+        .sorted { $0.removedAt > $1.removedAt }
+    }
+
+    private func validateRestoreTarget(_ agent: ToolAgent, kind: ToolKind, name: String, path: String) throws {
+        try validateScope(agent)
+        guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/") else { throw LibraryIssue.unsafe }
+        let url = URL(fileURLWithPath: path)
+        if kind == .mcp {
+            guard path == layout(agent).config.path else { throw LibraryIssue.changed }
+            if let reason = configBlocker(url) { throw reason }
+        } else {
+            guard url.lastPathComponent == name, readers(ofSkillAt: path, name: name).contains(agent) else { throw LibraryIssue.changed }
+            if let reason = directoryBlocker(url.deletingLastPathComponent()) { throw reason }
+        }
+    }
+
+    /// 恢复卸载：MCP 把留存的原定义写回原配置，Skill 把归档目录移回原位，均重新登记为托管。
+    /// 同名项此后又出现时拒绝，不覆盖。
+    public func previewRestore(_ removal: ToolRemoval) throws -> ToolChange {
+        try validateRestoreTarget(removal.agent, kind: removal.kind, name: removal.name, path: removal.path)
+        var change = ToolChange(agent: removal.agent, kind: removal.kind, name: removal.name, source: removal.source ?? removal.path,
+                                path: removal.path, action: .restore)
+        change.removal = removal; change.archivePath = removal.archive
+        let url = URL(fileURLWithPath: removal.path), archive = URL(fileURLWithPath: removal.archive)
+        let owner = receiptOwner(removal.agent, kind: removal.kind, path: removal.path, name: removal.name)
+        if removal.kind == .mcp {
+            guard let data = try read(archive),
+                  let record = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw LibraryIssue.changed }
+            let entry = record["entry"] as? MCPDocument.Object, toml = record["toml"] as? String
+            let before = try read(url)
+            let doc = try MCPDocument(before, format: layout(removal.agent).format, modern: modernOpenCode)
+            try guardMCP(removal.agent, removal.name, url, doc.text)
+            let edit = try doc.restoring(name: removal.name, entry: entry, toml: toml)
+            guard let digest = try MCPDocument(edit.data, format: layout(removal.agent).format, modern: modernOpenCode).digest(removal.name)
+            else { throw LibraryIssue.invalid }
+            change.before = before; change.after = edit.data; change.snippet = edit.snippet
+            change.restoreEntry = try entry.map { try JSONSerialization.data(withJSONObject: $0) }; change.restoreTOML = toml
+            change.affectedAgents = [removal.agent]
+            change.receipt = try JSONEncoder().encode(ToolReceipt(marker: change.marker, name: removal.name, path: removal.path,
+                                                                  source: change.source, digest: digest, blockHash: nil, adopted: true))
+        } else {
+            guard fm.fileExists(atPath: archive.path) || (try? fm.destinationOfSymbolicLink(atPath: archive.path)) != nil else { throw LibraryIssue.changed }
+            try checkVacantSkill(removal.agent, removal.name, destination: removal.path)
+            change.linkedSkill = (try? fm.destinationOfSymbolicLink(atPath: archive.path)) != nil
+            change.affectedAgents = orderedReaders(removal.agent, path: removal.path, name: removal.name)
+        }
+        change.oldReceipt = try read(receiptURL(removal.path, removal.name, owner))
+        return change
+    }
+
+    /// Skill 移回原位后按其现状登记；登记失败则移回归档，原样保留卸载记录。
+    private func restoreSkill(_ plan: ToolChange, url: URL, record: URL) throws {
+        guard let removal = plan.removal else { throw LibraryIssue.invalid }
+        try checkVacantSkill(plan.agent, plan.name, destination: plan.path)
+        try safeParents(url); try safeParents(record)
+        let archive = URL(fileURLWithPath: removal.archive)
+        try fm.moveItem(at: archive, to: url)
+        do {
+            let receipt = ToolReceipt(marker: plan.marker, name: plan.name, path: plan.path, source: plan.source,
+                                      digest: try ExistingSkillContent(url).digest, blockHash: nil, adopted: true)
+            try replace(record, data: try JSONEncoder().encode(receipt), expected: plan.oldReceipt)
+        } catch {
+            try? fm.moveItem(at: url, to: archive)
+            throw error
+        }
+        try? fm.removeItem(at: removedFolder(removal.id))
     }
 
     private func writePrivate(_ data: Data, to url: URL) throws {
@@ -671,8 +801,22 @@ public actor ToolLibrary {
         let mode = (try? fm.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue ?? 0o600
         guard fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: mode]) else { throw CocoaError(.fileWriteUnknown) }
         guard try read(url) == expected else { throw LibraryIssue.changed }
-        if expected == nil { try fm.moveItem(at: tmp, to: url) }
-        else if rename(tmp.path, url.path) != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        beforeSwap?(url)
+        if expected == nil {
+            // 目标必须仍不存在：独占改名，不会盖掉同一时刻新建的文件。
+            guard renamex_np(tmp.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+                if errno == EEXIST { throw LibraryIssue.changed }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            return
+        }
+        // 交换后核对：换下来的必须正是刚才读到的内容。若有程序恰好在这段间隙写入，把它的版本换回原位并放弃，
+        // 不会丢掉对方的修改。
+        guard renamex_np(tmp.path, url.path, UInt32(RENAME_SWAP)) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        if (try? Data(contentsOf: tmp)) != expected {
+            _ = renamex_np(tmp.path, url.path, UInt32(RENAME_SWAP))
+            throw LibraryIssue.changed
+        }
     }
 }
 

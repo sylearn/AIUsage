@@ -2,10 +2,39 @@ import Foundation
 import TOMLDecoder
 import QuotaBackend
 
+/// 一种 MCP 配置格式。客户端只需在 ClientLayout 里选用格式；Gemini CLI、Cursor 等
+/// 使用 `mcpServers` JSON 的客户端可以直接复用 `.claudeJSON`。
+struct MCPFormat: Sendable {
+    enum Syntax: Sendable { case toml, json, jsonc }
+    enum Stdio: Sendable {
+        /// `{"type": "stdio", "command": "x", "args": [...]}`
+        case split(type: String)
+        /// `{"type": "local", "command": ["x", ...]}`
+        case commandArray(type: String)
+    }
+    let syntax: Syntax
+    /// 服务表所在的键：`mcp_servers`、`mcpServers` 或 `mcp`。
+    let section: String
+    let remoteType: String
+    let stdio: Stdio
+    /// OpenCode v2 把服务嵌在 `mcp.servers` 下。
+    let nestedServers: Bool
+    let reservedNames: Set<String>
+    /// Claude Code 的 `projects[路径].mcpServers`。
+    let projectScopes: Bool
+
+    static let codexTOML = Self(syntax: .toml, section: "mcp_servers", remoteType: "http", stdio: .split(type: "stdio"),
+                                nestedServers: false, reservedNames: [], projectScopes: false)
+    static let claudeJSON = Self(syntax: .json, section: "mcpServers", remoteType: "http", stdio: .split(type: "stdio"),
+                                 nestedServers: false, reservedNames: [], projectScopes: true)
+    static let openCodeJSONC = Self(syntax: .jsonc, section: "mcp", remoteType: "remote", stdio: .commandArray(type: "local"),
+                                    nestedServers: true, reservedNames: ["servers", "timeout"], projectScopes: false)
+}
+
 /// 新装的 TOML 服务用标记块管理；纳管的原有条目按其原始声明移除。
 struct MCPDocument {
     typealias Object = [String: Any]
-    let text: String, agent: ToolAgent
+    let text: String, format: MCPFormat
     let modern: Bool
     let root: Object
     let entries: Object
@@ -17,32 +46,34 @@ struct MCPDocument {
         let data: Data, blockHash: String?, snippet: String?, removed: String?
     }
 
-    init(_ data: Data?, agent: ToolAgent, modern: Bool) throws {
-        guard let text = data.map({ String(data: $0, encoding: .utf8) }) ?? (agent == .codex ? "" : "{}") else { throw LibraryIssue.invalid }
-        self.text = text; self.agent = agent
+    init(_ data: Data?, format: MCPFormat, modern: Bool) throws {
+        guard let text = data.map({ String(data: $0, encoding: .utf8) }) ?? (format.syntax == .toml ? "" : "{}") else { throw LibraryIssue.invalid }
+        self.text = text; self.format = format
         var projects: [String: Object] = [:]
-        if agent == .codex {
+        if format.syntax == .toml {
             do {
                 let table = try TOMLTable(source: text)
                 root = [:]
-                entries = table.contains(key: "mcp_servers") ? try Object(table.table(forKey: "mcp_servers")) : [:]
+                entries = table.contains(key: format.section) ? try Object(table.table(forKey: format.section)) : [:]
             } catch { throw LibraryIssue.invalid }
             self.modern = false
         } else {
-            if agent == .claude {
+            if format.syntax == .json {
                 guard let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? Object else { throw LibraryIssue.invalid }
                 root = value
-                for (project, settings) in value["projects"] as? Object ?? [:] {
-                    if let servers = (settings as? Object)?["mcpServers"] as? Object, !servers.isEmpty { projects[project] = servers }
-                }
             } else {
                 guard let value = JSONCEditor.parseObject(text) else { throw LibraryIssue.invalid }
                 root = value
             }
-            let key = agent == .claude ? "mcpServers" : "mcp"
+            if format.projectScopes {
+                for (project, settings) in root["projects"] as? Object ?? [:] {
+                    if let servers = (settings as? Object)?[format.section] as? Object, !servers.isEmpty { projects[project] = servers }
+                }
+            }
+            let key = format.section
             guard root[key] == nil || root[key] is Object else { throw LibraryIssue.invalid }
             let section = root[key] as? Object ?? [:]
-            self.modern = agent == .openCode && (modern || (section["servers"] as? Object)?["type"] == nil && section["servers"] is Object)
+            self.modern = format.nestedServers && (modern || (section["servers"] as? Object)?["type"] == nil && section["servers"] is Object)
             if self.modern {
                 guard section["servers"] == nil || section["servers"] is Object else { throw LibraryIssue.invalid }
                 var all = section.filter { !["servers", "timeout"].contains($0.key) }
@@ -89,11 +120,11 @@ struct MCPDocument {
 
     func edited(name: String, payload: ToolPayload?, marker: UUID, blockHash: String?, adopted: Bool = false) throws -> Edit {
         guard (adopted && payload == nil) || ToolRules.name(name) else { throw LibraryIssue.unsafe }
-        if adopted, agent != .codex, JSONCEditor.parseObject(text, rejectingDuplicateKeys: true) == nil {
+        if adopted, format.syntax != .toml, JSONCEditor.parseObject(text, rejectingDuplicateKeys: true) == nil {
             throw LibraryIssue("This configuration contains ambiguous or unreadable keys.", "此配置有重复键或无法确认的内容，未改动。")
         }
         if payload != nil, entries[name] != nil { throw LibraryIssue.occupied }
-        if agent == .openCode && ["servers", "timeout"].contains(name) { throw LibraryIssue.unsafe }
+        if format.reservedNames.contains(name) { throw LibraryIssue.unsafe }
         var value: Object?, toml = ""
         if let payload {
             func quote(_ s: String) throws -> String {
@@ -102,21 +133,24 @@ struct MCPDocument {
             }
             switch payload {
             case let .http(url) where ToolRules.https(url):
-                value = ["type": agent == .openCode ? "remote" : "http", "url": url]
+                value = ["type": format.remoteType, "url": url]
                 toml = "url = " + (try quote(url))
             case let .stdio(command, args) where !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 !([command] + args).contains(where: { $0.contains("\0") }):
-                value = agent == .openCode ? ["type": "local", "command": [command] + args] : ["type": "stdio", "command": command, "args": args]
+                switch format.stdio {
+                case let .commandArray(type): value = ["type": type, "command": [command] + args]
+                case let .split(type): value = ["type": type, "command": command, "args": args]
+                }
                 toml = "command = " + (try quote(command)) + "\nargs = [" + (try args.map(quote)).joined(separator: ", ") + "]"
             default: throw LibraryIssue.unsafe
             }
         }
         let result: String, hash: String?, snippet: String?
         var removed: String?
-        if agent == .codex {
+        if format.syntax == .toml {
             let start = "\n# AIUsage MCP \(marker) begin\n", end = "\n# AIUsage MCP \(marker) end\n"
             if value != nil {
-                let table = "[mcp_servers.\(name)]\n" + toml
+                let table = "[\(format.section).\(name)]\n" + toml
                 let block = start + table + end
                 result = text + block
                 hash = ToolRules.digest(Data(block.utf8)); snippet = table
@@ -131,7 +165,7 @@ struct MCPDocument {
                 hash = nil; snippet = nil
             }
         } else {
-            let key = agent == .claude ? "mcpServers" : "mcp"
+            let key = format.section
             var target = root, section = root[key] as? Object ?? [:]
             let modernServers = section["servers"] as? Object
             if modern, payload == nil, section[name] != nil && modernServers?[name] != nil { throw LibraryIssue.invalid }
@@ -145,9 +179,35 @@ struct MCPDocument {
             snippet = value.flatMap { Self.pretty([name: $0]) }
             if value == nil { removed = entries[name].flatMap { Self.pretty([name: $0]) } }
         }
-        let data = Data(result.utf8), checked = try MCPDocument(data, agent: agent, modern: modern)
+        let data = Data(result.utf8), checked = try MCPDocument(data, format: format, modern: modern)
         guard (checked.entries[name] != nil) == (value != nil) else { throw LibraryIssue.invalid }
         return Edit(data: data, blockHash: hash, snippet: snippet, removed: removed)
+    }
+
+    /// 恢复卸载时留存的原定义：JSON 格式按原对象写回；TOML 逐字追加当时移除的原文，
+    /// 并核对解析结果与留存的条目一致（若有）。
+    func restoring(name: String, entry: Object?, toml: String?) throws -> Edit {
+        guard entries[name] == nil else { throw LibraryIssue.occupied }
+        let result: String
+        if format.syntax == .toml {
+            guard let toml, !toml.isEmpty else { throw LibraryIssue.invalid }
+            result = text + (text.isEmpty || text.hasSuffix("\n") ? "" : "\n") + toml + (toml.hasSuffix("\n") ? "" : "\n")
+        } else {
+            guard let entry else { throw LibraryIssue.invalid }
+            var target = root, section = root[format.section] as? Object ?? [:]
+            if modern {
+                var servers = section["servers"] as? Object ?? [:]
+                servers[name] = entry; section["servers"] = servers
+            } else { section[name] = entry }
+            target[format.section] = section
+            guard let merged = JSONCEditor.merge(baseText: text, target: target) else { throw LibraryIssue.invalid }
+            result = merged
+        }
+        let data = Data(result.utf8), checked = try MCPDocument(data, format: format, modern: modern)
+        guard let restored = checked.entries[name] else { throw LibraryIssue.invalid }
+        if let entry, JSONSerialization.isValidJSONObject(entry), JSONSerialization.isValidJSONObject(restored),
+           !NSDictionary(dictionary: entry).isEqual(to: restored as? Object ?? [:]) { throw LibraryIssue.invalid }
+        return Edit(data: data, blockHash: nil, snippet: toml ?? entry.flatMap { Self.pretty([name: $0]) }, removed: nil)
     }
 
     static func pretty(_ object: Object) -> String? {

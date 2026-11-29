@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import AgentTools
 
 /// 安装、纳管、卸载共用的确认窗：写清改动什么、写在哪里、影响哪些 CLI、能否找回。
@@ -12,6 +13,7 @@ struct AgentToolReviewSheet: View {
         case .install: L("Review installation", "确认安装", key: "tool_library.review_install")
         case .adopt: L("Manage existing tool", "纳入管理", key: "tool_library.review_adopt")
         case .remove: L("Review removal", "确认卸载", key: "tool_library.review_removal")
+        case .restore: L("Restore removed tool", "恢复卸载")
         }
     }
     private var buttonTitle: String {
@@ -19,6 +21,7 @@ struct AgentToolReviewSheet: View {
         case .install: L("Install", "安装", key: "tool_library.install")
         case .adopt: L("Manage in AIUsage", "纳入管理", key: "tool_library.adopt")
         case .remove: L("Remove", "卸载", key: "tool_library.remove")
+        case .restore: L("Restore", "恢复")
         }
     }
 
@@ -27,7 +30,7 @@ struct AgentToolReviewSheet: View {
         guard plan.affectedAgents.count > 1 else { return nil }
         let names = toolAgentList(plan.affectedAgents)
         switch plan.action {
-        case .install: return L("This folder is shared: \(names) will all load it.", "这是共享目录：\(names) 都会加载它。")
+        case .install, .restore: return L("This folder is shared: \(names) will all load it.", "这是共享目录：\(names) 都会加载它。")
         case .remove: return L("This folder is shared: \(names) will all stop loading it.", "这是共享目录：\(names) 都将不再加载它。")
         case .adopt: return L("This folder is shared by \(names). It is registered once.", "此目录由 \(names) 共用，只登记一次。")
         }
@@ -69,7 +72,7 @@ struct AgentToolReviewSheet: View {
                     label(L("Location", "位置"))
                     Text(toolDisplayPath(plan.path)).textSelection(.enabled).lineLimit(2).truncationMode(.middle).help(plan.path)
                 }
-                if plan.action == .remove, let archive = plan.archivePath {
+                if plan.action == .remove || plan.action == .restore, let archive = plan.archivePath {
                     GridRow {
                         label(L("Backup", "备份"))
                         Text(toolDisplayPath(archive)).textSelection(.enabled).lineLimit(2).truncationMode(.middle).help(archive)
@@ -121,6 +124,16 @@ struct AgentToolReviewSheet: View {
                    "AIUsage 按现状登记这一项，不改动文件；之后可在工具库卸载。"))
                 .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
             if plan.linkedSkill { linkNote }
+        case .restore:
+            if plan.kind == .mcp, let snippet = plan.snippet {
+                Text(L("Entry to be written back", "将写回的配置")).font(.system(size: 13, weight: .semibold))
+                codeBox(snippet, maxHeight: 150)
+            }
+            Text(plan.kind == .mcp
+                 ? L("The definition saved at removal is written back to the location above and managed by AIUsage again. If an entry with this name exists now, nothing is changed.",
+                     "把卸载时留存的原定义写回上面的位置，并重新由 AIUsage 托管。若现在已有同名条目，不会改动任何内容。")
+                 : L("The archived folder moves back to the location above and is managed by AIUsage again.", "归档的目录移回上面的位置，并重新由 AIUsage 托管。"))
+                .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
         case .remove:
             Text(plan.kind == .mcp
                  ? L("Only this server entry is removed. Its original definition, including any headers or environment variables, is saved to the backup above (readable only by you).",
@@ -282,5 +295,71 @@ struct AgentToolBatchSheet: View {
         .padding(.horizontal, 10).padding(.vertical, 6)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text("\(change.name), \(change.kind.rawValue), \(toolAgentList(change.affectedAgents)), \(toolDisplayPath(change.path))"))
+    }
+}
+
+
+/// 最近卸载：每项写明原位置、客户端与时间，可在访达中查看留存副本或恢复。
+struct AgentToolRemovedSheet: View {
+    let removals: [ToolRemoval], restore: (ToolRemoval) -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("Recently Removed", "最近卸载")).font(.system(size: 19, weight: .bold))
+                Text(L("Each removal keeps a copy in AIUsage’s Removed folder. Restoring writes it back and manages it again.",
+                       "每次卸载都在 AIUsage 的 Removed 文件夹留有副本。恢复会把它写回原位置并重新托管。"))
+                    .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(removals.enumerated()), id: \.element.id) { index, removal in
+                        if index > 0 { Divider().padding(.leading, 44) }
+                        row(removal)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
+            .modifier(ToolSurface())
+            HStack {
+                Spacer()
+                Button(L("Done", "完成")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22).frame(width: 560).background(AppSurface.page(scheme))
+    }
+
+    private func row(_ removal: ToolRemoval) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: removal.kind.librarySymbol).font(.system(size: 12, weight: .medium))
+                .frame(width: 24, height: 24).foregroundStyle(removal.kind.ink(scheme))
+                .background(removal.kind.ink(scheme).opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(removal.name).font(.system(size: 12.5, weight: .semibold))
+                    ProviderIconView(removal.agent.libraryAsset, size: 12).accessibilityHidden(true)
+                    Text(removal.agent.rawValue).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Text(toolDisplayPath(removal.path) + " · " + removal.removedAt.formatted(.relative(presentation: .named)))
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(removal.path)
+            }
+            Spacer(minLength: 8)
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: removal.archive)])
+            } label: { Image(systemName: "folder") }
+                .buttonStyle(SessionIconButtonStyle())
+                .help(L("Show the saved copy in Finder", "在访达中显示留存副本"))
+                .accessibilityLabel(L("Show the saved copy of \(removal.name) in Finder", "在访达中显示 \(removal.name) 的留存副本"))
+            Button { restore(removal) } label: {
+                ProviderActionLabel(title: L("Restore…", "恢复…"), systemImage: "arrow.uturn.backward")
+            }
+            .buttonStyle(.plain).fixedSize()
+            .accessibilityLabel(L("Restore \(removal.name) to \(removal.agent.rawValue)…", "将 \(removal.name) 恢复到 \(removal.agent.rawValue)…"))
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
     }
 }

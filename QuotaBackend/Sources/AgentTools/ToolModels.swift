@@ -122,6 +122,8 @@ public struct ToolInventory: Sendable {
     public var notices: [InventoryNotice] = []
     /// 本机检测到配置目录的客户端。未检测到不代表没装，只是没有可读的配置。
     public var detected: Set<ToolAgent> = []
+    /// 最近卸载、尚可恢复的项，新的在前。
+    public var removals: [ToolRemoval] = []
     public init() {}
 
     /// 每个物理位置一项，取收据归属方的那一条；操作都作用在它上面。
@@ -245,4 +247,25 @@ public struct ToolBatchResult: Sendable {
     public struct Failure: Sendable { public let change: ToolChange, issue: LibraryIssue }
     public internal(set) var applied: [ToolChange] = []
     public internal(set) var failed: [Failure] = []
+}
+
+/// 一次卸载的记录：原位置、所属客户端与留存副本。可从「最近卸载」恢复。
+public struct ToolRemoval: Identifiable, Sendable, Codable {
+    public let id: UUID
+    public let name: String, kind: ToolKind, agent: ToolAgent, path: String, removedAt: Date
+    public let source: String?
+    /// 留存副本的位置（Skill 目录或 MCP 原定义文件），列出时由 ToolLibrary 填入。
+    public internal(set) var archive: String
+    private enum CodingKeys: String, CodingKey { case id, name, kind, agent, path, removedAt, source }
+    init(id: UUID, name: String, kind: ToolKind, agent: ToolAgent, path: String, removedAt: Date, source: String?, archive: String) {
+        self.id = id; self.name = name; self.kind = kind; self.agent = agent; self.path = path
+        self.removedAt = removedAt; self.source = source; self.archive = archive
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id); name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(ToolKind.self, forKey: .kind); agent = try c.decode(ToolAgent.self, forKey: .agent)
+        path = try c.decode(String.self, forKey: .path); removedAt = try c.decode(Date.self, forKey: .removedAt)
+        source = try c.decodeIfPresent(String.self, forKey: .source); archive = ""
+    }
 }

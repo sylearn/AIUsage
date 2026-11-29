@@ -10,8 +10,8 @@ private func issueText(_ error: Error) -> String {
 private struct ToolFeedback: Identifiable {
     let id = UUID(), message: String
     var isError = false
-    /// 卸载后留存的副本，浮层提供「在访达中显示」。
-    var archive: String? = nil
+    /// 刚卸载的项：浮层提供「撤销」。
+    var undo: ToolRemoval? = nil
 }
 
 /// 工具库页面：只负责呈现 AgentTools 给出的状态与可执行操作，不自行推断。
@@ -43,6 +43,7 @@ struct AgentToolLibraryView: View {
     @State private var preparation: Task<Void, Never>?
     @State private var showNotices = false
     @State private var batch: ToolBatch?
+    @State private var showRemovals = false
     @State private var batchIsFirstRun = false
     /// 首次进入且 AIUsage 尚未托管任何工具时，只主动询问一次是否全部纳管。
     @AppStorage("agentTools.adoptAllPrompted") private var adoptAllPrompted = false
@@ -76,7 +77,7 @@ struct AgentToolLibraryView: View {
 
     private var hasIsland: Bool { preparation != nil || searching || busy || feedback != nil }
     private var expiryID: UUID? {
-        guard preparation == nil, !busy, !searching, !voiceOver, let feedback, !feedback.isError, feedback.archive == nil else { return nil }
+        guard preparation == nil, !busy, !searching, !voiceOver, let feedback, !feedback.isError, feedback.undo == nil else { return nil }
         return feedback.id
     }
 
@@ -151,11 +152,17 @@ struct AgentToolLibraryView: View {
                 perform {
                     try await library.apply(plan)
                     await refresh()
-                    feedback = .init(message: completionMessage(plan), archive: plan.action == .remove ? plan.archivePath : nil)
+                    feedback = .init(message: completionMessage(plan), undo: plan.action == .remove ? plan.removal : nil)
                 }
             }
         }
         .sheet(isPresented: $customMCP) { AgentMCPEntrySheet { tool in customMCP = false; add(tool) } }
+        .sheet(isPresented: $showRemovals) {
+            AgentToolRemovedSheet(removals: inventory.removals) { removal in
+                showRemovals = false
+                perform { change = try await library.previewRestore(removal) }
+            }
+        }
         .sheet(item: $batch) { pending in
             AgentToolBatchSheet(batch: pending, firstRun: batchIsFirstRun) {
                 batch = nil
@@ -197,6 +204,12 @@ struct AgentToolLibraryView: View {
                 }
                 Spacer(minLength: 8)
                 if refreshing { ProgressView().controlSize(.small) }
+                if !inventory.removals.isEmpty {
+                    Button { showRemovals = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                        .buttonStyle(SessionIconButtonStyle())
+                        .help(L("Recently removed (\(inventory.removals.count))", "最近卸载（\(inventory.removals.count)）"))
+                        .accessibilityLabel(L("Recently removed, \(inventory.removals.count) items", "最近卸载，\(inventory.removals.count) 项"))
+                }
                 Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(SessionIconButtonStyle())
                     .keyboardShortcut("r", modifiers: .command)
@@ -634,8 +647,8 @@ struct AgentToolLibraryView: View {
         case .remove:
             actionRow(button: L("Remove…", "卸载…", key: "tool_library.remove_preview"), symbol: "trash", primary: false,
                       note: item.kind == .mcp
-                        ? L("Removes only this entry and keeps a copy of its definition in AIUsage’s Removed folder.", "只移除这一项，并把原定义备份到 AIUsage 的 Removed 文件夹。")
-                        : L("Moves the folder to AIUsage’s Removed folder. \(toolAgentList(item.readers)) will stop loading it.", "目录移入 AIUsage 的 Removed 文件夹，\(toolAgentList(item.readers)) 将不再加载它。")) {
+                        ? L("Removes only this entry. Its definition is kept, so you can undo or restore it later.", "只移除这一项。原定义会留存，可以撤销或稍后恢复。")
+                        : L("Moves the folder aside; \(toolAgentList(item.readers)) will stop loading it. You can undo or restore it later.", "目录移入归档，\(toolAgentList(item.readers)) 将不再加载它；可以撤销或稍后恢复。")) {
                 perform { change = try await library.previewRemoval(item) }
             }
         case .unavailable(let reason):
@@ -666,12 +679,8 @@ struct AgentToolLibraryView: View {
         } else if let feedback {
             ToolOperationIsland(message: feedback.message, tone: feedback.isError ? .warning : .success,
                                 actionLabel: L("Dismiss", "关闭"), action: { self.feedback = nil },
-                                secondaryLabel: feedback.archive == nil ? nil : L("Show Backup", "显示备份"),
-                                secondaryAction: {
-                                    if let archive = feedback.archive {
-                                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: archive)])
-                                    }
-                                })
+                                secondaryLabel: feedback.undo == nil ? nil : L("Undo", "撤销"),
+                                secondaryAction: { if let removal = feedback.undo { undo(removal) } })
         }
     }
 
@@ -687,6 +696,17 @@ struct AgentToolLibraryView: View {
                 ? L("Removed from \(plan.agent.rawValue). The original definition was backed up.", "已从 \(plan.agent.rawValue) 卸载，原定义已备份。")
                 : L("Removed from \(toolAgentList(plan.affectedAgents)). The folder was moved to Removed.", "已从 \(toolAgentList(plan.affectedAgents)) 卸载，目录已移入 Removed。")
         case .adopt: return L("AIUsage now manages \(plan.name).", "已将 \(plan.name) 纳入管理。")
+        case .restore: return L("Restored \(plan.name) for \(toolAgentList(plan.affectedAgents)).", "已恢复 \(plan.name)，\(toolAgentList(plan.affectedAgents)) 可以再次加载。")
+        }
+    }
+
+    /// 撤销刚才的卸载：与「最近卸载」中的恢复走同一套预览与核对，只是不再弹确认窗。
+    private func undo(_ removal: ToolRemoval) {
+        perform {
+            let plan = try await library.previewRestore(removal)
+            try await library.apply(plan)
+            await refresh()
+            feedback = .init(message: L("Removal undone. \(removal.name) is back.", "已撤销卸载，\(removal.name) 已恢复。"))
         }
     }
 
@@ -738,7 +758,7 @@ struct AgentToolLibraryView: View {
         searchID = UUID()
         searching = false
         online = []
-        if !keepFeedback, feedback?.archive == nil, feedback?.isError != true { feedback = nil }
+        if !keepFeedback, feedback?.undo == nil, feedback?.isError != true { feedback = nil }
     }
 
     /// 两个在线来源并行请求；任一来源失败只影响它自己的结果。
