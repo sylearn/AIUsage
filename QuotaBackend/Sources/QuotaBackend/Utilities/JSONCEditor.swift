@@ -159,6 +159,14 @@ public enum JSONCEditor {
         // 是否存在新增键：删除最后一个成员时据此决定是否前移吞逗号。
         // 若吞逗号，delStart 会落在 lastKept 值结束处，与 appendInsertEdits 以 lastKept.node.end 为起点的插入区间重叠，导致 applyEdits 返回 nil、merge 失败并退化到丢注释的 writeObject。
         let hasInserts = target.keys.contains { existing[$0] == nil }
+        if allMembersDeleted && !hasInserts, let first = node.members.first, let last = node.members.last {
+            // 清空对象时移除成员与尾逗号，保留对象本身及首成员前的注释。
+            var end = last.node.end
+            while end < node.contentEnd && isWhitespace(node.chars[end]) { end += 1 }
+            if end < node.contentEnd && node.chars[end] == "," { end += 1 }
+            edits.append(Edit(start: first.memberStart, end: end, replacement: ""))
+            return
+        }
         if !allMembersDeleted {
             // 按「连续被删成员段」整体删除：每段一个 edit，段内成员之间不产生多个 edit。
             // 逐个删除时「中间成员删除 [a.memberStart, b.memberStart]」与「最后成员删除 [a.node.end, b.node.end]」
