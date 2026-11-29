@@ -79,6 +79,7 @@
 		5EFSNV012F99003300A15674 /* SidebarNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSNV002F99003300A15674 /* SidebarNavigation.swift */; };
 		A711B0012F99003300A15674 /* AgentToolLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0002F99003300A15674 /* AgentToolLibraryView.swift */; };
 		A711B0112F99003300A15674 /* AgentToolSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0102F99003300A15674 /* AgentToolSheets.swift */; };
+		A711B0212F99003300A15674 /* AgentToolLibraryDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0202F99003300A15674 /* AgentToolLibraryDesign.swift */; };
 		5EFSSB012F99003400A15674 /* SettingsView+Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */; };
 		5EFSTC012F99003200A15674 /* DashboardStateCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSTC002F99003200A15674 /* DashboardStateCards.swift */; };
 		5EFSAA012F99004000A15674 /* SubscriptionAccountActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */; };
@@ -328,6 +329,7 @@
 		5EFSNV002F99003300A15674 /* SidebarNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarNavigation.swift; sourceTree = "<group>"; };
 		A711B0002F99003300A15674 /* AgentToolLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolLibraryView.swift; sourceTree = "<group>"; };
 		A711B0102F99003300A15674 /* AgentToolSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolSheets.swift; sourceTree = "<group>"; };
+		A711B0202F99003300A15674 /* AgentToolLibraryDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolLibraryDesign.swift; sourceTree = "<group>"; };
 		5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Sidebar.swift"; sourceTree = "<group>"; };
 		5EFSTC002F99003200A15674 /* DashboardStateCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardStateCards.swift; sourceTree = "<group>"; };
 		5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionAccountActions.swift; sourceTree = "<group>"; };
@@ -701,6 +703,7 @@
 				5EFSNV002F99003300A15674 /* SidebarNavigation.swift */,
 				A711B0002F99003300A15674 /* AgentToolLibraryView.swift */,
 				A711B0102F99003300A15674 /* AgentToolSheets.swift */,
+				A711B0202F99003300A15674 /* AgentToolLibraryDesign.swift */,
 				C1CA00032FCA005000B26789 /* CallAnalyticsView.swift */,
 				C1CA00052FCA005000B26789 /* CallAnalyticsView+Rankings.swift */,
 				C1CA00072FCA005000B26789 /* CallAnalyticsView+ZeroCall.swift */,
@@ -982,6 +985,7 @@
 				5EFSNV012F99003300A15674 /* SidebarNavigation.swift in Sources */,
 				A711B0012F99003300A15674 /* AgentToolLibraryView.swift in Sources */,
 				A711B0112F99003300A15674 /* AgentToolSheets.swift in Sources */,
+				A711B0212F99003300A15674 /* AgentToolLibraryDesign.swift in Sources */,
 				5EFHMP012F99002100A15674 /* DashboardView+Heatmap.swift in Sources */,
 				5EFSCD012F99003100A15674 /* DashboardStatCards.swift in Sources */,
 				5EFDAQ012F99005000A15674 /* DashboardQuotaAttentionSection.swift in Sources */,

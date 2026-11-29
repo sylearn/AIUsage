@@ -1573,3 +1573,45 @@
 
 /* Views/AgentToolLibraryView.swift */
 "tool_library.type" = "类型";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Counts clients with at least one visible MCP or skill." = "统计至少有一个可见 MCP 或 Skill 的客户端。";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Details" = "详情";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Reading…" = "读取中…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Catalog" = "工具目录";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Dismiss" = "关闭";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Library view" = "工具库视图";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Local installations" = "本机安装";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Managed" = "已托管";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Processing changes…" = "正在处理变更…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Reading…" = "读取中…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Searching online…" = "正在搜索在线目录…";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Client" = "客户端";
+
+/* Views/AgentToolLibraryDesign.swift */
+"tool_library.configured_clients" = "已配置客户端";
+
+/* Views/AgentToolLibraryDesign.swift */
+"tool_library.on_mac" = "此 Mac 上";

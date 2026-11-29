@@ -3,16 +3,27 @@ import AgentTools
 
 struct AgentToolReviewSheet: View {
     let plan: ToolChange, confirm: () -> Void
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label(plan.removing ? L("Review removal", "确认卸载", key: "tool_library.review_removal") : L("Review installation", "确认安装", key: "tool_library.review_install"),
-                  systemImage: plan.removing ? "minus.circle" : "square.and.arrow.down").font(.title2.bold())
-            Text("\(plan.name)   /   \(plan.agent.rawValue)").font(.headline)
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: plan.kind.librarySymbol).font(.title2.weight(.medium))
+                    .frame(width: 46, height: 46).foregroundStyle(plan.kind.ink(scheme))
+                    .background(plan.kind.ink(scheme).opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(plan.removing ? L("Review removal", "确认卸载", key: "tool_library.review_removal") : L("Review installation", "确认安装", key: "tool_library.review_install"))
+                        .font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Text(plan.name).font(.title2.bold()).textSelection(.enabled)
+                }
+                Spacer()
+                ToolBadge(title: plan.kind.rawValue, symbol: plan.kind.librarySymbol, color: plan.kind.ink(scheme))
+            }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                GridRow { Text(L("Client", "客户端")).foregroundStyle(.secondary); Label { Text(plan.agent.rawValue) } icon: { ProviderIconView(plan.agent.libraryAsset, size: 15) } }
                 GridRow { Text(L("Source", "来源", key: "tool_library.source")).foregroundStyle(.secondary); Text(plan.source).textSelection(.enabled) }
                 GridRow { Text(L("Target", "目标", key: "tool_library.target")).foregroundStyle(.secondary); Text(plan.path).textSelection(.enabled) }
-            }.font(.callout)
+            }.font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading).modifier(ToolSurface())
             if !plan.removing {
                 Divider()
                 Text(plan.kind == .skill ? L("Files to install", "将安装的文件", key: "tool_library.files") : L("Server configuration", "服务配置", key: "tool_library.server_config")).font(.headline)
@@ -39,7 +50,7 @@ struct AgentToolReviewSheet: View {
                 Button(plan.removing ? L("Remove", "卸载", key: "tool_library.remove") : L("Install", "安装", key: "tool_library.install"), role: plan.removing ? .destructive : nil, action: confirm)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
-        }.padding(24).frame(width: 510)
+        }.padding(22).frame(width: 510).background(AppSurface.page(scheme))
     }
 }
 

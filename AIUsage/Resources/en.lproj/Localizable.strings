@@ -1573,3 +1573,45 @@
 
 /* Views/AgentToolLibraryView.swift */
 "tool_library.type" = "Type";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Counts clients with at least one visible MCP or skill." = "Counts clients with at least one visible MCP or skill.";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Details" = "Details";
+
+/* Views/AgentToolLibraryDesign.swift */
+"AIUsage/Views/AgentToolLibraryDesign.swift::Reading…" = "Reading…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Catalog" = "Catalog";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Dismiss" = "Dismiss";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Library view" = "Library view";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Local installations" = "Local installations";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Managed" = "Managed";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Processing changes…" = "Processing changes…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Reading…" = "Reading…";
+
+/* Views/AgentToolLibraryView.swift */
+"AIUsage/Views/AgentToolLibraryView.swift::Searching online…" = "Searching online…";
+
+/* Views/AgentToolSheets.swift */
+"AIUsage/Views/AgentToolSheets.swift::Client" = "Client";
+
+/* Views/AgentToolLibraryDesign.swift */
+"tool_library.configured_clients" = "Configured clients";
+
+/* Views/AgentToolLibraryDesign.swift */
+"tool_library.on_mac" = "On this Mac";
