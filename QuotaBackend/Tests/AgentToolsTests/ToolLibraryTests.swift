@@ -111,7 +111,7 @@ final class ToolLibraryTests: XCTestCase {
         try FileManager.default.removeItem(at: home.appendingPathComponent(".config/aiusage/opencode-takeover.json"))
         try await lib.apply(plan)
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: plan.path))) as? [String: Any]
-        let mcp = root?["mcp"] as? [String: Any], servers = mcp?["servers"] as? [String: Any], item = servers?["sample"] as? [String: Any]
+        let section = root?["mcp"] as? [String: Any], servers = section?["servers"] as? [String: Any], item = servers?["sample"] as? [String: Any]
         XCTAssertEqual(item?["command"] as? [String], ["node", "a b", "\"quoted\""])
         let inv = await lib.inventory()
         try await lib.apply(lib.previewRemoval(XCTUnwrap(inv.entries.first)))
