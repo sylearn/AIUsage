@@ -2,27 +2,40 @@ import SwiftUI
 
 // MARK: - Summary Strip
 // 统计摘要条：费用、Tokens、缓存命中率、输入/输出 Tokens、模型数。
+// 独立视图 + Equatable 输入：输入不变时（展开表格行、热力图悬停、宽度微调）SwiftUI 直接跳过本区。
 
-extension ProxyStatsView {
+struct StatsSummaryStrip: View, Equatable {
+    let overall: StatsDataAdapter.OverallStats
+    let range: StatsDataAdapter.DataRange
+    let showsCost: Bool
+    /// 已本地化的标题（含时间段），语言或时间段变化都会让输入不同、触发重绘。
+    let costTitle: String
+    let tokensTitle: String
 
-    func summaryStrip(scope: StatsScopeData) -> some View {
-        // 时间段与口径已统一到顶部控制台：摘要条同样跟随选定的 period。
-        let overall = scope.overall[period]
-        let range = scope.dataRange
+    @Environment(\.colorScheme) private var colorScheme
 
-        return VStack(spacing: 8) {
+    static func == (lhs: StatsSummaryStrip, rhs: StatsSummaryStrip) -> Bool {
+        lhs.overall == rhs.overall
+            && lhs.range == rhs.range
+            && lhs.showsCost == rhs.showsCost
+            && lhs.costTitle == rhs.costTitle
+            && lhs.tokensTitle == rhs.tokensTitle
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
                 if showsCost {
                     summaryCell(
                         icon: "dollarsign.circle.fill",
-                        title: "\(sourceFamily == .claude ? L("Proxy cost", "代理费用") : L("Cost", "费用")) · \(period.label)",
+                        title: costTitle,
                         value: formatCurrency(overall.cost),
                         tint: .orange
                     )
                 }
                 summaryCell(
                     icon: "bolt.fill",
-                    title: "Tokens · \(period.label)",
+                    title: tokensTitle,
                     value: formatCompactNumber(Double(overall.tokens)),
                     tint: .purple
                 )
@@ -53,11 +66,11 @@ extension ProxyStatsView {
                     tint: .pink
                 )
             }
-            dataRangeBanner(range: range)
+            dataRangeBanner
         }
     }
 
-    func summaryCell(icon: String, title: String, value: String, tint: Color) -> some View {
+    private func summaryCell(icon: String, title: String, value: String, tint: Color) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 16, weight: .semibold))
@@ -90,7 +103,7 @@ extension ProxyStatsView {
     }()
 
     @ViewBuilder
-    func dataRangeBanner(range: StatsDataAdapter.DataRange) -> some View {
+    private var dataRangeBanner: some View {
         if let earliest = range.earliest {
             let df = Self.bannerDateFormatter
             HStack(spacing: 6) {

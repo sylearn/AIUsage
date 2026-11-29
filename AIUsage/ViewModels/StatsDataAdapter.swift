@@ -32,7 +32,7 @@ nonisolated enum StatsDataAdapter {
 
     // MARK: - Result Types
 
-    nonisolated struct OverallStats: Sendable {
+    nonisolated struct OverallStats: Equatable, Sendable {
         var cost: Double = 0
         var tokens: Int = 0
         var inputTokens: Int = 0
@@ -58,7 +58,7 @@ nonisolated enum StatsDataAdapter {
         var tokens: Int
     }
 
-    nonisolated struct ModelAggregate: Identifiable, Sendable {
+    nonisolated struct ModelAggregate: Identifiable, Equatable, Sendable {
         let id: String
         let model: String
         var cost: Double
@@ -77,7 +77,7 @@ nonisolated enum StatsDataAdapter {
         }
     }
 
-    nonisolated struct DataRange: Sendable {
+    nonisolated struct DataRange: Equatable, Sendable {
         let earliest: Date?
         let latest: Date?
         let days: Int
@@ -187,16 +187,14 @@ nonisolated enum StatsDataAdapter {
         )
     }
 
-    /// 模型时间序列：为详情表的 sparkline 与配色排名提供数据。
+    /// 模型时间序列：为详情表的 sparkline 与配色排名提供数据。`since` 为起始日界（含），nil = 不设下限。
     static func modelTimeSeries(
         from summary: CostSummary?,
         granularity: CostGranularity,
-        timeRange: ChartTimeRange,
-        now: Date = Date()
+        since startDate: Date?
     ) -> [ModelTimePoint] {
         guard let modelTimelines = summary?.modelTimelines else { return [] }
 
-        let startDate = timeRange.startDate(from: now)
         var result: [ModelTimePoint] = []
 
         for series in modelTimelines {

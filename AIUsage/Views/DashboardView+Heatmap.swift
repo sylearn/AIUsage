@@ -206,28 +206,37 @@ nonisolated struct HeatmapGridSnapshot: Sendable {
 
 // MARK: - Heatmap View
 
-struct LocalTokenUsageHeatmap: View {
+/// Equatable：调用方配合 `.equatable()`，快照（key）、品牌与语言都没变时 SwiftUI 直接跳过 body，
+/// 父页面因其它状态（展开表格行、宽度微调）重渲染时热力图不跟着重算。悬停是本视图 @State，不受影响。
+struct LocalTokenUsageHeatmap: View, Equatable {
     let snapshot: HeatmapGridSnapshot
     /// 品牌口径：按账本家族（Claude / Codex / OpenCode）拆分展示时传入品牌名 + 图标 asset + 强调色。
     /// 强调色用于色阶与图例，让两块热力图各自带上自家品牌特色；为 nil 时回退到通用绿色。
     var brandLabel: String? = nil
     var brandAsset: String? = nil
     var accent: Color = .green
+    /// 不订阅 AppState：每次由父视图构造时取当前语言，并参与相等比较，语言切换后月份 / 星期标签随之刷新。
+    var language: String = AppSettings.shared.language
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 当前悬停格（快照内绝对下标 + 所属快照 key）。只驱动本卡片的高亮层与 tooltip 偏好值。
     @State private var hover: HeatmapHoverState?
-    /// GeometryReader 本身没有内容固有高度；由实际格子尺寸回传精确高度，避免小格子仍占用最大网格高度。
-    @State private var gridContentHeight: CGFloat = 108
+
+    static func == (lhs: LocalTokenUsageHeatmap, rhs: LocalTokenUsageHeatmap) -> Bool {
+        lhs.snapshot.key == rhs.snapshot.key
+            && lhs.brandLabel == rhs.brandLabel
+            && lhs.brandAsset == rhs.brandAsset
+            && lhs.accent == rhs.accent
+            && lhs.language == rhs.language
+    }
 
     private typealias HeatmapSnapshot = HeatmapGridSnapshot
 
     private var weeks: Int { snapshot.weeks }
 
-    /// 不订阅 AppState：语言切换时父视图会带着新快照重建本视图，这里直接读取当前语言即可。
-    private var isChinese: Bool { AppSettings.shared.language == "zh" }
+    private var isChinese: Bool { language == "zh" }
 
     // MARK: - Body
 
@@ -270,75 +279,35 @@ struct LocalTokenUsageHeatmap: View {
 
     // MARK: - Grid
 
-    /// 格子边长上下限：7pt 以下难以稳定辨识强度与 hover；放不下时宁可少显示最早几周。
-    private static let minCellSide: CGFloat = 7
-    private static let maxCellSide: CGFloat = 16
-    private static let compactGridSpacing: CGFloat = 2
-    private static let regularGridSpacing: CGFloat = 3
-    private static let weekdayLabelWidth: CGFloat = 28
-    private static let monthLabelHeight: CGFloat = 14
-    private static let monthToGridSpacing: CGFloat = 4
+    private typealias GridMetrics = HeatmapGridGeometry.Metrics
 
-    private struct GridMetrics {
-        let cellSide: CGFloat
-        let spacing: CGFloat
-        let visibleWeeks: Int
-        /// 窄宽时从最早几周裁剪：可见第 0 列对应快照第 weekOffset 周。
-        let weekOffset: Int
-        let gridWidth: CGFloat
-        let gridHeight: CGFloat
-        let contentHeight: CGFloat
+    private static let weekdayLabelWidth = HeatmapGridGeometry.weekdayLabelWidth
+    private static let monthLabelHeight = HeatmapGridGeometry.monthLabelHeight
+    private static let monthToGridSpacing = HeatmapGridGeometry.monthToGridSpacing
 
-        var pitch: CGFloat { cellSide + spacing }
-    }
-
-    /// 按可用宽度推导格子边长与显示周数：宽窗口铺满（16pt 格子），
-    /// 窄窗口先压缩格子、连最小格子都放不下时再从最早周裁剪，永不溢出卡片。
-    private func gridMetrics(totalWidth: CGFloat) -> GridMetrics {
-        let availableWidth = max(0, totalWidth - Self.weekdayLabelWidth)
-        let spacing = totalWidth < 340 ? Self.compactGridSpacing : Self.regularGridSpacing
-        let fitWeeks = max(1, Int((availableWidth + spacing) / (Self.minCellSide + spacing)))
-        let visibleWeeks = max(1, min(weeks, fitWeeks))
-        let cellSide = max(
-            Self.minCellSide,
-            min(Self.maxCellSide, (availableWidth - CGFloat(visibleWeeks - 1) * spacing) / CGFloat(visibleWeeks))
-        )
-        let gridHeight = cellSide * 7 + spacing * 6
-        return GridMetrics(
-            cellSide: cellSide,
-            spacing: spacing,
-            visibleWeeks: visibleWeeks,
-            weekOffset: weeks - visibleWeeks,
-            gridWidth: CGFloat(visibleWeeks) * cellSide + CGFloat(visibleWeeks - 1) * spacing,
-            gridHeight: gridHeight,
-            contentHeight: Self.monthLabelHeight + Self.monthToGridSpacing + gridHeight
-        )
-    }
-
+    /// 外层 HeatmapGridFrameLayout 按宽度直接给出最终高度（与内部 metrics 同一公式），一次布局到位；
     /// GeometryReader 只读尺寸（不读 frame(in:)），因此滚动不会让网格重建。
     private func gridSection(snap: HeatmapSnapshot) -> some View {
-        GeometryReader { proxy in
-            let metrics = gridMetrics(totalWidth: proxy.size.width)
-
-            VStack(alignment: .leading, spacing: Self.monthToGridSpacing) {
-                monthLabelsRow(metrics: metrics, snap: snap)
-                    .frame(height: Self.monthLabelHeight)
-
-                HStack(alignment: .top, spacing: 0) {
-                    weekdayLabels(cellSide: metrics.cellSide, spacing: metrics.spacing)
-                        .frame(width: Self.weekdayLabelWidth, height: metrics.gridHeight, alignment: .topLeading)
-
-                    cellGrid(metrics: metrics, snap: snap)
-                }
+        HeatmapGridFrameLayout(weeks: weeks) {
+            GeometryReader { proxy in
+                gridContent(metrics: HeatmapGridGeometry.metrics(totalWidth: proxy.size.width, weeks: weeks), snap: snap)
             }
-            .frame(maxWidth: .infinity, minHeight: metrics.contentHeight, maxHeight: metrics.contentHeight, alignment: .topLeading)
-            .preference(key: HeatmapGridHeightKey.self, value: metrics.contentHeight)
         }
-        .frame(height: gridContentHeight)
-        .onPreferenceChange(HeatmapGridHeightKey.self) { height in
-            guard height > 0, abs(height - gridContentHeight) > 0.5 else { return }
-            gridContentHeight = height
+    }
+
+    private func gridContent(metrics: GridMetrics, snap: HeatmapSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: Self.monthToGridSpacing) {
+            monthLabelsRow(metrics: metrics, snap: snap)
+                .frame(height: Self.monthLabelHeight)
+
+            HStack(alignment: .top, spacing: 0) {
+                weekdayLabels(cellSide: metrics.cellSide, spacing: metrics.spacing)
+                    .frame(width: Self.weekdayLabelWidth, height: metrics.gridHeight, alignment: .topLeading)
+
+                cellGrid(metrics: metrics, snap: snap)
+            }
         }
+        .frame(maxWidth: .infinity, minHeight: metrics.contentHeight, maxHeight: metrics.contentHeight, alignment: .topLeading)
     }
 
     private static let monthFormatterZh: DateFormatter = {
@@ -996,9 +965,76 @@ private struct HeatmapTooltipSizeKey: PreferenceKey {
     }
 }
 
-private struct HeatmapGridHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
+// MARK: - Grid Geometry
+
+/// 网格尺寸推导（视图与布局共用同一公式）。
+nonisolated enum HeatmapGridGeometry {
+    /// 格子边长上下限：7pt 以下难以稳定辨识强度与 hover；放不下时宁可少显示最早几周。
+    static let minCellSide: CGFloat = 7
+    static let maxCellSide: CGFloat = 16
+    static let compactGridSpacing: CGFloat = 2
+    static let regularGridSpacing: CGFloat = 3
+    static let weekdayLabelWidth: CGFloat = 28
+    static let monthLabelHeight: CGFloat = 14
+    static let monthToGridSpacing: CGFloat = 4
+
+    struct Metrics {
+        let cellSide: CGFloat
+        let spacing: CGFloat
+        let visibleWeeks: Int
+        /// 窄宽时从最早几周裁剪：可见第 0 列对应快照第 weekOffset 周。
+        let weekOffset: Int
+        let gridWidth: CGFloat
+        let gridHeight: CGFloat
+        let contentHeight: CGFloat
+
+        var pitch: CGFloat { cellSide + spacing }
+    }
+
+    /// 按可用宽度推导格子边长与显示周数：宽窗口铺满（16pt 格子），
+    /// 窄窗口先压缩格子、连最小格子都放不下时再从最早周裁剪，永不溢出卡片。
+    static func metrics(totalWidth rawWidth: CGFloat, weeks: Int) -> Metrics {
+        // 布局探测时可能收到 .infinity 提议；Int(.infinity) 会直接崩溃，按理想宽度推导。
+        let totalWidth = rawWidth.isFinite ? rawWidth : idealWidth(weeks: weeks)
+        let availableWidth = max(0, totalWidth - weekdayLabelWidth)
+        let spacing = totalWidth < 340 ? compactGridSpacing : regularGridSpacing
+        let fitWeeks = max(1, Int((availableWidth + spacing) / (minCellSide + spacing)))
+        let visibleWeeks = max(1, min(weeks, fitWeeks))
+        let cellSide = max(
+            minCellSide,
+            min(maxCellSide, (availableWidth - CGFloat(visibleWeeks - 1) * spacing) / CGFloat(visibleWeeks))
+        )
+        let gridHeight = cellSide * 7 + spacing * 6
+        return Metrics(
+            cellSide: cellSide,
+            spacing: spacing,
+            visibleWeeks: visibleWeeks,
+            weekOffset: weeks - visibleWeeks,
+            gridWidth: CGFloat(visibleWeeks) * cellSide + CGFloat(visibleWeeks - 1) * spacing,
+            gridHeight: gridHeight,
+            contentHeight: monthLabelHeight + monthToGridSpacing + gridHeight
+        )
+    }
+
+    /// 无宽度约束（询问理想尺寸）时的宽度：所有周都用最大格子铺开。
+    static func idealWidth(weeks: Int) -> CGFloat {
+        weekdayLabelWidth + CGFloat(weeks) * maxCellSide + CGFloat(max(weeks - 1, 0)) * regularGridSpacing
+    }
+}
+
+/// 按提议宽度直接给出网格高度，子视图（GeometryReader）拿到的就是最终尺寸。
+/// 取代原先「先按估计高度 108 渲染、再经 preference 回传真实高度」的两轮布局。
+private nonisolated struct HeatmapGridFrameLayout: Layout {
+    let weeks: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? HeatmapGridGeometry.idealWidth(weeks: weeks)
+        return CGSize(width: width, height: HeatmapGridGeometry.metrics(totalWidth: width, weeks: weeks).contentHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }

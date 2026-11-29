@@ -139,6 +139,7 @@ struct DashboardView: View {
             brandAsset: spec.asset,
             accent: spec.accent
         )
+        .equatable()
     }
 
     /// 仪表盘热力图采用自适应卡片网格：

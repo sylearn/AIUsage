@@ -16,9 +16,8 @@ struct ProxyStatsView: View {
     @AppStorage(DefaultsKey.proxyStatsPeriod) var period: DistributionPeriod = .overall
     @AppStorage(DefaultsKey.proxyStatsFamily) var familyRaw: String = SourceFamily.all.rawValue
     @AppStorage(DefaultsKey.proxyStatsTrack) var trackRaw: String = UsageTrack.combined.rawValue
-    @State var contentWidth: CGFloat = 0
-    @State var expandedModels: Set<String> = []
-    @State var selectedModels: Set<String> = []
+    /// 首帧沿用上次测得的宽度（页面每次进入都会重建），避免先竖排、测到宽度后再整体翻转为并排。
+    @State var contentWidth: CGFloat = StatsPageModel.shared.lastContentWidth
 
     // MARK: - Types
 
@@ -138,16 +137,13 @@ struct ProxyStatsView: View {
         .heatmapTooltipOverlay()
         .appPageChrome(colorScheme)
         .onAppear { model.start() }
-        .onChange(of: familyRaw) { _, _ in
-            pruneSelectedModels()
-        }
-        .onChange(of: trackRaw) { _, _ in
-            pruneSelectedModels()
-        }
         .onPreferenceChange(StatsContentWidthKey.self) { newWidth in
             if abs(newWidth - contentWidth) > 8 {
                 contentWidth = newWidth
             }
+        }
+        .onChange(of: contentWidth) { _, width in
+            model.lastContentWidth = width
         }
     }
 
@@ -155,8 +151,9 @@ struct ProxyStatsView: View {
         let trend = effectiveMetric == .cost ? scope.trendByCost : scope.trendByTokens
         let colorMap = buildModelColorMap(from: trend.rankedModels)
 
+        // 只有 5 个区块，LazyVStack 没有收益，反而在高度变化时多一层估算；用普通 VStack。
         return ScrollView {
-            LazyVStack(spacing: 16) {
+            VStack(spacing: 16) {
                 controlDeck
                 if sourceFamily == .claude, effectiveTrack != .proxy,
                    let unverified = page.claudeUnverifiedTokens {
@@ -166,9 +163,28 @@ struct ProxyStatsView: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                summaryStrip(scope: scope)
+                // 各区块为独立 Equatable 视图：输入不变时 SwiftUI 直接跳过，不随页面其它状态重绘。
+                StatsSummaryStrip(
+                    overall: scope.overall[period],
+                    range: scope.dataRange,
+                    showsCost: showsCost,
+                    costTitle: "\(sourceFamily == .claude ? L("Proxy cost", "代理费用") : L("Cost", "费用")) · \(period.label)",
+                    tokensTitle: "Tokens · \(period.label)"
+                )
+                .equatable()
                 heatmapSection(scope: scope)
-                insightPanelsSection(scope: scope, colorMap: colorMap, sparklineMap: trend.sparklines)
+                StatsModelInsights(
+                    rows: effectiveMetric == .cost ? scope.rowsByCost[period] : scope.rowsByTokens[period],
+                    colorMap: colorMap,
+                    sparklines: trend.sparklines,
+                    metric: effectiveMetric,
+                    showsCost: showsCost,
+                    contextLabel: distributionContextLabel,
+                    stacked: usesStackedInsightsLayout,
+                    splitDistributionWidth: splitDistributionWidth,
+                    allModels: scope.allModels
+                )
+                .equatable()
             }
             .padding(20)
             .background(
@@ -351,6 +367,7 @@ struct ProxyStatsView: View {
                     brandAsset: heatmapAsset(for: card.family),
                     accent: heatmapAccent(for: card.family)
                 )
+                .equatable()
             }
         }
     }
@@ -390,35 +407,21 @@ struct ProxyStatsView: View {
 
     // MARK: - Shared Helpers
 
-    /// 家族 / 轨道切换后，模型名集合会变（订阅/API 过滤、剥后缀），剔除已不存在的对比选择。
-    func pruneSelectedModels() {
-        let available = Set(scope.allModels)
-        selectedModels = selectedModels.filter { available.contains($0) }
-    }
-
-    let chartColors: [Color] = [.blue, .orange, .green, .purple, .pink, .cyan, .red, .yellow, .mint, .indigo]
-
-    func colorForModel(_ model: String, from colorMap: [String: Color]) -> Color {
-        colorMap[model] ?? chartColors[stablePaletteIndex(for: model, paletteCount: chartColors.count)]
-    }
-
-    func buildModelColorMap(from rankedModels: [String]) -> [String: Color] {
-        var map: [String: Color] = [:]
-        for (idx, model) in rankedModels.enumerated() {
-            map[model] = chartColors[idx % chartColors.count]
-        }
-        return map
-    }
-
     // 宽度未知（contentWidth == 0，首帧）时默认竖排：避免首帧用并排布局，分布+详情两卡的刚性最小宽度
     // 超过窄窗口可用宽度，导致内容溢出窗口右缘（用量统计页缩窄时被截断的根因）。
     var usesStackedInsightsLayout: Bool {
         contentWidth == 0 || contentWidth < 1080
     }
 
-    enum InsightsLayout {
-        case split
-        case stacked
+    var splitDistributionWidth: CGFloat {
+        let available = max(contentWidth, 980)
+        return min(max(available * 0.34, 320), 380)
+    }
+
+    /// 模型分布/详情当前视图回显：时间段 · 口径（非代理轨只显示 Tokens 口径）。
+    var distributionContextLabel: String {
+        let metricLabel = effectiveMetric == .cost ? L("Cost", "费用") : "Tokens"
+        return "\(period.label) · \(metricLabel)"
     }
 }
 
@@ -462,14 +465,15 @@ struct StatsSegmentedControl<Option: Hashable>: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06), lineWidth: 0.5)
         )
+        // 动画只作用于控件自身的选中态；选择写回后整页内容的切换不进动画事务，
+        // 否则饼图、表格、热力图等整页变化都会被插值，切换时明显发顿。
+        .animation(.easeOut(duration: 0.14), value: selection)
     }
 
     private func segment(_ option: Option) -> some View {
         let isSelected = selection == option
         return Button {
-            withAnimation(.easeOut(duration: 0.14)) {
-                selection = option
-            }
+            selection = option
         } label: {
             Text(title(option))
                 .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))

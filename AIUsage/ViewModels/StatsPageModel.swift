@@ -104,7 +104,6 @@ nonisolated struct StatsPageInput: Sendable {
     let hiddenSections: Set<String>
     let labels: StatsDataAdapter.PeriodLabels
     let language: String
-    let chartRange: ChartTimeRange
     let now: Date
 }
 
@@ -112,6 +111,8 @@ nonisolated struct StatsPageInput: Sendable {
 
 nonisolated enum StatsPageBuilder {
     static let heatmapWeeks = 52
+    /// 详情表「趋势」列的窗口：最近 N 天（含今天）的日粒度折线。
+    static let trendDays = 30
     static let unverifiedMetricLabels: Set<String> = ["Unverified Tokens", "待确认 Token"]
 
     /// 内容指纹：覆盖页面用到的全部输入。fetchedAt 每次刷新都会变，因此刻意不纳入，
@@ -120,7 +121,6 @@ nonisolated enum StatsPageBuilder {
         var hasher = Hasher()
         hasher.combine(input.language)
         hasher.combine(input.labels)
-        hasher.combine(input.chartRange.rawValue)
         hasher.combine(Int(Calendar.current.startOfDay(for: input.now).timeIntervalSinceReferenceDate))
         for section in input.hiddenSections.sorted() {
             hasher.combine(section)
@@ -205,12 +205,13 @@ nonisolated enum StatsPageBuilder {
         heatmaps: [StatsHeatmapCard]
     ) -> StatsScopeData {
         let aggregates = StatsPerPeriod { StatsDataAdapter.modelAggregates(from: summary, period: $0) }
-        let points = StatsDataAdapter.modelTimeSeries(
-            from: summary,
-            granularity: input.chartRange.isHourly ? .hourly : .daily,
-            timeRange: input.chartRange,
-            now: input.now
+        let calendar = Calendar.current
+        let trendStart = calendar.date(
+            byAdding: .day,
+            value: -(trendDays - 1),
+            to: calendar.startOfDay(for: input.now)
         )
+        let points = StatsDataAdapter.modelTimeSeries(from: summary, granularity: .daily, since: trendStart)
         let seriesByModel = Dictionary(grouping: points, by: \.model)
             .mapValues { $0.sorted { $0.date < $1.date } }
 
@@ -328,6 +329,10 @@ final class StatsPageModel {
     @ObservationIgnored private var lastFingerprint: Int?
     @ObservationIgnored private var generation = 0
 
+    /// 页面最近一次测得的内容宽度。页面每次进入都会重建，用它作为首帧布局依据，
+    /// 避免先按竖排渲染、测到宽度后再整体翻转为并排。
+    @ObservationIgnored var lastContentWidth: CGFloat = 0
+
     private init() {}
 
     /// 幂等：App 主窗口出现与统计页出现时都会调用，只有第一次生效。
@@ -359,7 +364,6 @@ final class StatsPageModel {
             hiddenSections: hidden,
             labels: .current(),
             language: AppSettings.shared.language,
-            chartRange: Self.persistedChartRange,
             now: Date()
         )
 
@@ -381,10 +385,5 @@ final class StatsPageModel {
         guard snapshot.generation == generation else { return }
         lastFingerprint = fingerprint
         self.snapshot = snapshot
-    }
-
-    /// 详情表 sparkline 的时间范围（原趋势图设置，持久化在 UserDefaults，默认今日）。
-    private static var persistedChartRange: ChartTimeRange {
-        ChartTimeRange(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.proxyStatsChartRange) ?? "") ?? .today
     }
 }

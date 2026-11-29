@@ -1,98 +1,130 @@
 import SwiftUI
 import Charts
 
-// MARK: - Distribution & Model Details
+// MARK: - Model Insights (Distribution + Details)
 // 模型分布饼图 + 模型详情表格，数据来源为 JSONL modelBreakdown。
+// 独立视图 + Equatable 输入：页面其它部分变化（控制台、热力图悬停、宽度微调）时 SwiftUI 直接跳过本区；
+// 展开 / 对比状态收在本视图内，点开一行只重绘本区，不会让整页重算。
 
-extension ProxyStatsView {
+struct StatsModelInsights: View, Equatable {
+    /// 当前时间段 × 口径下排好序的模型行。
+    let rows: [StatsDataAdapter.ModelAggregate]
+    let colorMap: [String: Color]
+    /// 模型 → 近 30 天日粒度取值（详情表「趋势」列）。
+    let sparklines: [String: [Double]]
+    let metric: ProxyStatsView.StatMetric
+    let showsCost: Bool
+    /// 时间段 · 口径回显（时间段 / 口径已统一到顶部控制台）。
+    let contextLabel: String
+    let stacked: Bool
+    let splitDistributionWidth: CGFloat
+    /// 当前数据源下的全部模型名；变化时剔除已不存在的对比选择。
+    let allModels: [String]
 
-    // MARK: - Data
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var expandedModels: Set<String> = []
+    @State private var selectedModels: Set<String> = []
 
-    /// 当前时间段 × 口径下排好序的模型行（管线已按费用 / Tokens 两种口径预排）。
-    func modelData(in scope: StatsScopeData) -> [StatsDataAdapter.ModelAggregate] {
-        effectiveMetric == .cost ? scope.rowsByCost[period] : scope.rowsByTokens[period]
+    /// 只比较输入；@State（展开 / 对比）不参与，变化时由 SwiftUI 单独驱动本视图重绘。
+    static func == (lhs: StatsModelInsights, rhs: StatsModelInsights) -> Bool {
+        lhs.rows == rhs.rows
+            && lhs.colorMap == rhs.colorMap
+            && lhs.sparklines == rhs.sparklines
+            && lhs.metric == rhs.metric
+            && lhs.showsCost == rhs.showsCost
+            && lhs.contextLabel == rhs.contextLabel
+            && lhs.stacked == rhs.stacked
+            && lhs.splitDistributionWidth == rhs.splitDistributionWidth
+            && lhs.allModels == rhs.allModels
     }
 
-    func distributionValue(_ item: StatsDataAdapter.ModelAggregate) -> Double {
-        effectiveMetric == .cost ? item.cost : Double(item.tokens)
+    static let palette: [Color] = [.blue, .orange, .green, .purple, .pink, .cyan, .red, .yellow, .mint, .indigo]
+
+    private enum InsightsLayout {
+        case split
+        case stacked
     }
 
-    func distributionShare(_ item: StatsDataAdapter.ModelAggregate, total: Double) -> Double {
-        guard total > 0 else { return 0 }
-        return distributionValue(item) / total * 100
-    }
-
-    func distributionValueText(_ item: StatsDataAdapter.ModelAggregate) -> String {
-        effectiveMetric == .cost
-            ? modelCostText(item)
-            : formatCompactNumber(Double(item.tokens))
-    }
-
-    /// 非代理模型（合计轨里带 " (Non-Proxy)" 后缀）不监控价格，费用列以 "—" 呈现而非 $0.0000。
-    func modelCostText(_ item: StatsDataAdapter.ModelAggregate) -> String {
-        UsageTrack.isNonProxy(item.model) ? "—" : formatCurrency(item.cost)
-    }
-
-    // MARK: - Layout
-
-    var splitDistributionWidth: CGFloat {
-        let available = max(contentWidth, 980)
-        return min(max(available * 0.34, 320), 380)
-    }
-
-    func distributionChartHeight(for layout: InsightsLayout) -> CGFloat {
-        layout == .split ? 210 : 225
-    }
-
-    // MARK: - Panels
-
-    func insightPanelsSection(scope: StatsScopeData, colorMap: [String: Color], sparklineMap: [String: [Double]]) -> some View {
-        let data = modelData(in: scope)
-        let distTotal = data.reduce(0.0) { $0 + distributionValue($1) }
-        return Group {
-            if usesStackedInsightsLayout {
+    var body: some View {
+        let distTotal = rows.reduce(0.0) { $0 + distributionValue($1) }
+        Group {
+            if stacked {
                 VStack(alignment: .leading, spacing: 16) {
-                    modelDistribution(layout: .stacked, data: data, colorMap: colorMap, distTotal: distTotal)
-                    modelTable(layout: .stacked, data: data, colorMap: colorMap, distTotal: distTotal, sparklineMap: sparklineMap)
+                    modelDistribution(layout: .stacked, distTotal: distTotal)
+                    modelTable(layout: .stacked, distTotal: distTotal)
                 }
             } else {
                 HStack(alignment: .top, spacing: 16) {
-                    modelDistribution(layout: .split, data: data, colorMap: colorMap, distTotal: distTotal)
+                    modelDistribution(layout: .split, distTotal: distTotal)
                         .frame(width: splitDistributionWidth, alignment: .topLeading)
-                    modelTable(layout: .split, data: data, colorMap: colorMap, distTotal: distTotal, sparklineMap: sparklineMap)
+                    modelTable(layout: .split, distTotal: distTotal)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         .layoutPriority(1)
                 }
             }
         }
+        .onChange(of: allModels) { _, models in
+            let available = Set(models)
+            selectedModels = selectedModels.filter { available.contains($0) }
+        }
+    }
+
+    // MARK: - Values
+
+    private func colorForModel(_ model: String) -> Color {
+        colorMap[model] ?? Self.palette[stablePaletteIndex(for: model, paletteCount: Self.palette.count)]
+    }
+
+    private func distributionValue(_ item: StatsDataAdapter.ModelAggregate) -> Double {
+        metric == .cost ? item.cost : Double(item.tokens)
+    }
+
+    private func distributionShare(_ item: StatsDataAdapter.ModelAggregate, total: Double) -> Double {
+        guard total > 0 else { return 0 }
+        return distributionValue(item) / total * 100
+    }
+
+    private func distributionValueText(_ item: StatsDataAdapter.ModelAggregate) -> String {
+        metric == .cost
+            ? modelCostText(item)
+            : formatCompactNumber(Double(item.tokens))
+    }
+
+    /// 非代理模型（合计轨里带 " (Non-Proxy)" 后缀）不监控价格，费用列以 "—" 呈现而非 $0.0000。
+    private func modelCostText(_ item: StatsDataAdapter.ModelAggregate) -> String {
+        UsageTrack.isNonProxy(item.model) ? "—" : formatCurrency(item.cost)
+    }
+
+    private func distributionChartHeight(for layout: InsightsLayout) -> CGFloat {
+        layout == .split ? 210 : 225
     }
 
     // MARK: - Distribution Pie Chart
 
-    func modelDistribution(layout: InsightsLayout, data: [StatsDataAdapter.ModelAggregate], colorMap: [String: Color], distTotal: Double) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func modelDistribution(layout: InsightsLayout, distTotal: Double) -> some View {
+        let topRows = Array(rows.prefix(6))
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(L("Model Distribution", "模型分布"))
                     .font(.headline.weight(.bold))
                 Spacer()
-                // 时间段/口径已统一到顶部控制台，这里仅以小字回显当前视图。
-                Text(distributionContextLabel)
+                Text(contextLabel)
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
             }
 
-            if data.isEmpty {
+            if rows.isEmpty {
                 Text(L("No data yet", "暂无数据"))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, minHeight: 180, alignment: .center)
             } else {
-                Chart(Array(data.prefix(6)), id: \.id) { item in
+                Chart(topRows, id: \.id) { item in
                     SectorMark(
-                        angle: .value(effectiveMetric == .cost ? "Cost" : "Tokens", max(distributionValue(item), 0.001)),
+                        angle: .value(metric == .cost ? "Cost" : "Tokens", max(distributionValue(item), 0.001)),
                         innerRadius: .ratio(0.55),
                         angularInset: 1.5
                     )
-                    .foregroundStyle(colorForModel(item.model, from: colorMap))
+                    .foregroundStyle(colorForModel(item.model))
                     .cornerRadius(4)
                     .annotation(position: .overlay) {
                         let share = distributionShare(item, total: distTotal)
@@ -106,10 +138,10 @@ extension ProxyStatsView {
                 .frame(height: distributionChartHeight(for: layout))
 
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(data.prefix(6)), id: \.id) { item in
+                    ForEach(topRows, id: \.id) { item in
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(colorForModel(item.model, from: colorMap))
+                                .fill(colorForModel(item.model))
                                 .frame(width: 8, height: 8)
                             Text(item.model)
                                 .font(.caption).lineLimit(1).truncationMode(.middle)
@@ -117,7 +149,7 @@ extension ProxyStatsView {
                             Spacer()
                             Text(distributionValueText(item))
                                 .font(.caption.weight(.medium).monospacedDigit())
-                                .foregroundStyle(colorForModel(item.model, from: colorMap))
+                                .foregroundStyle(colorForModel(item.model))
                             Text(String(format: "%.1f%%", distributionShare(item, total: distTotal)))
                                 .font(.caption2).foregroundStyle(.secondary)
                         }
@@ -131,20 +163,14 @@ extension ProxyStatsView {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppStroke.card(colorScheme), lineWidth: 1))
     }
 
-    /// 模型分布/详情当前视图回显：时间段 · 口径（非代理轨只显示 Tokens 口径）。
-    var distributionContextLabel: String {
-        let metricLabel = effectiveMetric == .cost ? L("Cost", "费用") : "Tokens"
-        return "\(period.label) · \(metricLabel)"
-    }
-
     // MARK: - Model Table
 
     // 模型名列：自适应但封顶——既不再独吞整行（旧 maxWidth:.infinity 会留大片空白），
     // 又给到足够宽度完整显示常见模型全称（超长才中间截断）；多余空间交给趋势列。
-    var modelNameColumnMinWidth: CGFloat { 140 }
-    var modelNameColumnMaxWidth: CGFloat { 320 }
+    private var modelNameColumnMinWidth: CGFloat { 140 }
+    private var modelNameColumnMaxWidth: CGFloat { 320 }
 
-    func modelTable(layout: InsightsLayout, data: [StatsDataAdapter.ModelAggregate], colorMap: [String: Color], distTotal: Double, sparklineMap: [String: [Double]]) -> some View {
+    private func modelTable(layout: InsightsLayout, distTotal: Double) -> some View {
         let costW = showsCost ? tableColumnWidth(.cost, layout: layout) : 0
         let tokensW = tableColumnWidth(.tokens, layout: layout)
         let shareW = tableColumnWidth(.share, layout: layout)
@@ -153,7 +179,7 @@ extension ProxyStatsView {
             Text(L("Model Details", "模型详情"))
                 .font(.headline.weight(.bold))
 
-            if data.isEmpty {
+            if rows.isEmpty {
                 Text(L("No data yet", "暂无数据"))
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, minHeight: 180, alignment: .center)
@@ -167,7 +193,10 @@ extension ProxyStatsView {
                         }
                         Text("Tokens").frame(width: tokensW, alignment: .trailing)
                         Text(L("Share", "占比")).frame(width: shareW, alignment: .trailing)
-                        Text(L("Trend", "趋势")).frame(maxWidth: .infinity, alignment: .center)
+                        Text(L("Last 30 days", "近 30 天"))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .help(L("Daily trend over the last 30 days, in the selected metric.",
+                                    "最近 30 天的每日走势，口径与顶部「费用 / Tokens」一致。"))
                     }
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -176,19 +205,19 @@ extension ProxyStatsView {
 
                     Divider()
 
-                    ForEach(Array(data.enumerated()), id: \.element.id) { index, item in
-                        let itemColor = colorForModel(item.model, from: colorMap)
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                        let itemColor = colorForModel(item.model)
                         modelRow(item, color: itemColor,
                                  costWidth: costW, tokensWidth: tokensW,
                                  shareWidth: shareW,
                                  distTotal: distTotal,
-                                 sparkValues: sparklineMap[item.model] ?? [])
+                                 sparkValues: sparklines[item.model] ?? [])
 
                         if expandedModels.contains(item.model) {
                             modelDetailRow(item, color: itemColor)
                         }
 
-                        if index < data.count - 1 {
+                        if index < rows.count - 1 {
                             Divider().padding(.horizontal, 8)
                         }
                     }
@@ -201,7 +230,9 @@ extension ProxyStatsView {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(AppStroke.card(colorScheme), lineWidth: 1))
     }
 
-    func tableColumnWidth(_ column: TableColumn, layout: InsightsLayout) -> CGFloat {
+    private enum TableColumn { case cost, tokens, share, trend }
+
+    private func tableColumnWidth(_ column: TableColumn, layout: InsightsLayout) -> CGFloat {
         switch (layout, column) {
         case (.split, .cost): return 88
         case (.split, .tokens): return 86
@@ -214,11 +245,9 @@ extension ProxyStatsView {
         }
     }
 
-    enum TableColumn { case cost, tokens, share, trend }
-
     // MARK: - Model Row
 
-    func modelRow(
+    private func modelRow(
         _ item: StatsDataAdapter.ModelAggregate,
         color: Color,
         costWidth: CGFloat, tokensWidth: CGFloat,
@@ -284,7 +313,7 @@ extension ProxyStatsView {
 
     // MARK: - Model Detail Row
 
-    func modelDetailRow(_ item: StatsDataAdapter.ModelAggregate, color: Color) -> some View {
+    private func modelDetailRow(_ item: StatsDataAdapter.ModelAggregate, color: Color) -> some View {
         let cacheEligible = item.inputTokens + item.cacheReadTokens + item.cacheCreationTokens
         let hitRate = cacheEligible > 0 ? String(format: "%.1f%%", item.cacheHitRate) : "—"
         let details: [(String, String, Color)] = [
@@ -323,7 +352,7 @@ extension ProxyStatsView {
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
-    func metricPill(label: String, value: String, color: Color) -> some View {
+    private func metricPill(label: String, value: String, color: Color) -> some View {
         VStack(spacing: 2) {
             Text(label)
                 .font(.system(size: 9, weight: .medium))
@@ -338,5 +367,13 @@ extension ProxyStatsView {
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 8).fill(color.opacity(0.10)))
+    }
+
+    private func toggleModel(_ model: String) {
+        if selectedModels.contains(model) {
+            selectedModels.remove(model)
+        } else {
+            selectedModels.insert(model)
+        }
     }
 }
