@@ -2,16 +2,15 @@ import SwiftUI
 import QuotaBackend
 
 // MARK: - StatsDataAdapter
-// 将多个 ProviderData.costSummary 聚合为统计页所需格式，
-// 替代 ProxyViewModel+Aggregation 作为用量统计页的数据源，
-// 统一全应用本地 costSummary 口径。
+// 将多个 ProviderData.costSummary 聚合为统计页所需格式，统一全应用本地 costSummary 口径。
+// 全部是无状态纯函数（nonisolated）：由 StatsPageModel 在后台批量调用，缓存与调度也在那里，
+// 这里不持有任何可变状态。
 
-@MainActor
-final class StatsDataAdapter {
+nonisolated enum StatsDataAdapter {
 
     // MARK: - Family Filter
 
-    enum SourceFamily: String, CaseIterable {
+    nonisolated enum SourceFamily: String, CaseIterable, Sendable {
         case all, claude, codex, opencode, antigravity
 
         func matches(_ provider: ProviderData) -> Bool {
@@ -23,11 +22,17 @@ final class StatsDataAdapter {
             case .antigravity: return provider.baseProviderId == "antigravity-cost"
             }
         }
+
+        /// 本地账本家族（不含「综合」），按页面展示顺序排列。
+        static let ledgerFamilies: [SourceFamily] = [.claude, .codex, .opencode, .antigravity]
+
+        /// Claude / Codex 区分代理与非代理两轨，其余家族只有合计口径。
+        var supportsTracks: Bool { self == .claude || self == .codex }
     }
 
     // MARK: - Result Types
 
-    struct OverallStats {
+    nonisolated struct OverallStats: Sendable {
         var cost: Double = 0
         var tokens: Int = 0
         var inputTokens: Int = 0
@@ -45,7 +50,7 @@ final class StatsDataAdapter {
         }
     }
 
-    struct ModelTimePoint: Identifiable {
+    nonisolated struct ModelTimePoint: Identifiable, Sendable {
         let id: String
         let date: Date
         let model: String
@@ -53,7 +58,7 @@ final class StatsDataAdapter {
         var tokens: Int
     }
 
-    struct ModelAggregate: Identifiable {
+    nonisolated struct ModelAggregate: Identifiable, Sendable {
         let id: String
         let model: String
         var cost: Double
@@ -72,11 +77,37 @@ final class StatsDataAdapter {
         }
     }
 
+    nonisolated struct DataRange: Sendable {
+        let earliest: Date?
+        let latest: Date?
+        let days: Int
+
+        static let empty = DataRange(earliest: nil, latest: nil, days: 0)
+    }
+
+    /// 聚合后各周期的 rangeLabel。本地化依赖主线程的语言设置，由调用方在主线程取值后传入。
+    nonisolated struct PeriodLabels: Hashable, Sendable {
+        let today: String
+        let week: String
+        let month: String
+        let overall: String
+
+        @MainActor static func current() -> PeriodLabels {
+            PeriodLabels(
+                today: L("Today", "今天"),
+                week: L("This Week", "本周"),
+                month: L("This Month", "本月"),
+                overall: L("All Sources", "综合")
+            )
+        }
+    }
+
     // MARK: - Aggregation
 
-    func aggregatedSummary(
+    static func aggregatedSummary(
         providers: [ProviderData],
-        family: SourceFamily = .all
+        family: SourceFamily = .all,
+        labels: PeriodLabels
     ) -> CostSummary? {
         let items = providers
             .filter { family.matches($0) }
@@ -92,28 +123,28 @@ final class StatsDataAdapter {
         // 单选 Claude / Codex 时只有一个家族，模型名不加前缀，更干净。
         let qualify = family == .all
 
-        let timeline = Self.aggregateTimeline(summaries.compactMap(\.timeline))
-        let monthBreakdown = Self.aggregateModelBreakdowns(
-            items.flatMap { Self.qualifiedBreakdowns($0.summary.modelBreakdown, provider: $0.provider, qualify: qualify) }
+        let timeline = aggregateTimeline(summaries.compactMap(\.timeline))
+        let monthBreakdown = aggregateModelBreakdowns(
+            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdown, provider: $0.provider, qualify: qualify) }
         )
-        let todayBreakdown = Self.aggregateModelBreakdowns(
-            items.flatMap { Self.qualifiedBreakdowns($0.summary.modelBreakdownToday, provider: $0.provider, qualify: qualify) }
+        let todayBreakdown = aggregateModelBreakdowns(
+            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdownToday, provider: $0.provider, qualify: qualify) }
         )
-        let weekBreakdown = Self.aggregateModelBreakdowns(
-            items.flatMap { Self.qualifiedBreakdowns($0.summary.modelBreakdownWeek, provider: $0.provider, qualify: qualify) }
+        let weekBreakdown = aggregateModelBreakdowns(
+            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdownWeek, provider: $0.provider, qualify: qualify) }
         )
-        let overallBreakdown = Self.aggregateModelBreakdowns(
-            items.flatMap { Self.qualifiedBreakdowns($0.summary.modelBreakdownOverall, provider: $0.provider, qualify: qualify) }
+        let overallBreakdown = aggregateModelBreakdowns(
+            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdownOverall, provider: $0.provider, qualify: qualify) }
         )
-        let modelTimelines = Self.aggregateModelTimelines(
-            items.flatMap { Self.qualifiedTimelines($0.summary.modelTimelines, provider: $0.provider, qualify: qualify) }
+        let modelTimelines = aggregateModelTimelines(
+            items.flatMap { qualifiedTimelines($0.summary.modelTimelines, provider: $0.provider, qualify: qualify) }
         )
 
         return CostSummary(
-            today: Self.aggregatePeriod(summaries.map(\.today), label: L("Today", "今天")),
-            week: Self.aggregatePeriod(summaries.map(\.week), label: L("This Week", "本周")),
-            month: Self.aggregatePeriod(summaries.map(\.month), label: L("This Month", "本月")),
-            overall: Self.aggregatePeriod(summaries.map(\.overall), label: L("All Sources", "综合")),
+            today: aggregatePeriod(summaries.map(\.today), label: labels.today),
+            week: aggregatePeriod(summaries.map(\.week), label: labels.week),
+            month: aggregatePeriod(summaries.map(\.month), label: labels.month),
+            overall: aggregatePeriod(summaries.map(\.overall), label: labels.overall),
             timeline: timeline,
             modelBreakdown: monthBreakdown.isEmpty ? nil : monthBreakdown,
             modelBreakdownToday: todayBreakdown.isEmpty ? nil : todayBreakdown,
@@ -123,47 +154,9 @@ final class StatsDataAdapter {
         )
     }
 
-    // MARK: - Memoized Pipeline
-    // 统计页一次渲染会多处读取 summary（摘要/分布/趋势/热力图），切换轨道/家族还会整页重渲。
-    // 这里按「家族 + 轨道 + provider 内容指纹（id@fetchedAt）」缓存最终过滤结果：数据未变时直接命中，
-    // 避免对全年 timeline 反复重聚合压垮主线程，导致顶部切换器点不动 / 切不动。
-
-    private var summaryCacheKey: String?
-    private var summaryCacheValue: CostSummary?
-    /// 每当 summary 内容真正改变（缓存未命中）就自增，作为下游 timeline 记忆化的廉价版本号。
-    private var summaryVersion: UInt64 = 0
-
-    func summary(
-        providers: [ProviderData],
-        family: SourceFamily,
-        track: UsageTrack
-    ) -> CostSummary? {
-        let key = Self.summarySignature(providers: providers, family: family, track: track)
-        if key == summaryCacheKey { return summaryCacheValue }
-        let filtered = aggregatedSummary(providers: providers, family: family)?.filtered(by: track)
-        summaryCacheKey = key
-        summaryCacheValue = filtered
-        summaryVersion &+= 1
-        return filtered
-    }
-
-    /// provider 内容指纹：仅用 id + fetchedAt（每次刷新都会变），生成成本极低且能在数据未变时稳定命中。
-    private static func summarySignature(
-        providers: [ProviderData],
-        family: SourceFamily,
-        track: UsageTrack
-    ) -> String {
-        let fingerprint = providers
-            .filter { family.matches($0) }
-            .map { "\($0.id)@\($0.fetchedAt ?? "-")" }
-            .sorted()
-            .joined(separator: ",")
-        return "\(family.rawValue)|\(track.rawValue)|\(fingerprint)"
-    }
-
     // MARK: - Derived Stats
 
-    func overallStats(from summary: CostSummary?, period: DistributionPeriod = .overall) -> OverallStats {
+    static func overallStats(from summary: CostSummary?, period: DistributionPeriod = .overall) -> OverallStats {
         let costPeriod: CostPeriod?
         let breakdowns: [ModelCostBreakdown]?
 
@@ -194,34 +187,16 @@ final class StatsDataAdapter {
         )
     }
 
-    private var timeSeriesCacheKey: String?
-    private var timeSeriesCacheValue: [ModelTimePoint] = []
-
-    /// 模型时间序列。趋势图虽已移除，详情表的 sparkline/配色仍依赖它；
-    /// 而展开行、勾选对比、改变窗口宽度都会触发整页重渲，若每次都重遍历全量 timeline 会拖慢交互。
-    /// 这里按「summary 版本 + 粒度 + 时间范围」记忆化：数据未变时（仅 UI 状态变化）直接命中。
-    /// 契约：调用前先取过 `summary(...)`（视图 body 即如此），故 `summaryVersion` 与传入 summary 对应。
-    func modelTimeSeries(
+    /// 模型时间序列：为详情表的 sparkline 与配色排名提供数据。
+    static func modelTimeSeries(
         from summary: CostSummary?,
         granularity: CostGranularity,
-        timeRange: ChartTimeRange
-    ) -> [ModelTimePoint] {
-        let key = "\(summaryVersion)|\(granularity.rawValue)|\(timeRange.rawValue)"
-        if key == timeSeriesCacheKey { return timeSeriesCacheValue }
-        let result = computeModelTimeSeries(from: summary, granularity: granularity, timeRange: timeRange)
-        timeSeriesCacheKey = key
-        timeSeriesCacheValue = result
-        return result
-    }
-
-    private func computeModelTimeSeries(
-        from summary: CostSummary?,
-        granularity: CostGranularity,
-        timeRange: ChartTimeRange
+        timeRange: ChartTimeRange,
+        now: Date = Date()
     ) -> [ModelTimePoint] {
         guard let modelTimelines = summary?.modelTimelines else { return [] }
 
-        let startDate = timeRange.startDate()
+        let startDate = timeRange.startDate(from: now)
         var result: [ModelTimePoint] = []
 
         for series in modelTimelines {
@@ -236,7 +211,7 @@ final class StatsDataAdapter {
                 result.append(ModelTimePoint(
                     id: "\(point.bucket)|\(series.model)",
                     date: date,
-                    model: Self.displayModelLabel(series.model),
+                    model: displayModelLabel(series.model),
                     cost: point.usd,
                     tokens: point.tokens
                 ))
@@ -246,7 +221,7 @@ final class StatsDataAdapter {
         return result.sorted { ($0.date, $0.model) < ($1.date, $1.model) }
     }
 
-    func modelAggregates(
+    static func modelAggregates(
         from summary: CostSummary?,
         period: DistributionPeriod
     ) -> [ModelAggregate] {
@@ -259,7 +234,7 @@ final class StatsDataAdapter {
         }
 
         return (breakdowns ?? []).map { item in
-            let label = Self.displayModelLabel(item.model)
+            let label = displayModelLabel(item.model)
             return ModelAggregate(
                 id: label,
                 model: label,
@@ -273,24 +248,22 @@ final class StatsDataAdapter {
         }
     }
 
-    func dataDateRange(
-        from summary: CostSummary?
-    ) -> (earliest: Date?, latest: Date?, days: Int) {
-        guard let timeline = summary?.timeline else { return (nil, nil, 0) }
+    static func dataDateRange(from summary: CostSummary?) -> DataRange {
+        guard let timeline = summary?.timeline else { return .empty }
 
         let points = !timeline.daily.isEmpty ? timeline.daily : timeline.hourly
         let dates = points.compactMap { BucketDateParser.parseOptional($0.bucket) }
-        guard let earliest = dates.min(), let latest = dates.max() else { return (nil, nil, 0) }
+        guard let earliest = dates.min(), let latest = dates.max() else { return .empty }
 
         let cal = Calendar.current
         let days = max(1, (cal.dateComponents([.day], from: cal.startOfDay(for: earliest),
                                               to: cal.startOfDay(for: latest)).day ?? 0) + 1)
-        return (earliest, latest, days)
+        return DataRange(earliest: earliest, latest: latest, days: days)
     }
 
-    func allModels(from summary: CostSummary?) -> [String] {
+    static func allModels(from summary: CostSummary?) -> [String] {
         guard let timelines = summary?.modelTimelines else { return [] }
-        return timelines.map { Self.displayModelLabel($0.model) }.sorted()
+        return timelines.map { displayModelLabel($0.model) }.sorted()
     }
 
     // MARK: - Private Aggregation Helpers
@@ -388,6 +361,8 @@ final class StatsDataAdapter {
             buckets[point.bucket] = c
         }
 
+        // bucket 为零填充的 yyyy-MM-dd[-HH]，字典序即时间序；无效 bucket 已在上面滤掉。
+        // 直接比较字符串，避免排序比较器里反复解析日期（O(n log n) 次缓存查找）。
         return buckets
             .map { bucket, v in
                 CostTimelinePoint(
@@ -398,7 +373,7 @@ final class StatsDataAdapter {
                     cacheCreateTokens: v.cC > 0 ? v.cC : nil
                 )
             }
-            .sorted { BucketDateParser.parse($0.bucket) < BucketDateParser.parse($1.bucket) }
+            .sorted { $0.bucket < $1.bucket }
     }
 
     private static func aggregateModelBreakdowns(
@@ -467,15 +442,16 @@ final class StatsDataAdapter {
 }
 
 // MARK: - BucketDateParser (shared)
+// nonisolated：统计管线在后台线程解析 bucket。缓存与格式化器的访问都在锁内，跨线程安全。
 
-enum BucketDateParser {
+nonisolated enum BucketDateParser {
     private final class CachedDate {
         let date: Date?
         init(_ date: Date?) { self.date = date }
     }
 
     private static let lock = NSLock()
-    private static let cache: NSCache<NSString, CachedDate> = {
+    nonisolated(unsafe) private static let cache: NSCache<NSString, CachedDate> = {
         let cache = NSCache<NSString, CachedDate>()
         cache.countLimit = 2_048
         return cache

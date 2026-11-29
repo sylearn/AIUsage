@@ -5,10 +5,10 @@ import SwiftUI
 
 extension ProxyStatsView {
 
-    var summaryStrip: some View {
+    func summaryStrip(scope: StatsScopeData) -> some View {
         // 时间段与口径已统一到顶部控制台：摘要条同样跟随选定的 period。
-        let overall = Self.adapter.overallStats(from: summary, period: period)
-        let range = Self.adapter.dataDateRange(from: summary)
+        let overall = scope.overall[period]
+        let range = scope.dataRange
 
         return VStack(spacing: 8) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
@@ -90,7 +90,7 @@ extension ProxyStatsView {
     }()
 
     @ViewBuilder
-    func dataRangeBanner(range: (earliest: Date?, latest: Date?, days: Int)) -> some View {
+    func dataRangeBanner(range: StatsDataAdapter.DataRange) -> some View {
         if let earliest = range.earliest {
             let df = Self.bannerDateFormatter
             HStack(spacing: 6) {

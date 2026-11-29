@@ -5,15 +5,14 @@ import QuotaBackend
 // MARK: - ProxyStatsView
 // 用量统计页主视图。数据源为各产品的本地永久账本（通过 StatsDataAdapter 聚合），
 // 与仪表盘热力图/概览共享同一口径。Claude 同时包含代理费用与 Code 非代理 Token。
+// 页面只观察 StatsPageModel（后台预先算好全部「数据源 × 轨道」组合），
+// 不再订阅 ProviderRefreshCoordinator / AppState，刷新状态变化与无关设置变化都不会让本页重算。
 
 struct ProxyStatsView: View {
-    @EnvironmentObject var appState: AppState
-    @EnvironmentObject var refreshCoordinator: ProviderRefreshCoordinator
     @Environment(\.colorScheme) var colorScheme
 
     // 统一控制台口径：metric（费用/Tokens）与 period（今日/本周/本月/全部）全页共用，均持久化。
     @AppStorage(DefaultsKey.proxyStatsMetric) var metric: StatMetric = .cost
-    @AppStorage(DefaultsKey.proxyStatsChartRange) var chartTimeRange: ChartTimeRange = .today
     @AppStorage(DefaultsKey.proxyStatsPeriod) var period: DistributionPeriod = .overall
     @AppStorage(DefaultsKey.proxyStatsFamily) var familyRaw: String = SourceFamily.all.rawValue
     @AppStorage(DefaultsKey.proxyStatsTrack) var trackRaw: String = UsageTrack.combined.rawValue
@@ -52,17 +51,16 @@ struct ProxyStatsView: View {
 
     // MARK: - Data
 
-    static let adapter = StatsDataAdapter()
+    private var model: StatsPageModel { StatsPageModel.shared }
+
+    /// 管线最新结果；nil = 尚未完成首次计算。隐藏 agent 的 provider 已在管线输入端剔除。
+    var page: StatsPageSnapshot? { model.snapshot }
 
     /// 用户在侧边栏隐藏的 section（隐藏 agent 据此从本页彻底剔除）。
-    private var hiddenSections: Set<String> { appState.settings.hiddenSidebarSections }
+    private var hiddenSections: Set<String> { page?.hiddenSections ?? [] }
 
-    /// 排除被隐藏 agent 后的本地 cost provider——「综合」聚合、热力图、空态判断均以此为准。
-    var localProviders: [ProviderData] {
-        let hiddenIds = AgentVisibility.hiddenCostProviderIds(hidden: hiddenSections)
-        let all = appState.localCostProviders(from: refreshCoordinator.providers)
-        guard !hiddenIds.isEmpty else { return all }
-        return all.filter { !hiddenIds.contains($0.baseProviderId) }
+    func hasProviders(_ family: SourceFamily) -> Bool {
+        page?.presentFamilies.contains(family.adapterFamily) ?? false
     }
 
     /// 数据源分段仅列出未隐藏的 agent（「综合」常驻）。
@@ -71,22 +69,6 @@ struct ProxyStatsView: View {
             guard let agent = family.agentKind else { return true }
             return AgentVisibility.isVisible(agent, hidden: hiddenSections)
         }
-    }
-
-    var claudeLocalProviders: [ProviderData] {
-        localProviders.filter { $0.baseProviderId == "claude" }
-    }
-
-    var codexLocalProviders: [ProviderData] {
-        localProviders.filter { $0.baseProviderId == "codex-cost" }
-    }
-
-    var opencodeLocalProviders: [ProviderData] {
-        localProviders.filter { $0.baseProviderId == "opencode" }
-    }
-
-    var antigravityLocalProviders: [ProviderData] {
-        localProviders.filter { $0.baseProviderId == "antigravity-cost" }
     }
 
     /// 持久化选中的家族若其 agent 已被隐藏，则回退到「综合」（不改写偏好，取消隐藏后自动恢复）。
@@ -117,8 +99,8 @@ struct ProxyStatsView: View {
 
     /// 综合页不按轨过滤；Claude / Codex 的单选页显示轨道。
     var showsTrackPicker: Bool {
-        (sourceFamily == .codex && !codexLocalProviders.isEmpty)
-            || (sourceFamily == .claude && !claudeLocalProviders.isEmpty)
+        (sourceFamily == .codex && hasProviders(.codex))
+            || (sourceFamily == .claude && hasProviders(.claude))
     }
 
     /// 非代理轨不监控价格 → 选「非代理」轨时全页隐藏费用相关 UI（费用 tile / 费用-Tokens 切换 /
@@ -132,52 +114,30 @@ struct ProxyStatsView: View {
         showsCost ? metric : .tokens
     }
 
-    var summary: CostSummary? {
-        Self.adapter.summary(
-            providers: localProviders,
-            family: sourceFamily.adapterFamily,
-            track: effectiveTrack
-        )
+    /// 当前「数据源 × 轨道」的全部派生数据：管线已预先算好，这里只是一次字典查找。
+    var scope: StatsScopeData {
+        page?.scope(family: sourceFamily.adapterFamily, track: effectiveTrack) ?? .empty
     }
 
     // MARK: - Body
 
     var body: some View {
         VStack(spacing: 0) {
-            if localProviders.isEmpty {
-                emptyState
-            } else {
-                ScrollView {
-                    let ranked = rankedTrendSeries
-                    let colorMap = buildModelColorMap(from: ranked)
-                    LazyVStack(spacing: 16) {
-                        controlDeck
-                        if sourceFamily == .claude, effectiveTrack != .proxy,
-                           let metric = claudeLocalProviders.flatMap(\.metrics).first(where: { ["Unverified Tokens", "待确认 Token"].contains($0.label) }) {
-                            Text(L("History: \(metric.value) tokens awaiting source verification · excluded from totals",
-                                   "历史中 \(metric.value) Token 来源待确认 · 未计入合计"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        summaryStrip
-                        heatmapSection
-                        insightPanelsSection(colorMap: colorMap, sparklineMap: buildSparklineMap(from: ranked))
-                    }
-                    .padding(20)
-                    .background(
-                        GeometryReader { proxy in
-                            Color.clear
-                                .preference(key: StatsContentWidthKey.self, value: proxy.size.width)
-                        }
-                    )
+            if let page {
+                if page.hasLocalProviders {
+                    statsContent(page: page, scope: scope)
+                } else {
+                    emptyState
                 }
+            } else {
+                loadingState
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // 热力图 tooltip 由悬停格经 anchorPreference 上报，本页 body 不持有悬停状态。
         .heatmapTooltipOverlay()
         .appPageChrome(colorScheme)
+        .onAppear { model.start() }
         .onChange(of: familyRaw) { _, _ in
             pruneSelectedModels()
         }
@@ -191,7 +151,43 @@ struct ProxyStatsView: View {
         }
     }
 
-    // MARK: - Empty State
+    private func statsContent(page: StatsPageSnapshot, scope: StatsScopeData) -> some View {
+        let trend = effectiveMetric == .cost ? scope.trendByCost : scope.trendByTokens
+        let colorMap = buildModelColorMap(from: trend.rankedModels)
+
+        return ScrollView {
+            LazyVStack(spacing: 16) {
+                controlDeck
+                if sourceFamily == .claude, effectiveTrack != .proxy,
+                   let unverified = page.claudeUnverifiedTokens {
+                    Text(L("History: \(unverified) tokens awaiting source verification · excluded from totals",
+                           "历史中 \(unverified) Token 来源待确认 · 未计入合计"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                summaryStrip(scope: scope)
+                heatmapSection(scope: scope)
+                insightPanelsSection(scope: scope, colorMap: colorMap, sparklineMap: trend.sparklines)
+            }
+            .padding(20)
+            .background(
+                GeometryReader { proxy in
+                    Color.clear
+                        .preference(key: StatsContentWidthKey.self, value: proxy.size.width)
+                }
+            )
+        }
+    }
+
+    // MARK: - Loading / Empty State
+
+    /// 仅在管线首次计算完成前短暂出现（模型随主窗口启动，通常进入本页时结果已就绪）。
+    private var loadingState: some View {
+        ProgressView()
+            .controlSize(.small)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 
     private var emptyState: some View {
         VStack(spacing: 16) {
@@ -346,53 +342,49 @@ struct ProxyStatsView: View {
 
     // MARK: - Heatmap
 
-    /// Codex 热力图标题：单轨时附带轨道名（如「Codex · 非代理」），合计时仅品牌名。
-    var codexHeatmapLabel: String {
-        effectiveTrack == .combined ? "Codex" : "Codex · \(effectiveTrack.label)"
+    func heatmapSection(scope: StatsScopeData) -> some View {
+        VStack(spacing: 16) {
+            ForEach(scope.heatmaps) { card in
+                LocalTokenUsageHeatmap(
+                    snapshot: card.snapshot,
+                    brandLabel: heatmapLabel(for: card),
+                    brandAsset: heatmapAsset(for: card.family),
+                    accent: heatmapAccent(for: card.family)
+                )
+            }
+        }
     }
 
-    @ViewBuilder
-    var heatmapSection: some View {
-        let showClaude = sourceFamily == .all || sourceFamily == .claude
-        let showCodex = sourceFamily == .all || sourceFamily == .codex
-        let showOpenCode = sourceFamily == .all || sourceFamily == .opencode
-        let showAntigravity = sourceFamily == .all || sourceFamily == .antigravity
+    /// Claude / Codex 单轨时附带轨道名（如「Codex · 非代理」），合计时仅品牌名。
+    private func heatmapLabel(for card: StatsHeatmapCard) -> String {
+        let brand: String
+        switch card.family {
+        case .claude:      brand = "Claude"
+        case .codex:       brand = "Codex"
+        case .opencode:    return "OpenCode"
+        case .antigravity: return "Antigravity"
+        case .all:         return L("Local Token Usage", "本地 Token 用量")
+        }
+        return card.track == .combined ? brand : "\(brand) · \(card.track.label)"
+    }
 
-        VStack(spacing: 16) {
-            if showClaude && !claudeLocalProviders.isEmpty {
-                LocalTokenUsageHeatmap(
-                    providers: claudeLocalProviders,
-                    brandLabel: effectiveTrack == .combined ? "Claude" : "Claude · \(effectiveTrack.label)",
-                    brandAsset: "claude",
-                    accent: HeatmapBrandColor.claude(colorScheme),
-                    track: effectiveTrack
-                )
-            }
-            if showCodex && !codexLocalProviders.isEmpty {
-                LocalTokenUsageHeatmap(
-                    providers: codexLocalProviders,
-                    brandLabel: codexHeatmapLabel,
-                    brandAsset: "codex",
-                    accent: HeatmapBrandColor.codex(colorScheme),
-                    track: effectiveTrack
-                )
-            }
-            if showOpenCode && !opencodeLocalProviders.isEmpty {
-                LocalTokenUsageHeatmap(
-                    providers: opencodeLocalProviders,
-                    brandLabel: "OpenCode",
-                    brandAsset: "opencode",
-                    accent: HeatmapBrandColor.openCode(colorScheme)
-                )
-            }
-            if showAntigravity && !antigravityLocalProviders.isEmpty {
-                LocalTokenUsageHeatmap(
-                    providers: antigravityLocalProviders,
-                    brandLabel: "Antigravity",
-                    brandAsset: "antigravity",
-                    accent: HeatmapBrandColor.antigravity(colorScheme)
-                )
-            }
+    private func heatmapAsset(for family: StatsDataAdapter.SourceFamily) -> String? {
+        switch family {
+        case .claude:      return "claude"
+        case .codex:       return "codex"
+        case .opencode:    return "opencode"
+        case .antigravity: return "antigravity"
+        case .all:         return nil
+        }
+    }
+
+    private func heatmapAccent(for family: StatsDataAdapter.SourceFamily) -> Color {
+        switch family {
+        case .claude:      return HeatmapBrandColor.claude(colorScheme)
+        case .codex:       return HeatmapBrandColor.codex(colorScheme)
+        case .opencode:    return HeatmapBrandColor.openCode(colorScheme)
+        case .antigravity: return HeatmapBrandColor.antigravity(colorScheme)
+        case .all:         return .green
         }
     }
 
@@ -400,7 +392,7 @@ struct ProxyStatsView: View {
 
     /// 家族 / 轨道切换后，模型名集合会变（订阅/API 过滤、剥后缀），剔除已不存在的对比选择。
     func pruneSelectedModels() {
-        let available = Set(Self.adapter.allModels(from: summary))
+        let available = Set(scope.allModels)
         selectedModels = selectedModels.filter { available.contains($0) }
     }
 
@@ -410,10 +402,10 @@ struct ProxyStatsView: View {
         colorMap[model] ?? chartColors[stablePaletteIndex(for: model, paletteCount: chartColors.count)]
     }
 
-    func buildModelColorMap(from ranked: [TrendSeriesDescriptor]) -> [String: Color] {
+    func buildModelColorMap(from rankedModels: [String]) -> [String: Color] {
         var map: [String: Color] = [:]
-        for (idx, descriptor) in ranked.enumerated() {
-            map[descriptor.model] = chartColors[idx % chartColors.count]
+        for (idx, model) in rankedModels.enumerated() {
+            map[model] = chartColors[idx % chartColors.count]
         }
         return map
     }
@@ -423,8 +415,6 @@ struct ProxyStatsView: View {
     var usesStackedInsightsLayout: Bool {
         contentWidth == 0 || contentWidth < 1080
     }
-
-    var granularity: CostGranularity { chartTimeRange.isHourly ? .hourly : .daily }
 
     enum InsightsLayout {
         case split

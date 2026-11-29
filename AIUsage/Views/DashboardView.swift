@@ -134,11 +134,10 @@ struct DashboardView: View {
 
     private func heatmap(for spec: HeatmapSpec) -> some View {
         LocalTokenUsageHeatmap(
-            providers: spec.providers,
+            snapshot: .cached(providers: spec.providers, weeks: dashboardHeatmapWeeks),
             brandLabel: spec.label,
             brandAsset: spec.asset,
-            accent: spec.accent,
-            weeks: dashboardHeatmapWeeks
+            accent: spec.accent
         )
     }
 

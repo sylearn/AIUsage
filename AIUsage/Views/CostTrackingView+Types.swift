@@ -43,7 +43,7 @@ struct MiniSparkline: View {
 
 // MARK: - Enums
 
-enum CostGranularity: String, CaseIterable, Identifiable {
+nonisolated enum CostGranularity: String, CaseIterable, Identifiable, Sendable {
     case hourly, daily
     var id: String { rawValue }
 }
@@ -53,11 +53,11 @@ enum CostMetric: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-enum DistributionPeriod: String, CaseIterable, Identifiable {
+nonisolated enum DistributionPeriod: String, CaseIterable, Identifiable, Sendable {
     case today, week, month, overall
     var id: String { rawValue }
 
-    var label: String {
+    @MainActor var label: String {
         switch self {
         case .today:   return L("Today", "今日")
         case .week:    return L("Week", "本周")
@@ -67,7 +67,7 @@ enum DistributionPeriod: String, CaseIterable, Identifiable {
     }
 }
 
-enum ChartTimeRange: String, CaseIterable, Identifiable {
+nonisolated enum ChartTimeRange: String, CaseIterable, Identifiable, Sendable {
     case today = "today"
     case thisWeek = "week"
     case thisMonth = "month"

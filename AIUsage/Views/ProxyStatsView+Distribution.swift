@@ -8,14 +8,9 @@ extension ProxyStatsView {
 
     // MARK: - Data
 
-    var modelData: [StatsDataAdapter.ModelAggregate] {
-        Self.adapter.modelAggregates(from: summary, period: period)
-            .sorted { lhs, rhs in
-                let lv = effectiveMetric == .cost ? lhs.cost : Double(lhs.tokens)
-                let rv = effectiveMetric == .cost ? rhs.cost : Double(rhs.tokens)
-                if lv == rv { return lhs.model.localizedCaseInsensitiveCompare(rhs.model) == .orderedAscending }
-                return lv > rv
-            }
+    /// 当前时间段 × 口径下排好序的模型行（管线已按费用 / Tokens 两种口径预排）。
+    func modelData(in scope: StatsScopeData) -> [StatsDataAdapter.ModelAggregate] {
+        effectiveMetric == .cost ? scope.rowsByCost[period] : scope.rowsByTokens[period]
     }
 
     func distributionValue(_ item: StatsDataAdapter.ModelAggregate) -> Double {
@@ -51,8 +46,8 @@ extension ProxyStatsView {
 
     // MARK: - Panels
 
-    func insightPanelsSection(colorMap: [String: Color], sparklineMap: [String: [Double]]) -> some View {
-        let data = modelData
+    func insightPanelsSection(scope: StatsScopeData, colorMap: [String: Color], sparklineMap: [String: [Double]]) -> some View {
+        let data = modelData(in: scope)
         let distTotal = data.reduce(0.0) { $0 + distributionValue($1) }
         return Group {
             if usesStackedInsightsLayout {

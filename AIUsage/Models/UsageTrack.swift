@@ -3,8 +3,9 @@ import Foundation
 // MARK: - Usage Track (用量轨道)
 // Claude / Codex 用量分两轨：代理（代理归档，模型名带 " (Proxy)" 后缀）与 非代理（本地 JSONL，带 " (Non-Proxy)" 后缀），
 // 合并轨同时含两者。统计页用本类型在「合计 / 代理 / 非代理」间切换，靠模型名后缀过滤、显示时剥后缀。
+// nonisolated：统计管线在后台按轨过滤；仅本地化的 label 需要主线程。
 
-enum UsageTrack: String, CaseIterable, Identifiable {
+nonisolated enum UsageTrack: String, CaseIterable, Identifiable, Sendable {
     case combined
     case proxy
     case nonProxy
@@ -22,7 +23,7 @@ enum UsageTrack: String, CaseIterable, Identifiable {
         }
     }
 
-    var label: String {
+    @MainActor var label: String {
         switch self {
         case .combined:     return L("Combined", "合计", key: "usage_track.combined")
         case .proxy:        return L("Proxy", "代理", key: "usage_track.proxy")
@@ -58,7 +59,7 @@ enum UsageTrack: String, CaseIterable, Identifiable {
 extension CostSummary {
     /// 按轨道过滤：合计原样返回；代理/非代理仅保留对应后缀的模型行，剥掉后缀，
     /// 并据过滤后的模型明细重算各周期总额与时间线（与后端 overall.proxy/nonProxy 一致）。
-    func filtered(by track: UsageTrack) -> CostSummary {
+    nonisolated func filtered(by track: UsageTrack) -> CostSummary {
         guard track != .combined else { return self }
 
         let today = Self.filterBreakdown(modelBreakdownToday, track: track)
@@ -81,7 +82,7 @@ extension CostSummary {
         )
     }
 
-    private static func filterBreakdown(
+    private nonisolated static func filterBreakdown(
         _ breakdown: [ModelCostBreakdown]?,
         track: UsageTrack
     ) -> [ModelCostBreakdown] {
@@ -110,7 +111,7 @@ extension CostSummary {
         }
     }
 
-    private static func filterTimelines(
+    private nonisolated static func filterTimelines(
         _ series: [ModelTimelineSeries]?,
         track: UsageTrack
     ) -> [ModelTimelineSeries] {
@@ -120,7 +121,7 @@ extension CostSummary {
     }
 
     /// 据过滤后的模型明细重算周期总额，保留原周期的标签（rangeLabel）。
-    private static func period(_ models: [ModelCostBreakdown], like original: CostPeriod?) -> CostPeriod? {
+    private nonisolated static func period(_ models: [ModelCostBreakdown], like original: CostPeriod?) -> CostPeriod? {
         guard !models.isEmpty else { return original.map { CostPeriod(usd: 0, tokens: 0, rangeLabel: $0.rangeLabel) } }
         return CostPeriod(
             usd: models.reduce(0) { $0 + $1.estimatedCostUsd },
@@ -130,7 +131,7 @@ extension CostSummary {
     }
 
     /// 据过滤后的模型时间线重建合并时间线（统计页天数横幅 / 顶部口径用）。
-    private static func timeline(from series: [ModelTimelineSeries]) -> CostTimeline? {
+    private nonisolated static func timeline(from series: [ModelTimelineSeries]) -> CostTimeline? {
         guard !series.isEmpty else { return nil }
         func merge(_ keyPath: KeyPath<ModelTimelineSeries, [CostTimelinePoint]>) -> [CostTimelinePoint] {
             var buckets: [String: (label: String, usd: Double, tokens: Int, input: Int, output: Int, cacheRead: Int, cacheCreate: Int)] = [:]

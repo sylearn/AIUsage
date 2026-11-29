@@ -5,85 +5,52 @@ import SwiftUI
 // 悬停用单个 onContinuousHover 按坐标换算格子，高亮只叠一个小视图；
 // tooltip 位置经 anchorPreference 交给页面根层解析（见 heatmapTooltipOverlay），
 // 页面 body 不持有悬停状态，热力图也不读 frame(in:)，滚动与悬停都不会重建网格。
+// 数据：视图只接收预先算好的 HeatmapGridSnapshot。统计页由 StatsPageModel 在后台批量生成，
+// 仪表盘用 HeatmapGridSnapshot.cached(...) 按需生成。
 
-struct LocalTokenUsageHeatmap: View {
-    let providers: [ProviderData]
-    /// 品牌口径：按账本家族（Claude / Codex / OpenCode）拆分展示时传入品牌名 + 图标 asset + 强调色。
-    /// 强调色用于色阶与图例，让两块热力图各自带上自家品牌特色；为 nil 时回退到通用绿色。
-    var brandLabel: String? = nil
-    var brandAsset: String? = nil
-    var accent: Color = .green
+// MARK: - Grid Snapshot
+
+/// tooltip 中单个模型的当日明细。
+nonisolated struct HeatmapModelDetail: Sendable {
+    let model: String
+    var tokens: Int = 0
+    var inputTokens: Int = 0
+    var outputTokens: Int = 0
+    var cacheReadTokens: Int = 0
+    var cacheCreateTokens: Int = 0
+}
+
+/// 热力图网格所需的一切（格子日期、token、色阶、月份、逐日模型明细），值类型、可跨线程。
+/// 只在数据或日期变化时算一次，视图 body 与悬停只做下标 / 字典访问。
+nonisolated struct HeatmapGridSnapshot: Sendable {
+    /// 内容标识：数据刷新后变化，悬停状态据此失效。
+    let key: String
+    let weeks: Int
+    let hasData: Bool
+    let totalTokens: Int
+    let activeDayCount: Int
+    let maxDayTokens: (date: Date, tokens: Int)?
+    /// 以下数组按列主序展开：下标 = 周序号 * 7 + 行（行 0 = 周一）。
+    let dates: [Date]
+    let counts: [Int]
+    /// -1 = 未来日期；0 = 无用量；1...4 = 强度色阶。
+    let levels: [Int8]
+    let todayIndex: Int?
+    /// 每列首日（周一）所在月份，供月份标尺使用。
+    let columnMonths: [Int]
+    /// 日 → 模型明细（tooltip 用），悬停时直接取值，不再遍历全部 modelTimelines。
+    let modelsByDay: [Date: [HeatmapModelDetail]]
+
     /// 用量轨道：合计用 timeline.daily 合计口径；代理/非代理按模型名后缀从 modelTimelines 过滤汇总。
-    var track: UsageTrack = .combined
-
-    /// 展示的周数：仪表盘传 26（半年），统计页用默认 52（全年）。
-    var weeks: Int = 52
-
-    @EnvironmentObject private var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// 当前悬停格（快照内绝对下标 + 所属快照 key）。只驱动本卡片的高亮层与 tooltip 偏好值。
-    @State private var hover: HeatmapHoverState?
-    /// GeometryReader 本身没有内容固有高度；由实际格子尺寸回传精确高度，避免小格子仍占用最大网格高度。
-    @State private var gridContentHeight: CGFloat = 108
-
-    struct ModelDetail {
-        let model: String
-        var tokens: Int = 0
-        var inputTokens: Int = 0
-        var outputTokens: Int = 0
-        var cacheReadTokens: Int = 0
-        var cacheCreateTokens: Int = 0
-    }
-
-    // MARK: - Snapshot
-    // 网格所需的一切（格子日期、token、色阶、月份、逐日模型明细）只在数据或日期变化时算一次，
-    // body 与悬停只做下标 / 字典访问。
-
-    private struct HeatmapSnapshot {
-        let key: String
-        let hasData: Bool
-        let totalTokens: Int
-        let activeDayCount: Int
-        let maxDayTokens: (date: Date, tokens: Int)?
-        /// 以下数组按列主序展开：下标 = 周序号 * 7 + 行（行 0 = 周一）。
-        let dates: [Date]
-        let counts: [Int]
-        /// -1 = 未来日期；0 = 无用量；1...4 = 强度色阶。
-        let levels: [Int8]
-        let todayIndex: Int?
-        /// 每列首日（周一）所在月份，供月份标尺使用。
-        let columnMonths: [Int]
-        /// 日 → 模型明细（tooltip 用），悬停时直接取值，不再遍历全部 modelTimelines。
-        let modelsByDay: [Date: [ModelDetail]]
-    }
-
-    // 静态缓存按「本地日 + 周数 + 轨道 + provider 指纹(id@fetchedAt)」记忆：悬停 / 父视图重渲染时直接命中。
-    // 日键取本地零点（跨本地午夜即失效），保证「今天」高亮与网格起止日期不会陈旧。
-    private static var snapshotCache: [String: HeatmapSnapshot] = [:]
-
-    private var snapshotKey: String {
-        let today = Calendar.current.startOfDay(for: Date()).timeIntervalSinceReferenceDate
-        let fingerprint = providers
-            .map { "\($0.id)@\($0.fetchedAt ?? "-")" }
-            .sorted()
-            .joined(separator: ",")
-        return "\(Int(today))|\(weeks)|\(track.rawValue)|\(fingerprint)"
-    }
-
-    private var snapshot: HeatmapSnapshot {
-        let key = snapshotKey
-        if let cached = Self.snapshotCache[key] { return cached }
-        let snap = computeSnapshot(key: key)
-        if Self.snapshotCache.count > 16 { Self.snapshotCache.removeAll() }
-        Self.snapshotCache[key] = snap
-        return snap
-    }
-
-    private func computeSnapshot(key: String) -> HeatmapSnapshot {
+    static func compute(
+        providers: [ProviderData],
+        track: UsageTrack,
+        weeks: Int,
+        key: String,
+        now: Date = Date()
+    ) -> HeatmapGridSnapshot {
         let calendar = Calendar.current
-        let tokens = dailyTotals(calendar: calendar)
+        let tokens = dailyTotals(providers: providers, track: track, calendar: calendar)
         let values = tokens.values.filter { $0 > 0 }.sorted()
         let thresholds: [Int]
         if values.count < 2 {
@@ -96,8 +63,8 @@ struct LocalTokenUsageHeatmap: View {
             thresholds = [percentile(0.25), percentile(0.50), percentile(0.75)]
         }
 
-        let today = calendar.startOfDay(for: Date())
-        let start = Self.gridStartDate(today: today, weeks: weeks, calendar: calendar)
+        let today = calendar.startOfDay(for: now)
+        let start = gridStartDate(today: today, weeks: weeks, calendar: calendar)
         let cellCount = weeks * 7
         var dates: [Date] = []
         var counts: [Int] = []
@@ -115,13 +82,14 @@ struct LocalTokenUsageHeatmap: View {
             let count = isActive ? (tokens[date] ?? 0) : 0
             dates.append(date)
             counts.append(count)
-            levels.append(isActive ? Int8(Self.bin(for: count, thresholds: thresholds)) : -1)
+            levels.append(isActive ? Int8(bin(for: count, thresholds: thresholds)) : -1)
             if isActive && date == today { todayIndex = index }
             if index % 7 == 0 { columnMonths.append(calendar.component(.month, from: date)) }
         }
 
-        return HeatmapSnapshot(
+        return HeatmapGridSnapshot(
             key: key,
+            weeks: weeks,
             hasData: !tokens.isEmpty,
             totalTokens: tokens.values.reduce(0, +),
             activeDayCount: values.count,
@@ -131,13 +99,33 @@ struct LocalTokenUsageHeatmap: View {
             levels: levels,
             todayIndex: todayIndex,
             columnMonths: columnMonths,
-            modelsByDay: modelDetailsByDay(calendar: calendar)
+            modelsByDay: modelDetailsByDay(providers: providers, track: track, calendar: calendar)
         )
     }
 
+    /// 仪表盘用：主线程按「本地日 + 周数 + 轨道 + provider 指纹(id@fetchedAt)」记忆，父视图重渲染时直接命中。
+    /// 日键取本地零点（跨本地午夜即失效），保证「今天」高亮与网格起止日期不会陈旧。
+    @MainActor
+    static func cached(providers: [ProviderData], track: UsageTrack = .combined, weeks: Int) -> HeatmapGridSnapshot {
+        let now = Date()
+        let today = Calendar.current.startOfDay(for: now).timeIntervalSinceReferenceDate
+        let fingerprint = providers
+            .map { "\($0.id)@\($0.fetchedAt ?? "-")" }
+            .sorted()
+            .joined(separator: ",")
+        let key = "\(Int(today))|\(weeks)|\(track.rawValue)|\(fingerprint)"
+        if let cached = cache[key] { return cached }
+        let snapshot = compute(providers: providers, track: track, weeks: weeks, key: key, now: now)
+        if cache.count > 16 { cache.removeAll() }
+        cache[key] = snapshot
+        return snapshot
+    }
+
+    @MainActor private static var cache: [String: HeatmapGridSnapshot] = [:]
+
     /// 每日 Token 量聚合。直接使用 provider costSummary：Claude 为代理归档，
     /// Codex 合计为代理归档 + 非代理 token-only 日志，单轨从 modelTimelines 后缀过滤。
-    private func dailyTotals(calendar: Calendar) -> [Date: Int] {
+    private static func dailyTotals(providers: [ProviderData], track: UsageTrack, calendar: Calendar) -> [Date: Int] {
         var result: [Date: Int] = [:]
 
         // 单轨：合计口径无分轨数据，改从带后缀的 modelTimelines 过滤汇总。
@@ -165,8 +153,12 @@ struct LocalTokenUsageHeatmap: View {
     }
 
     /// 逐日模型明细，一次遍历建好；按轨过滤并清洗模型名（先剥轨道后缀，再剥 OpenCode 受管前缀 `aiusage-`）。
-    private func modelDetailsByDay(calendar: Calendar) -> [Date: [ModelDetail]] {
-        var byDay: [Date: [String: ModelDetail]] = [:]
+    private static func modelDetailsByDay(
+        providers: [ProviderData],
+        track: UsageTrack,
+        calendar: Calendar
+    ) -> [Date: [HeatmapModelDetail]] {
+        var byDay: [Date: [String: HeatmapModelDetail]] = [:]
 
         for provider in providers {
             guard let timelines = provider.costSummary?.modelTimelines else { continue }
@@ -176,7 +168,7 @@ struct LocalTokenUsageHeatmap: View {
                 for point in series.daily {
                     guard point.tokens > 0, let pointDate = point.resolvedDate else { continue }
                     let day = calendar.startOfDay(for: pointDate)
-                    var detail = byDay[day]?[modelName] ?? ModelDetail(model: modelName)
+                    var detail = byDay[day]?[modelName] ?? HeatmapModelDetail(model: modelName)
                     detail.tokens += point.tokens
                     detail.inputTokens += point.inputTokens ?? 0
                     detail.outputTokens += point.outputTokens ?? 0
@@ -210,6 +202,32 @@ struct LocalTokenUsageHeatmap: View {
         if tokens <= thresholds[2] { return 3 }
         return 4
     }
+}
+
+// MARK: - Heatmap View
+
+struct LocalTokenUsageHeatmap: View {
+    let snapshot: HeatmapGridSnapshot
+    /// 品牌口径：按账本家族（Claude / Codex / OpenCode）拆分展示时传入品牌名 + 图标 asset + 强调色。
+    /// 强调色用于色阶与图例，让两块热力图各自带上自家品牌特色；为 nil 时回退到通用绿色。
+    var brandLabel: String? = nil
+    var brandAsset: String? = nil
+    var accent: Color = .green
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// 当前悬停格（快照内绝对下标 + 所属快照 key）。只驱动本卡片的高亮层与 tooltip 偏好值。
+    @State private var hover: HeatmapHoverState?
+    /// GeometryReader 本身没有内容固有高度；由实际格子尺寸回传精确高度，避免小格子仍占用最大网格高度。
+    @State private var gridContentHeight: CGFloat = 108
+
+    private typealias HeatmapSnapshot = HeatmapGridSnapshot
+
+    private var weeks: Int { snapshot.weeks }
+
+    /// 不订阅 AppState：语言切换时父视图会带着新快照重建本视图，这里直接读取当前语言即可。
+    private var isChinese: Bool { AppSettings.shared.language == "zh" }
 
     // MARK: - Body
 
@@ -340,7 +358,7 @@ struct LocalTokenUsageHeatmap: View {
     private func monthLabelsRow(metrics: GridMetrics, snap: HeatmapSnapshot) -> some View {
         let weekdayLabelWidth = Self.weekdayLabelWidth
         let columnPitch = metrics.pitch
-        let formatter = appState.language == "zh" ? Self.monthFormatterZh : Self.monthFormatterEn
+        let formatter = isChinese ? Self.monthFormatterZh : Self.monthFormatterEn
 
         var labels: [(column: Int, text: String)] = []
         var previousMonth = -1
@@ -356,7 +374,7 @@ struct LocalTokenUsageHeatmap: View {
 
         // 可见区若从月底开始，首月标签可能与下个月只差一两列；优先保留区间起始月份，
         // 跳过距离过近的下一个标签，避免碰撞又不让半年范围看起来被截短。
-        let minimumLabelDistance: CGFloat = appState.language == "zh" ? 18 : 24
+        let minimumLabelDistance: CGFloat = isChinese ? 18 : 24
         var visibleLabels: [(column: Int, text: String)] = []
         for entry in labels {
             guard let previous = visibleLabels.last else {
@@ -581,7 +599,7 @@ struct LocalTokenUsageHeatmap: View {
     }()
 
     private func peakSummaryText(for peak: (date: Date, tokens: Int), activeDays: Int) -> String {
-        let formatter = appState.language == "zh" ? Self.peakDateFormatterZh : Self.peakDateFormatterEn
+        let formatter = isChinese ? Self.peakDateFormatterZh : Self.peakDateFormatterEn
         let peakDate = formatter.string(from: peak.date)
         let peakValue = formatCompactNumber(Double(peak.tokens))
         return L(
@@ -704,7 +722,7 @@ struct HeatmapTooltipPresentation {
     let date: Date
     let isActive: Bool
     let tokens: Int
-    let models: [LocalTokenUsageHeatmap.ModelDetail]
+    let models: [HeatmapModelDetail]
     let accent: Color
 
     var identity: String {
@@ -903,7 +921,7 @@ struct HeatmapFloatingTooltipLayer: View {
         }
     }
 
-    private func modelRow(_ entry: LocalTokenUsageHeatmap.ModelDetail) -> some View {
+    private func modelRow(_ entry: HeatmapModelDetail) -> some View {
         let detail = modelDetailText(entry)
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Circle()
@@ -934,7 +952,7 @@ struct HeatmapFloatingTooltipLayer: View {
         }
     }
 
-    private func modelDetailText(_ entry: LocalTokenUsageHeatmap.ModelDetail) -> String {
+    private func modelDetailText(_ entry: HeatmapModelDetail) -> String {
         var parts: [String] = []
         if entry.inputTokens > 0 {
             parts.append("\(L("In", "输入")) \(formatCompactNumber(Double(entry.inputTokens)))")

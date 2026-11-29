@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - CostTimelinePoint Extensions
 
 extension CostTimelinePoint {
-    var date: Date { BucketDateParser.parse(bucket) }
+    nonisolated var date: Date { BucketDateParser.parse(bucket) }
 
-    var resolvedDate: Date? { BucketDateParser.parseOptional(bucket) }
+    nonisolated var resolvedDate: Date? { BucketDateParser.parseOptional(bucket) }
 }

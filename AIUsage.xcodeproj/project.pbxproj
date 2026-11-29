@@ -12,6 +12,7 @@
         C1CS00030000000000000001 /* ClaudeSubscriptionAccountActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CS00030000000000000002 /* ClaudeSubscriptionAccountActions.swift */; };
 		16107C5456181DB224F92CB4 /* ProxyViewModel+UsageArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E3E7768D2A94C7B19550E40 /* ProxyViewModel+UsageArchive.swift */; };
 		1E871734213E6EFD191F8398 /* StatsDataAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D613C7828C6DACECB0171A7 /* StatsDataAdapter.swift */; };
+		81484502AD3A6936C11A2AF1 /* StatsPageModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85760F9D9411F20F82C3793E /* StatsPageModel.swift */; };
 		1ED5CE49B33A74A1DF312F2A /* ScienceSandbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3625A62FC18DD31DE20CB9 /* ScienceSandbox.swift */; };
 		209C10AAE060E83BB8399585 /* ProxyStatsView+Summary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2D13F2156D366B8A69BC697 /* ProxyStatsView+Summary.swift */; };
 		3502209AABD60A3013084D55 /* UsageTrack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A12FE22E8E59EF630BA439 /* UsageTrack.swift */; };
@@ -259,6 +260,7 @@
 		AB01SCAP08F92000000A15674 /* ScienceManagedDaemonStopper.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScienceManagedDaemonStopper.swift; sourceTree = "<group>"; };
 		2A97BD3A13311949E62C066C /* ProxyStatsView+Distribution.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "ProxyStatsView+Distribution.swift"; sourceTree = "<group>"; };
 		2D613C7828C6DACECB0171A7 /* StatsDataAdapter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatsDataAdapter.swift; sourceTree = "<group>"; };
+		85760F9D9411F20F82C3793E /* StatsPageModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StatsPageModel.swift; sourceTree = "<group>"; };
 		5474125839BFE89230DB2B31 /* ProxyUsageArchive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ProxyUsageArchive.swift; sourceTree = "<group>"; };
 		5EF0C0D12F95000100A15674 /* ProviderCard+MultiWindowQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderCard+MultiWindowQuota.swift"; sourceTree = "<group>"; };
 		5EF0C0D32F95000100A15674 /* ProviderCard+QuotaIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderCard+QuotaIndicator.swift"; sourceTree = "<group>"; };
@@ -540,6 +542,7 @@
 				B1REFB002F97002000A15674 /* ProviderRefreshResult.swift */,
 				5EFACT002F94000100A15674 /* ProviderActivationManager.swift */,
 				2D613C7828C6DACECB0171A7 /* StatsDataAdapter.swift */,
+				85760F9D9411F20F82C3793E /* StatsPageModel.swift */,
 				9E3E7768D2A94C7B19550E40 /* ProxyViewModel+UsageArchive.swift */,
 				82D41358A2C2078B7BFD2F91 /* ScienceProxyManager.swift */,
 			);
@@ -1151,6 +1154,7 @@
 				B1REFB012F97002000A15674 /* ProviderRefreshResult.swift in Sources */,
 				5EFACT012F94000100A15674 /* ProviderActivationManager.swift in Sources */,
 				1E871734213E6EFD191F8398 /* StatsDataAdapter.swift in Sources */,
+				81484502AD3A6936C11A2AF1 /* StatsPageModel.swift in Sources */,
 				209C10AAE060E83BB8399585 /* ProxyStatsView+Summary.swift in Sources */,
 				D7F43642D7D9AACEEF2315DF /* ProxyStatsView+Trend.swift in Sources */,
 				B1198DC3EFC5DB2DFC043BD7 /* ProxyStatsView+Distribution.swift in Sources */,

@@ -210,6 +210,10 @@ struct ContentView: View {
         .task {
             sparkle.startLaunchUpdateProbeIfNeeded()
         }
+        .task {
+            // 用量统计管线随主窗口启动：后台预先算好结果，首次点进「用量统计」无需等待。
+            StatsPageModel.shared.start()
+        }
         .onAppear {
             appState.registerMainWindowPresenter { section in
                 appState.selectedSection = section
