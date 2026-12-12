@@ -10,6 +10,7 @@ cleanup() {
 trap cleanup EXIT
 
 swiftc -parse-as-library \
+  "$ROOT_DIR/AIUsage/Models/ProxyTraffic.swift" \
   "$ROOT_DIR/AIUsage/Models/CLIProxyGatewayModels.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyPaths.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyConfigStore.swift" \

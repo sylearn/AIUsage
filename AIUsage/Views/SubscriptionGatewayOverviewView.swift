@@ -65,6 +65,7 @@ struct SubscriptionGatewayOverviewView: View {
 
                 if manager.isInstalled {
                     compactServiceBar
+                    GatewayTrafficShortcut()
                 }
 
                 nextStepCard

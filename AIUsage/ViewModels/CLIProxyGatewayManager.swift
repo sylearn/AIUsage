@@ -217,6 +217,7 @@ final class CLIProxyGatewayManager: ObservableObject {
                 )
                 self?.refreshDistributionState()
                 CodexQuotaRouter.shared.runtimeChanged(running: state.isRunning)
+                GatewayTrafficMonitor.shared.runtimeChanged(running: state.isRunning)
             }
             .store(in: &accountProbeCancellables)
     }

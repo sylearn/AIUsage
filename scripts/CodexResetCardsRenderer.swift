@@ -4,6 +4,19 @@ import AppKit
 
 @main
 struct CodexResetCardsRenderer {
+    private static func trafficSamples(_ now: Date) -> [ProxyTraffic] {
+        let outputs = [251, 180, 0, 342, 211, 182, 291, 199, 376, 125, 141, 175]
+        return outputs.enumerated().map { i, count in
+            let codex = i % 3 != 1
+            let route = codex ? "Codex · studio-team-long-name@privaterelay.appleid.example" : "Studio API · ••••91ad"
+            return ProxyTraffic(id: "sample-\(i)", date: now.addingTimeInterval(-Double(i * 17)),
+                model: codex ? "gpt-6.3-astra" : "claude-opus", alias: codex ? "coding" : "claude-opus",
+                route: route, client: "AIUsage", session: codex ? "be55d7ab" : "a90ecbc1",
+                success: count > 0, status: count == 0 ? 429 : nil, duration: count == 0 ? 328 : 3721,
+                first: count == 0 ? nil : 321, input: 1544, output: count, read: 8420, write: 0)
+        }
+    }
+
     @MainActor static func main() async throws {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
@@ -105,6 +118,10 @@ struct CodexResetCardsRenderer {
             let creditStates = FixtureCreditStates(scheme: scheme)
             _ = try await render(creditStates, scheme: scheme, width: 680,
                 to: output.appendingPathComponent("codex-credit-states-\(language)-\(scheme == .dark ? "dark" : "light").png"))
+            let boardWidth: CGFloat = scheme == .dark ? 620 : 890
+            let board = ProxyTrafficBoard(records: trafficSamples(now), showsChannels: true)
+                .padding(16).frame(width: boardWidth).background(AppSurface.page(scheme))
+            _ = try await render(board, scheme: scheme, width: boardWidth, to: output.appendingPathComponent("traffic-\(language).png"))
             manifest.append(["language": language, "mainPoints": [mainSize.width, mainSize.height], "statesPoints": [stateSize.width, stateSize.height]])
         }
         precondition(!StubURLProtocol.requests.contains { $0.method != "GET" }, "Renderer permits GET fixtures only; zero POST")

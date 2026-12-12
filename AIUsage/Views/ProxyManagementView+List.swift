@@ -48,6 +48,7 @@ extension ProxyManagementView {
                             isSelected: isSelected,
                             statsRequests: stats.totalRequests,
                             statsSuccessRate: stats.successRate,
+                            recentRate: viewModel.recentLogs[config.id]?.last?.outputRate,
                             lastRequestAt: stats.lastRequestAt,
                             connectivityState: viewModel.connectivityTestStates[config.id],
                             onDragChanged: { t in
@@ -97,10 +98,6 @@ extension ProxyManagementView {
                         if isSelected && config.needsProxyProcess {
                             statisticsSection(for: config)
                                 .padding(.top, 8)
-                                .padding(.bottom, 4)
-                            modelAvailabilitySection(for: config)
-                                .padding(.bottom, 4)
-                            recentRequestsSection(for: config)
                                 .padding(.bottom, 4)
                         }
                     }

@@ -215,81 +215,15 @@ extension ProxyManagementView {
 
     var summaryStrip: some View {
         let agg = aggregatedStats
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
-            summaryCell(
-                icon: "point.3.connected.trianglepath.dotted",
-                title: L("Nodes", "节点数"),
-                value: "\(displayConfigs.count)",
-                tint: .blue
-            )
-            summaryCell(
-                icon: "wave.3.right.circle.fill",
-                title: showsClaudeProductConfiguration || family.isCodex
-                    ? L("Active", "已激活") : L("Running", "运行中"),
-                value: showsClaudeProductConfiguration || family.isCodex
-                    ? (familyHasActiveRoute ? "1" : "0")
-                    : "\(displayConfigs.filter { viewModel.isNodeRuntimeRunning($0.id) }.count)",
-                tint: .green
-            )
-            summaryCell(
-                icon: "arrow.up.arrow.down",
-                title: L("Total Requests", "总请求"),
-                value: formatCompactNumber(Double(agg.requests)),
-                tint: .orange
-            )
-            summaryCell(
-                icon: "checkmark.shield.fill",
-                title: L("Success Rate", "成功率"),
-                value: String(format: "%.1f%%", agg.successRate),
-                tint: .purple
-            )
-            summaryCell(
-                icon: "bolt.fill",
-                title: L("Total Tokens", "总 Tokens"),
-                value: formatCompactNumber(Double(agg.tokens)),
-                tint: .pink
-            )
-            summaryCell(
-                icon: "dollarsign.circle.fill",
-                title: L("Total Cost", "总费用"),
-                value: formatProxyCurrency(agg.cost),
-                tint: .red
-            )
-        }
+        let latest = displayConfigs.compactMap { config -> ProxyTraffic? in
+            viewModel.recentLogs[config.id]?.last?.traffic(route: config.name, fallbackClient: family.isCodex ? "Codex" : "Claude")
+        }.max { $0.date < $1.date }
+        let showsActive = showsClaudeProductConfiguration || family.isCodex
+        let count = showsActive ? (familyHasActiveRoute ? 1 : 0) : displayConfigs.filter { viewModel.isNodeRuntimeRunning($0.id) }.count
+        return ProxyOverviewBand(nodeCount: displayConfigs.count, active: count, requests: agg.requests,
+            success: agg.requests > 0 ? agg.successRate : nil, tokens: agg.tokens, cost: agg.cost, latest: latest,
+            activeLabel: showsActive ? L("Active", "已激活") : L("Running", "运行中"))
     }
-
-    private func summaryCell(icon: String, title: String, value: String, tint: Color) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(tint.opacity(0.12)))
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text(value)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
-        )
-    }
-
-    // MARK: - Aggregated Stats
 
     private struct AggregatedStats {
         var requests: Int = 0

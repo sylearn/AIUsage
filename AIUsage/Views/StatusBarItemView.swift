@@ -20,7 +20,20 @@ private struct StatusBarMetrics {
             result.append(contentsOf: costItems)
         }
 
+        if settings.showMenuBarOutputRate && settings.menuBarDisplayMode != .iconOnly {
+            result.append(StatusBarMetricItem(id: "proxy-speed", providerId: "proxy",
+                kind: .speed(latestRate.text + " tok/s"), icon: "waveform.path.ecg"))
+        }
         return result
+    }
+
+    private var latestRate: OutputRate {
+        var samples = ProxyViewModel.shared.recentLogs.values.compactMap { $0.last }.map { ($0.timestamp, $0.outputRate) }
+        if let log = OpenCodeProxyRuntime.shared.requestLogs.first { samples.append((log.timestamp, log.outputRate)) }
+        let cpa = GatewayTrafficMonitor.shared
+        if cpa.enabled, let item = cpa.records.first { samples.append((item.date, item.rate)) }
+        guard let latest = samples.max(by: { $0.0 < $1.0 }), abs(latest.0.timeIntervalSinceNow) <= 300 else { return OutputRate() }
+        return latest.1
     }
 
     private var quotaItems: [StatusBarMetricItem] {
@@ -156,15 +169,20 @@ struct StatusBarItemView: View, Equatable {
     static func bind(to button: NSStatusBarButton) -> AnyCancellable {
         button.imagePosition = .imageOnly
         let proxyChanges = ProxyViewModel.shared.objectWillChange.filter {
-            AppSettings.shared.menuBarPinnedCostSourceIds.contains("proxy-stats")
+            AppSettings.shared.menuBarPinnedCostSourceIds.contains("proxy-stats") || AppSettings.shared.showMenuBarOutputRate
         }
+        let speedChanges = OpenCodeProxyRuntime.shared.$requestLogs.map { _ in () }
+            .merge(with: GatewayTrafficMonitor.shared.$records.map { _ in () }, GatewayTrafficMonitor.shared.$enabled.map { _ in () })
+            .filter { AppSettings.shared.showMenuBarOutputRate }
+            .eraseToAnyPublisher()
+        let observedChanges = proxyChanges.merge(with: speedChanges).eraseToAnyPublisher()
         let loginChanges = ProxyViewModel.shared.$activatedCodexConfigId.removeDuplicates().dropFirst()
             .filter { _ in AppSettings.shared.menuBarQuotaLayout == .active }.map { _ in () }
         // AppState 已转发账号、额度刷新和设置变化。合并同一轮更新，只绘制有变化的内容。
         return AppState.shared.objectWillChange
             .merge(with: GlobalProxyManager.codex.objectWillChange, loginChanges)
             .merge(with: Timer.publish(every: 60, tolerance: 6, on: .main, in: .common).autoconnect().map { _ in () })
-            .merge(with: proxyChanges, button.publisher(for: \.effectiveAppearance, options: [.new]).map { _ in () })
+            .merge(with: observedChanges, button.publisher(for: \.effectiveAppearance, options: [.new]).map { _ in () })
             .throttle(for: .milliseconds(100), scheduler: RunLoop.main, latest: true)
             .prepend(())
             .map { _ in
@@ -258,6 +276,7 @@ private struct StatusBarMetricItem: Equatable {
         case quota(Double, stale: Bool)
         case cost(String)
         case tokens(String)
+        case speed(String)
 
         var sortQuota: Double {
             guard case let .quota(value, stale) = self else { return .infinity }
@@ -267,7 +286,7 @@ private struct StatusBarMetricItem: Equatable {
         var text: String {
             switch self {
             case .quota(let percent, let stale): return (stale ? "≈" : "") + "\(Int(percent))%"
-            case .cost(let text), .tokens(let text): return text
+            case .cost(let text), .tokens(let text), .speed(let text): return text
             }
         }
 
@@ -280,6 +299,7 @@ private struct StatusBarMetricItem: Equatable {
                 return Color(red: 0.92, green: 0.25, blue: 0.28)
             case .cost: return .orange
             case .tokens: return .purple
+            case .speed: return .teal
             }
         }
     }

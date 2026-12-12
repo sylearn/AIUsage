@@ -241,7 +241,7 @@ struct SubscriptionGatewayView: View {
                 || draftClaudeProtocol != manager.managedClaudeProtocol
         case .settings:
             return draftSettings.normalized != settingsBase.normalized
-        case .overview, .accounts:
+        case .overview, .accounts, .traffic:
             return false
         }
     }
@@ -254,7 +254,7 @@ struct SubscriptionGatewayView: View {
             draftClaudeProtocol = manager.managedClaudeProtocol
         case .settings:
             draftSettings = settingsBase
-        case .overview, .accounts:
+        case .overview, .accounts, .traffic:
             break
         }
     }
@@ -262,6 +262,8 @@ struct SubscriptionGatewayView: View {
     @ViewBuilder
     private var sectionContent: some View {
         switch navigation.selectedSection {
+        case .traffic:
+            GatewayTrafficView(runtime: runtime)
         case .overview:
             SubscriptionGatewayOverviewView(
                 manager: manager,

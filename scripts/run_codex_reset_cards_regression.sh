@@ -81,6 +81,8 @@ RUBY
   SUPPORT_SOURCES=("$PROJECT_DIR/scripts/ProviderCardResetPreviewSupport.swift")
   STUB_SOURCE="$REGRESSION_DIR/PreviewStubURLProtocol.swift"
   UI_SOURCES+=(
+    "$PROJECT_DIR/AIUsage/Models/ProxyTraffic.swift"
+    "$PROJECT_DIR/AIUsage/Views/ProxyTrafficBoard.swift"
     "$REGRESSION_DIR/PreviewProviderCard.swift"
     "$REGRESSION_DIR/PreviewUtilities.swift"
     "$PROJECT_DIR/AIUsage/Views/ProviderIconView.swift"

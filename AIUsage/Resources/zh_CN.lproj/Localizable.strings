@@ -1975,3 +1975,243 @@
 
 /* Views/SettingsView+MenuBarPins.swift */
 "AIUsage/Views/SettingsView+MenuBarPins.swift::Pinned order" = "固定顺序";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::After a request completes, inspect its account or masked key, first chunk and output speed. Select a conversation to follow changes across requests." = "请求完成后可查看实际账号或脱敏 Key、首字与输出速率。有会话标识时，点开请求可追踪同一会话的渠道变化。";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::CPA stopped" = "CPA 未运行";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Client → Model → Upstream" = "客户端 → 模型 → 实际渠道";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Collect" = "采集";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Collecting consumes CPA’s usage queue, including in the background. Leave it off if another tool reads the queue. Only the latest 500 records are held in memory." = "开启后会持续取走 CPA 用量队列中的记录，包括后台运行时。若其他工具依赖该队列，请保持关闭。仅在内存保留最近 500 条。";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Connecting" = "连接中";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Counts reflect collected upstream attempts, including retries. No message content is stored." = "按已采集的上游请求统计，包含重试。不会保存对话正文。";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Freeze" = "定格";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Freeze the view while collection continues" = "固定当前画面，继续接收新记录";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Frozen" = "画面已定格";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Inspect channels, conversations and output speed" = "查看请求渠道、会话与输出速率";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Off" = "采集已关";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Resume" = "跟随";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Retrying" = "重试中";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Route activity" = "路由实况";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Updated " = "更新于 ";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Usage queue unavailable. Check CPA version and management access. Retrying automatically." = "暂时无法读取队列，请检查 CPA 版本与管理连接。将自动重试。";
+
+/* Views/OpenCodeNodeAvailabilitySection.swift */
+"AIUsage/Views/OpenCodeNodeAvailabilitySection.swift::Local messages" = "本地消息";
+
+/* Views/OpenCodeNodeAvailabilitySection.swift */
+"AIUsage/Views/OpenCodeNodeAvailabilitySection.swift::Proxy requests" = "代理请求";
+
+/* Views/OpenCodeNodeStatsSection.swift */
+"AIUsage/Views/OpenCodeNodeStatsSection.swift::No usage yet" = "暂无累计用量";
+
+/* Views/OpenCodeNodeStatsSection.swift */
+"AIUsage/Views/OpenCodeNodeStatsSection.swift::Refresh statistics from opencode.db" = "从 opencode.db 重新读取统计";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::API Error" = "API 错误";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Auth Error" = "认证错误";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Bad Request" = "请求无效";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Billing" = "计费错误";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Network" = "网络错误";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Not Found" = "未找到";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Overloaded" = "过载";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Permission" = "权限错误";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Rate Limited" = "限流";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Request analysis" = "请求分析";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Timeout" = "超时";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Too Large" = "请求过大";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift:: / nodes" = " / 节点";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Active" = "已激活";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::All conversations" = "查看全部会话";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Avg TTFT" = "平均首字";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache hit" = "缓存命中";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache read" = "缓存读取";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache read / write" = "缓存读取 / 写入";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache write" = "缓存写入";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cancel" = "取消";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Channel" = "实际渠道";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Channel performance" = "渠道表现";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Clear" = "清除";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Clear request history" = "清除请求记录";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Clear request history?" = "清除请求记录？";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Collapse" = "收起";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Conversation " = "会话 ";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cost" = "费用";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Details" = "详情";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Est. cost" = "预估费用";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Failed" = "失败";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Failures" = "仅失败";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Filter requests" = "筛选请求";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Follow this conversation" = "追踪此会话";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Input" = "输入";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Last request · output speed" = "最近一次请求的输出速率";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Latest" = "最近完成";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Model" = "模型";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Model availability" = "模型可用性";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Model, route or conversation" = "搜索模型、渠道或会话";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::No matches" = "没有符合条件的请求";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::No usable stream timing or output" = "缺少有效的流式计时或输出量";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Output" = "输出";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Output speed" = "输出速率";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Output tokens divided by time after the first chunk. The line shows the last 24 timed responses." = "成功流式请求的输出量除以首包后的总时长。曲线显示最近 24 次有效测速。";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Recent requests" = "最近请求";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Requested → upstream" = "请求 → 上游";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Requests" = "总请求";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Reset" = "重置";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Reset filters" = "重置筛选";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Route" = "渠道";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Show more" = "显示更多";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Success" = "成功率";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Usage totals" = "累计用量";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Waiting for the first completed request" = "等待第一条已完成的请求";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Latest proxy request in the last five minutes. Missing stream timing shows —. For CPA, enable Route activity first." = "显示近 5 分钟内最近一条代理请求的速率，缺少流式计时显示 —。CPA 需先开启路由实况采集。";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Show latest output speed" = "显示最近一次输出速率";
+
+/* Views/SubscriptionGatewayComponents.swift */
+"AIUsage/Views/SubscriptionGatewayComponents.swift::Traffic" = "路由实况";

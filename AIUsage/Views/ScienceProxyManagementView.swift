@@ -66,6 +66,17 @@ struct ScienceProxyManagementView: View {
                     notInstalledCard
                 }
                 heroCard
+                if let node = nodes.first(where: { $0.id == resolvedSelection }),
+                   let logs = proxyVM.recentLogs[node.id] {
+                    let science = logs.suffix(500).reversed().filter { $0.clientSurface == "claude_science" }
+                    if let latest = science.first {
+                        DisclosureGroup {
+                            ProxyTrafficBoard(records: science.map { $0.traffic(route: node.name, fallbackClient: "Science") })
+                        } label: {
+                            TrafficPath(item: latest.traffic(route: node.name, fallbackClient: "Science"), showTime: true)
+                        }.padding(12).background(AppSurface.card(colorScheme), in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }
                 if nodes.isEmpty {
                     noNodesCard
                 }

@@ -202,11 +202,6 @@ struct OpenCodeManagementView: View {
                 .padding(.bottom, 4)
                 OpenCodeNodeAvailabilitySection(
                     node: node,
-                    proxyRuntime: proxyRuntime
-                )
-                .padding(.bottom, 4)
-                OpenCodeNodeRecentRequestsSection(
-                    node: node,
                     statsStore: statsStore,
                     proxyRuntime: proxyRuntime
                 )
@@ -235,6 +230,7 @@ struct OpenCodeManagementView: View {
             activationDisabled: !node.isComplete,
             statsRequests: mergedRequests,
             statsCostUsd: mergedCost,
+            recentRate: proxyRuntime.requestLogs.first(where: { $0.configId == node.id })?.outputRate,
             lastRequestAt: mergedLastUsed,
             connectivityState: connectivityStates[node.id],
             onDragChanged: { translation in

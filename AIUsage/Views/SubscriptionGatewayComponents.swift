@@ -4,6 +4,7 @@ import SwiftUI
 
 enum CLIProxyGatewaySection: String, CaseIterable, Identifiable {
     case overview
+    case traffic
     case accounts
     case connections
     case settings
@@ -13,6 +14,7 @@ enum CLIProxyGatewaySection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .overview: L("Overview", "概览")
+        case .traffic: L("Traffic", "路由实况")
         case .accounts: L("Accounts", "账号")
         case .connections: L("Connections", "接入应用")
         case .settings: L("Settings & Maintenance", "设置与维护")
@@ -22,6 +24,7 @@ enum CLIProxyGatewaySection: String, CaseIterable, Identifiable {
     var shortTitle: String {
         switch self {
         case .overview: L("Overview", "概览")
+        case .traffic: L("Traffic", "路由实况")
         case .accounts: L("Accounts", "账号")
         case .connections: L("Connections", "接入")
         case .settings: L("Gateway Settings", "设置")
@@ -31,6 +34,7 @@ enum CLIProxyGatewaySection: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .overview: "square.grid.2x2.fill"
+        case .traffic: "waveform.path.ecg"
         case .accounts: "person.2.fill"
         case .connections: "arrow.triangle.branch"
         case .settings: "gearshape.fill"
@@ -39,6 +43,7 @@ enum CLIProxyGatewaySection: String, CaseIterable, Identifiable {
 
     var accentColor: Color {
         switch self {
+        case .traffic: .teal
         case .overview: Color(red: 0.28, green: 0.50, blue: 0.96)
         case .accounts: Color(red: 0.42, green: 0.36, blue: 0.90)
         case .connections: Color(red: 0.12, green: 0.62, blue: 0.58)

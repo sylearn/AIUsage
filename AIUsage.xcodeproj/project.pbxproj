@@ -164,6 +164,7 @@
 		C1CA00082FCA005000B26789 /* CallAnalyticsView+ZeroCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CA00072FCA005000B26789 /* CallAnalyticsView+ZeroCall.swift */; };
 		C1CA000A2FCA005000B26789 /* CallAnalyticsDerived.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CA00092FCA005000B26789 /* CallAnalyticsDerived.swift */; };
 		C1CPA0012FD0001000B26789 /* CLIProxyGatewayModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0002FD0001000B26789 /* CLIProxyGatewayModels.swift */; };
+		DA02ABC12FD0025000B26791 /* ProxyTraffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26791 /* ProxyTraffic.swift */; };
 		C1CPA0032FD0002000B26789 /* CLIProxyPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0022FD0002000B26789 /* CLIProxyPaths.swift */; };
 		C1CPA0052FD0003000B26789 /* CLIProxyReleaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0042FD0003000B26789 /* CLIProxyReleaseClient.swift */; };
 		C1CPA0072FD0004000B26789 /* CLIProxyBinaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0062FD0004000B26789 /* CLIProxyBinaryStore.swift */; };
@@ -171,6 +172,7 @@
 		C1CPA00B2FD0006000B26789 /* SubscriptionGatewayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA00A2FD0006000B26789 /* SubscriptionGatewayView.swift */; };
 		C1CPA0192FD000D000B26789 /* SubscriptionGatewayComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0182FD000D000B26789 /* SubscriptionGatewayComponents.swift */; };
 		C1CPA01B2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01A2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift */; };
+		DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */; };
 		C1CPA01D2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */; };
 		C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */; };
 		C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0442FD0028000B26789 /* GatewayChrome.swift */; };
@@ -189,6 +191,7 @@
 		C1CPA0352FD0022000B26789 /* CLIProxyGatewayManager+Import.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0342FD0022000B26789 /* CLIProxyGatewayManager+Import.swift */; };
 		C1CPA0412FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */; };
 		DA01ABC12FD0025000B26791 /* CodexQuotaRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */; };
+		DA02ABC12FD0025000B26792 /* GatewayTrafficMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26792 /* GatewayTrafficMonitor.swift */; };
 				C1CPA0572FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */; };
 		C1CPA0552FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */; };
 		C1CPA0532FD0031000B26789 /* CLIProxyClientKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0522FD0031000B26789 /* CLIProxyClientKeyStore.swift */; };
@@ -240,6 +243,7 @@
 		C1PM00022FB0000300B26789 /* ProxyManagementView+Toolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1PM00012FB0000300B26789 /* ProxyManagementView+Toolbar.swift */; };
 		C1PM00042FB0000300B26789 /* ProxyManagementView+List.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1PM00032FB0000300B26789 /* ProxyManagementView+List.swift */; };
 		C1PM00062FB0000300B26789 /* ProxyManagementView+Detail.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1PM00052FB0000300B26789 /* ProxyManagementView+Detail.swift */; };
+		DA02ABC12FD0025000B26794 /* ProxyTrafficBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26794 /* ProxyTrafficBoard.swift */; };
 		C1PM00082FB0000300B26789 /* ProxyManagementView+Card.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1PM00072FB0000300B26789 /* ProxyManagementView+Card.swift */; };
 		C1SP00012FB0000500B26789 /* SystemProxyDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1SP00002FB0000500B26789 /* SystemProxyDetector.swift */; };
 		C1SP00032FB0000600B26789 /* CodexNoProxyFixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1SP00022FB0000600B26789 /* CodexNoProxyFixer.swift */; };
@@ -409,6 +413,7 @@
 		C1CA00072FCA005000B26789 /* CallAnalyticsView+ZeroCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CallAnalyticsView+ZeroCall.swift"; sourceTree = "<group>"; };
 		C1CA00092FCA005000B26789 /* CallAnalyticsDerived.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAnalyticsDerived.swift; sourceTree = "<group>"; };
 		C1CPA0002FD0001000B26789 /* CLIProxyGatewayModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyGatewayModels.swift; sourceTree = "<group>"; };
+		DA02ABC02FD0025000B26791 /* ProxyTraffic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyTraffic.swift; sourceTree = "<group>"; };
 		C1CPA0022FD0002000B26789 /* CLIProxyPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyPaths.swift; sourceTree = "<group>"; };
 		C1CPA0042FD0003000B26789 /* CLIProxyReleaseClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyReleaseClient.swift; sourceTree = "<group>"; };
 		C1CPA0062FD0004000B26789 /* CLIProxyBinaryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyBinaryStore.swift; sourceTree = "<group>"; };
@@ -416,6 +421,7 @@
 		C1CPA00A2FD0006000B26789 /* SubscriptionGatewayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayView.swift; sourceTree = "<group>"; };
 		C1CPA0182FD000D000B26789 /* SubscriptionGatewayComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayComponents.swift; sourceTree = "<group>"; };
 		C1CPA01A2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayOverviewView.swift; sourceTree = "<group>"; };
+		DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayTrafficView.swift; sourceTree = "<group>"; };
 		C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayAccountsView.swift; sourceTree = "<group>"; };
 		C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountListModels.swift; sourceTree = "<group>"; };
 		C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountRow.swift; sourceTree = "<group>"; };
@@ -425,6 +431,7 @@
 		C1CPA0342FD0022000B26789 /* CLIProxyGatewayManager+Import.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyGatewayManager+Import.swift"; sourceTree = "<group>"; };
 		C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyGatewayManager+SubscriptionBridge.swift"; sourceTree = "<group>"; };
 		DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodexQuotaRouter.swift"; sourceTree = "<group>"; };
+		DA02ABC02FD0025000B26792 /* GatewayTrafficMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GatewayTrafficMonitor.swift"; sourceTree = "<group>"; };
 				C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionGatewayClientKeysPane.swift"; sourceTree = "<group>"; };
 		C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionGatewaySettingsRuntimePane.swift"; sourceTree = "<group>"; };
 		C1CPA0522FD0031000B26789 /* CLIProxyClientKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyClientKeyStore.swift"; sourceTree = "<group>"; };
@@ -485,6 +492,7 @@
 		C1PM00012FB0000300B26789 /* ProxyManagementView+Toolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyManagementView+Toolbar.swift"; sourceTree = "<group>"; };
 		C1PM00032FB0000300B26789 /* ProxyManagementView+List.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyManagementView+List.swift"; sourceTree = "<group>"; };
 		C1PM00052FB0000300B26789 /* ProxyManagementView+Detail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyManagementView+Detail.swift"; sourceTree = "<group>"; };
+		DA02ABC02FD0025000B26794 /* ProxyTrafficBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyTrafficBoard.swift"; sourceTree = "<group>"; };
 		C1PM00072FB0000300B26789 /* ProxyManagementView+Card.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyManagementView+Card.swift"; sourceTree = "<group>"; };
 		C1SP00002FB0000500B26789 /* SystemProxyDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProxyDetector.swift; sourceTree = "<group>"; };
 		C1SP00022FB0000600B26789 /* CodexNoProxyFixer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexNoProxyFixer.swift; sourceTree = "<group>"; };
@@ -522,6 +530,7 @@
 				C1CPA0342FD0022000B26789 /* CLIProxyGatewayManager+Import.swift */,
 				C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */,
 				DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */,
+				DA02ABC02FD0025000B26792 /* GatewayTrafficMonitor.swift */,
 				A2B3C4D12F96001000A15674 /* ClaudeSettingsManager.swift */,
 				C1CX00002FB0000100B26789 /* CodexConfigManager.swift */,
 				C1NP00022F9C000200A15674 /* NodeProfileStore.swift */,
@@ -580,6 +589,7 @@
 			isa = PBXGroup;
 			children = (
 				C1CPA0002FD0001000B26789 /* CLIProxyGatewayModels.swift */,
+				DA02ABC02FD0025000B26791 /* ProxyTraffic.swift */,
 				C1CPA0502FD0030000B26789 /* CLIProxyClientKeyModels.swift */,
 				C1CPA0302FD0020000B26789 /* CLIProxyUpstreamCapability.swift */,
 				C1CPA0322FD0021000B26789 /* CLIProxyAuthImportPlanner.swift */,
@@ -671,6 +681,7 @@
 				A1F1A5C02F99008000A15674 /* GatewayRuntimeControl.swift */,
 				C1CPA0182FD000D000B26789 /* SubscriptionGatewayComponents.swift */,
 				C1CPA01A2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift */,
+				DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */,
 				C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */,
 				C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */,
 				C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */,
@@ -694,6 +705,7 @@
 				C1PM00012FB0000300B26789 /* ProxyManagementView+Toolbar.swift */,
 				C1PM00032FB0000300B26789 /* ProxyManagementView+List.swift */,
 				C1PM00052FB0000300B26789 /* ProxyManagementView+Detail.swift */,
+				DA02ABC02FD0025000B26794 /* ProxyTrafficBoard.swift */,
 				C1PM00072FB0000300B26789 /* ProxyManagementView+Card.swift */,
 				F9DC4A1479C740ED996962FC /* ProxyStatsView.swift */,
 				C1CX00022FB0000200B26789 /* CodexProxyManagementView.swift */,
@@ -957,6 +969,7 @@
                 C1CS00020000000000000001 /* ClaudeSubscriptionConnectionView.swift in Sources */,
                 C1CS00030000000000000001 /* ClaudeSubscriptionAccountActions.swift in Sources */,
 				C1CPA0012FD0001000B26789 /* CLIProxyGatewayModels.swift in Sources */,
+				DA02ABC12FD0025000B26791 /* ProxyTraffic.swift in Sources */,
 				C1CPA0032FD0002000B26789 /* CLIProxyPaths.swift in Sources */,
 				C1CPA0052FD0003000B26789 /* CLIProxyReleaseClient.swift in Sources */,
 				C1CPA0072FD0004000B26789 /* CLIProxyBinaryStore.swift in Sources */,
@@ -964,6 +977,7 @@
 				C1CPA00B2FD0006000B26789 /* SubscriptionGatewayView.swift in Sources */,
 				C1CPA0192FD000D000B26789 /* SubscriptionGatewayComponents.swift in Sources */,
 				C1CPA01B2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift in Sources */,
+				DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */,
 				C1CPA01D2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift in Sources */,
 				C1CPA0412FD0026000B26789 /* GatewayAccountListModels.swift in Sources */,
 				C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */,
@@ -981,6 +995,7 @@
 				C1CPA0352FD0022000B26789 /* CLIProxyGatewayManager+Import.swift in Sources */,
 				C1CPA0412FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift in Sources */,
 				DA01ABC12FD0025000B26791 /* CodexQuotaRouter.swift in Sources */,
+				DA02ABC12FD0025000B26792 /* GatewayTrafficMonitor.swift in Sources */,
 				C1CPA0512FD0030000B26789 /* CLIProxyClientKeyModels.swift in Sources */,
 				C1CPA0532FD0031000B26789 /* CLIProxyClientKeyStore.swift in Sources */,
 				C1CPA0552FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift in Sources */,
@@ -1105,6 +1120,7 @@
 				C1PM00022FB0000300B26789 /* ProxyManagementView+Toolbar.swift in Sources */,
 				C1PM00042FB0000300B26789 /* ProxyManagementView+List.swift in Sources */,
 				C1PM00062FB0000300B26789 /* ProxyManagementView+Detail.swift in Sources */,
+				DA02ABC12FD0025000B26794 /* ProxyTrafficBoard.swift in Sources */,
 				C1PM00082FB0000300B26789 /* ProxyManagementView+Card.swift in Sources */,
 				B3943D26F03B43809C53419E /* ProxyStatsView.swift in Sources */,
 				C1CX00012FB0000100B26789 /* CodexConfigManager.swift in Sources */,

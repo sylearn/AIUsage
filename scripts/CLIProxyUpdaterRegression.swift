@@ -13,6 +13,7 @@ nonisolated private struct NoopValidator: CLIProxyBinaryValidating {
 @main
 struct CLIProxyUpdaterRegression {
     static func main() async throws {
+        try testTraffic()
         try testReleaseSelection()
         try testVersionRules()
         try testClaudeCompatibilityAliasCanonicalization()
@@ -46,6 +47,37 @@ struct CLIProxyUpdaterRegression {
             try await testLatestOfficialReleaseEndToEnd()
         }
         print("CLIProxy updater regression passed")
+    }
+
+    private static func testTraffic() throws {
+        let source = Data(#"""
+        [
+          {"timestamp":"2026-11-04T12:34:56.123456+08:00","stream":true,"failed":false,"auth_index":"a1","auth_type":"apikey","source":"sample-secret-1234","api_key":"sample-client-5678","model":"real","alias":"requested","session_id":"private-session","latency_ms":1500,"ttft_ms":500,"tokens":{"output_tokens":100}},
+          {"timestamp":"2026-11-04T12:34:57Z","stream":true,"failed":false,"auth_index":"a2","auth_type":"oauth","session_id":"private-session","latency_ms":9500,"ttft_ms":500,"tokens":{"output_tokens":300}},
+          {"timestamp":"2026-11-04T12:34:59Z","stream":false,"failed":false,"auth_index":"unknown","latency_ms":800,"ttft_ms":1,"tokens":{"output_tokens":45}},
+          {"timestamp":"2026-11-04T12:35:00Z","stream":true,"failed":true,"auth_index":"a2","latency_ms":800,"ttft_ms":200,"tokens":{"output_tokens":80}}
+        ]
+        """#.utf8)
+        let key = try JSONDecoder().decode(CLIProxyOpenAICompatibleProvider.APIKeyEntry.self,
+            from: Data(#"{"api-key":"sample-secret-1234","auth-index":"a1"}"#.utf8))
+        let encoded = try JSONEncoder().encode(key)
+        try expect(!String(decoding: encoded, as: UTF8.self).contains("auth-index"), "read-only index must not be saved")
+        let rows = try GatewayTrafficDecoder.decode(source, channels: [
+            .init(index: key.authIndex, title: "Studio", key: key.apiKey),
+            .init(index: "a2", title: "Codex account", key: nil)
+        ], managedKey: "managed")
+        try expect(rows.count == 4, "decode queue timestamps")
+        try expect(rows[0].route == "Studio · ••••1234" && rows[1].route == "Codex account", "actual upstream by index")
+        try expect(rows[0].session != nil && rows[0].session == rows[1].session, "link same conversation")
+        try expect(rows[0].rate.value == 100 && rows[0].alias == "requested" && rows[0].model == "real", "first chunk excluded")
+        try expect(rows[2].rate.value == nil && rows[3].rate.value == nil && rows[2].route.hasPrefix("CPA #"), "unknown route, failed or non-stream request")
+        var rate = OutputRate()
+        for row in rows { rate.add(row.rate) }
+        try expect(rate.value == 40 && rate.samples == 2, "weighted speed")
+        let debug = String(reflecting: rows)
+        for secret in [key.apiKey, "sample-client-5678", "private-session"] {
+            try expect(!debug.contains(secret), "traffic records must not retain keys or session IDs")
+        }
     }
 
     private static func testReleaseSelection() throws {

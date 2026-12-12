@@ -1975,3 +1975,243 @@
 
 /* Views/SettingsView+MenuBarPins.swift */
 "AIUsage/Views/SettingsView+MenuBarPins.swift::Pinned order" = "Pinned order";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::After a request completes, inspect its account or masked key, first chunk and output speed. Select a conversation to follow changes across requests." = "After a request completes, inspect its account or masked key, first chunk and output speed. Select a conversation to follow changes across requests.";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::CPA stopped" = "CPA stopped";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Client → Model → Upstream" = "Client → Model → Upstream";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Collect" = "Collect";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Collecting consumes CPA’s usage queue, including in the background. Leave it off if another tool reads the queue. Only the latest 500 records are held in memory." = "Collecting consumes CPA’s usage queue, including in the background. Leave it off if another tool reads the queue. Only the latest 500 records are held in memory.";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Connecting" = "Connecting";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Counts reflect collected upstream attempts, including retries. No message content is stored." = "Counts reflect collected upstream attempts, including retries. No message content is stored.";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Freeze" = "Freeze";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Freeze the view while collection continues" = "Freeze the view while collection continues";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Frozen" = "Frozen";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Inspect channels, conversations and output speed" = "Inspect channels, conversations and output speed";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Off" = "Off";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Resume" = "Resume";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Retrying" = "Retrying";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Route activity" = "Route activity";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Updated " = "Updated ";
+
+/* Views/GatewayTrafficView.swift */
+"AIUsage/Views/GatewayTrafficView.swift::Usage queue unavailable. Check CPA version and management access. Retrying automatically." = "Usage queue unavailable. Check CPA version and management access. Retrying automatically.";
+
+/* Views/OpenCodeNodeAvailabilitySection.swift */
+"AIUsage/Views/OpenCodeNodeAvailabilitySection.swift::Local messages" = "Local messages";
+
+/* Views/OpenCodeNodeAvailabilitySection.swift */
+"AIUsage/Views/OpenCodeNodeAvailabilitySection.swift::Proxy requests" = "Proxy requests";
+
+/* Views/OpenCodeNodeStatsSection.swift */
+"AIUsage/Views/OpenCodeNodeStatsSection.swift::No usage yet" = "No usage yet";
+
+/* Views/OpenCodeNodeStatsSection.swift */
+"AIUsage/Views/OpenCodeNodeStatsSection.swift::Refresh statistics from opencode.db" = "Refresh statistics from opencode.db";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::API Error" = "API Error";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Auth Error" = "Auth Error";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Bad Request" = "Bad Request";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Billing" = "Billing";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Network" = "Network";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Not Found" = "Not Found";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Overloaded" = "Overloaded";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Permission" = "Permission";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Rate Limited" = "Rate Limited";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Request analysis" = "Request analysis";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Timeout" = "Timeout";
+
+/* Views/ProxyManagementView+Detail.swift */
+"AIUsage/Views/ProxyManagementView+Detail.swift::Too Large" = "Too Large";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift:: / nodes" = " / nodes";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Active" = "Active";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::All conversations" = "All conversations";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Avg TTFT" = "Avg TTFT";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache hit" = "Cache hit";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache read" = "Cache read";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache read / write" = "Cache read / write";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cache write" = "Cache write";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cancel" = "Cancel";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Channel" = "Channel";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Channel performance" = "Channel performance";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Clear" = "Clear";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Clear request history" = "Clear request history";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Clear request history?" = "Clear request history?";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Collapse" = "Collapse";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Conversation " = "Conversation ";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Cost" = "Cost";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Details" = "Details";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Est. cost" = "Est. cost";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Failed" = "Failed";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Failures" = "Failures";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Filter requests" = "Filter requests";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Follow this conversation" = "Follow this conversation";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Input" = "Input";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Last request · output speed" = "Last request · output speed";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Latest" = "Latest";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Model" = "Model";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Model availability" = "Model availability";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Model, route or conversation" = "Model, route or conversation";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::No matches" = "No matches";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::No usable stream timing or output" = "No usable stream timing or output";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Output" = "Output";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Output speed" = "Output speed";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Output tokens divided by time after the first chunk. The line shows the last 24 timed responses." = "Output tokens divided by time after the first chunk. The line shows the last 24 timed responses.";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Recent requests" = "Recent requests";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Requested → upstream" = "Requested → upstream";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Requests" = "Requests";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Reset" = "Reset";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Reset filters" = "Reset filters";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Route" = "Route";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Show more" = "Show more";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Success" = "Success";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Usage totals" = "Usage totals";
+
+/* Views/ProxyTrafficBoard.swift */
+"AIUsage/Views/ProxyTrafficBoard.swift::Waiting for the first completed request" = "Waiting for the first completed request";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Latest proxy request in the last five minutes. Missing stream timing shows —. For CPA, enable Route activity first." = "Latest proxy request in the last five minutes. Missing stream timing shows —. For CPA, enable Route activity first.";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Show latest output speed" = "Show latest output speed";
+
+/* Views/SubscriptionGatewayComponents.swift */
+"AIUsage/Views/SubscriptionGatewayComponents.swift::Traffic" = "Traffic";

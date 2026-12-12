@@ -72,6 +72,12 @@ nonisolated struct CLIProxyManagementClient: Sendable {
     let clientAPIKey: String
     var session: URLSession = .shared
 
+    func takeTraffic(channels: [GatewayTrafficDecoder.Channel]) async throws -> [ProxyTraffic] {
+        let data = try await requestData(method: "GET", path: "v0/management/usage-queue",
+            query: [URLQueryItem(name: "count", value: "100")], timeout: 6)
+        return try GatewayTrafficDecoder.decode(data, channels: channels, managedKey: clientAPIKey)
+    }
+
     func listAuthFiles() async throws -> [CLIProxyAuthFile] {
         let response: FilesResponse = try await request(method: "GET", path: "v0/management/auth-files")
         return response.files

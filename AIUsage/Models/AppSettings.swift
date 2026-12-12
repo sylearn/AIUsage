@@ -246,6 +246,7 @@ final class AppSettings: ObservableObject {
     }
 
     @Published var privacyMode = UserDefaults.standard.bool(forKey: "privacyMode")
+    @Published var showMenuBarOutputRate = UserDefaults.standard.bool(forKey: "showMenuBarOutputRate")
     @Published var reduceBackgroundWork = UserDefaults.standard.object(forKey: "reduceBackgroundWork") as? Bool ?? true
     @Published var statsFollowSidebar = UserDefaults.standard.bool(forKey: "statsFollowSidebar")
     var hiddenStatisticsSections: Set<String> { statsFollowSidebar ? hiddenSidebarSections : [] }
@@ -418,6 +419,7 @@ final class AppSettings: ObservableObject {
         $claudeDailyThreshold.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.claudeCodeDailyThreshold) }.store(in: &cancellables)
         $cnyExchangeRate.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.cnyExchangeRate) }.store(in: &cancellables)
         $privacyMode.dropFirst().sink { defaults.set($0, forKey: "privacyMode") }.store(in: &cancellables)
+        $showMenuBarOutputRate.dropFirst().sink { defaults.set($0, forKey: "showMenuBarOutputRate") }.store(in: &cancellables)
         $reduceBackgroundWork.dropFirst().sink { defaults.set($0, forKey: "reduceBackgroundWork") }.store(in: &cancellables)
         $statsFollowSidebar.dropFirst().sink { defaults.set($0, forKey: "statsFollowSidebar") }.store(in: &cancellables)
         $menuBarQuotaLayout.dropFirst().sink { defaults.set($0.rawValue, forKey: "menuBarQuotaLayout") }.store(in: &cancellables)

@@ -1005,10 +1005,23 @@ nonisolated struct CLIProxyOpenAICompatibleProvider: Codable, Equatable, Sendabl
     struct APIKeyEntry: Codable, Equatable, Sendable {
         let apiKey: String
         let proxyURL: String?
+        var authIndex: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case apiKey = "api-key"
             case proxyURL = "proxy-url"
+            case authIndex = "auth-index"
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.apiKey == rhs.apiKey && lhs.proxyURL == rhs.proxyURL
+        }
+
+        // auth-index 是 CPA 的只读运行标识，保存上游配置时不能写回。
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(apiKey, forKey: .apiKey)
+            try container.encodeIfPresent(proxyURL, forKey: .proxyURL)
         }
     }
 

@@ -334,6 +334,13 @@ extension SettingsView {
                 Text(L("Values only", "仅数值")).tag(MenuBarDisplayMode.metricOnly)
                 Text(L("Icons only", "仅图标")).tag(MenuBarDisplayMode.iconOnly)
             }
+            Toggle(L("Show latest output speed", "显示最近一次输出速率"), isOn: $settings.showMenuBarOutputRate)
+                .disabled(settings.menuBarDisplayMode == .iconOnly)
+            if settings.showMenuBarOutputRate {
+                Text(L("Latest proxy request in the last five minutes. Missing stream timing shows —. For CPA, enable Route activity first.",
+                       "显示近 5 分钟内最近一条代理请求的速率，缺少流式计时显示 —。CPA 需先开启路由实况采集。"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if settings.menuBarQuotaLayout == .active {
                 Text(L("Follows the signed-in CLI account, independent of pins. A managed Codex proxy takes precedence.", "跟随当前 CLI 登录账号，不受固定列表限制。Codex 代理接管时不显示其订阅账号。"))
                     .font(.caption).foregroundStyle(.secondary)

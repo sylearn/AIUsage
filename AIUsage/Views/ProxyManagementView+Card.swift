@@ -52,6 +52,7 @@ struct ConfigurationCardView: View, Equatable {
     let isSelected: Bool
     let statsRequests: Int
     let statsSuccessRate: Double
+    let recentRate: OutputRate?
     let lastRequestAt: Date?
     let connectivityState: ProxyConnectivityTestState?
 
@@ -87,6 +88,7 @@ struct ConfigurationCardView: View, Equatable {
         lhs.isSelected == rhs.isSelected &&
         lhs.statsRequests == rhs.statsRequests &&
         lhs.statsSuccessRate == rhs.statsSuccessRate &&
+        lhs.recentRate == rhs.recentRate &&
         lhs.lastRequestAt == rhs.lastRequestAt &&
         lhs.connectivityState == rhs.connectivityState
     }
@@ -203,6 +205,7 @@ struct ConfigurationCardView: View, Equatable {
                     consumerBadges
                 }
                 Spacer(minLength: 0)
+                TrafficBadge(rate: recentRate, expanded: isSelected)
             }
 
             HStack(spacing: 8) {

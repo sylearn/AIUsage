@@ -21,6 +21,7 @@ struct OpenCodeNodeCard: View, Equatable {
     /// opencode.db 节点归因聚合（请求数/费用/最后使用）；尚无用量时为 nil。
     let statsRequests: Int
     let statsCostUsd: Double
+    let recentRate: OutputRate?
     let lastRequestAt: Date?
     let connectivityState: ProxyConnectivityTestState?
 
@@ -51,6 +52,7 @@ struct OpenCodeNodeCard: View, Equatable {
         lhs.activationDisabled == rhs.activationDisabled &&
         lhs.statsRequests == rhs.statsRequests &&
         lhs.statsCostUsd == rhs.statsCostUsd &&
+        lhs.recentRate == rhs.recentRate &&
         lhs.lastRequestAt == rhs.lastRequestAt &&
         lhs.connectivityState == rhs.connectivityState
     }
@@ -76,7 +78,11 @@ struct OpenCodeNodeCard: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            protocolBadge
+            HStack {
+                protocolBadge
+                Spacer(minLength: 0)
+                TrafficBadge(rate: recentRate, expanded: isSelected)
+            }
 
             HStack(spacing: 8) {
                 Image(systemName: "line.3.horizontal")
