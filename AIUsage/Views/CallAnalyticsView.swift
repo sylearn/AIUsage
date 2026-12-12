@@ -25,9 +25,9 @@ struct CallAnalyticsView: View {
 
     var window: CallWindow { CallWindow(rawValue: windowRaw) ?? .month }
 
-    /// 被侧边栏隐藏的来源——「来源」分段隐藏其选项，「全部」聚合也排除它。
+    /// 仅在用户选择统计跟随侧边栏时，来源筛选和汇总才排除隐藏项。
     private var hiddenSources: Set<CallSourceKind> {
-        AgentVisibility.hiddenCallSources(hidden: appState.settings.hiddenSidebarSections)
+        AgentVisibility.hiddenCallSources(hidden: appState.settings.hiddenStatisticsSections)
     }
 
     /// 持久化选中的来源若其 agent 已被隐藏，则回退到「全部」（取消隐藏后自动恢复）。

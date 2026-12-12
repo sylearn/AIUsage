@@ -1783,3 +1783,195 @@
 
 /* Views/AgentToolLibraryView.swift */
 "tool_library.type" = "类型";
+
+/* AIUsageApp.swift */
+"AIUsage/AIUsageApp.swift::Exit Privacy Mode" = "退出隐私模式";
+
+/* AIUsageApp.swift */
+"AIUsage/AIUsageApp.swift::Privacy Mode" = "隐私模式";
+
+/* ViewModels/CLIProxyGatewayManager.swift */
+"AIUsage/ViewModels/CLIProxyGatewayManager.swift::Priority verification failed" = "CPA 优先级回读不一致";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Applies immediately to matching local OAuth accounts at default priority. The nearest quota reset or card expiry wins. No automatic redemption. Disabling restores managed priorities." = "立即生效。仅管理与本地订阅匹配、优先级为默认值的 OAuth 账号。额度重置和重置卡到期取较早者，不自动用卡。关闭后恢复托管优先级。";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Checking…" = "核对中…";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Codex · earliest deadline first" = "Codex 智能选号 · 先到期先用";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Could not verify priorities. Will retry." = "未能核验优先级，将自动重试。";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::No eligible account with fresh quota" = "暂无额度有效且身份匹配的可选账号";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Preferred: " = "优先：";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Recheck" = "重新核对";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Restore pending CPA startup" = "CPA 启动后恢复优先级";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Waiting for CPA" = "等待 CPA 启动";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Waiting for CPA account refresh" = "等待 CPA 账号刷新";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Waiting for local quota data" = "等待本地额度数据";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::card expires" = "重置卡到期";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::eligible" = "个可选";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::quota resets" = "额度重置";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::No visible reply" = "没有收到有效回复";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::Output limit reached before a visible reply" = "输出达到上限，未收到可见回复";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::Unexpected response format" = "返回格式与接口协议不符";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::Upstream returned an error" = "上游返回错误";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Check access or change the mapping. No models were removed." = "请检查模型权限或修改映射，现有配置已保留。";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Models missing from the latest catalog" = "上游目录不再列出以下在用模型";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Privacy mode" = "隐私模式";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Recheck" = "重新核对";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Show details" = "退出隐私模式";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Stale" = "旧数据";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Earliest quota reset or known card expiry" = "额度重置或已知重置卡到期时间最早";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Last success" = "上次成功";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::No successful refresh" = "暂无成功记录";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Refresh" = "刷新";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Refresh failed" = "刷新失败";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Refresh this account (remote: provider)" = "刷新该账号（远程模式刷新该服务商）";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Retry" = "重试";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Stale" = "已过期";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Switch failed: " = "切换失败：";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Switch · suggested" = "切换 · 推荐";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Updated" = "更新于";
+
+/* Views/MenuBarRows.swift */
+"AIUsage/Views/MenuBarRows.swift::Switch undone" = "已撤销切换";
+
+/* Views/MenuBarRows.swift */
+"AIUsage/Views/MenuBarRows.swift::Undo switch" = "撤销切换";
+
+/* Views/MenuBarView.swift */
+"AIUsage/Views/MenuBarView.swift::Exit privacy mode" = "退出隐私模式";
+
+/* Views/MenuBarView.swift */
+"AIUsage/Views/MenuBarView.swift::Privacy mode" = "隐私模式";
+
+/* Views/ProviderCard.swift */
+"AIUsage/Views/ProviderCard.swift::Refresh failed" = "刷新失败";
+
+/* Views/ProviderCard.swift */
+"AIUsage/Views/ProviderCard.swift::Stale" = "数据已过期";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Active accounts" = "跟随当前登录账号";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Cost only" = "仅费用";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Display" = "显示内容";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Exclude hidden apps from usage and call statistics" = "用量和调用统计排除侧边栏隐藏的应用";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Follows the signed-in CLI account, independent of pins. A managed Codex proxy takes precedence." = "跟随当前 CLI 登录账号，不受固定列表限制。Codex 代理接管时不显示其订阅账号。";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Group icons" = "紧凑 · 合并同类图标";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Icon and value" = "图标和数值";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Icons only" = "仅图标";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Individual" = "逐个显示";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Lowest per provider" = "每家只显示最低额度";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Metrics" = "显示指标";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Privacy mode · show anonymized overview" = "隐私模式 · 仅显示匿名概览";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Quota and cost" = "额度与费用";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Quota layout" = "额度布局";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Quota only" = "仅额度";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Reduce background work" = "减少后台资源占用";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Toggle with ⇧⌘P or the eye in the menu bar panel." = "按 ⇧⌘P 或点击菜单栏面板的眼睛图标开关。";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Values only" = "仅数值";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::When inactive, combine local scans and reduce analytics refreshes. Quota checks keep their interval." = "后台合并本地扫描、降低调用分析刷新频率，额度仍按设定间隔刷新。";
+
+/* Views/SettingsView+MenuBarPins.swift */
+"AIUsage/Views/SettingsView+MenuBarPins.swift::Pinned order" = "固定顺序";

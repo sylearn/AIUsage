@@ -51,7 +51,7 @@ nonisolated struct CLIProxyManagementClient: Sendable {
     }
     private struct AuthFileFieldsRequest: Encodable {
         let name: String
-        let note: String
+        let note: String?
         let priority: Int
     }
     private struct APICallRequest: Encodable {
@@ -165,12 +165,12 @@ nonisolated struct CLIProxyManagementClient: Sendable {
         )
     }
 
-    func patchAuthFileFields(name: String, note: String, priority: Int) async throws {
+    func patchAuthFileFields(name: String, note: String? = nil, priority: Int) async throws {
         try Self.validateAuthFileName(name)
         let body = try JSONEncoder().encode(
             AuthFileFieldsRequest(
                 name: name,
-                note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+                note: note?.trimmingCharacters(in: .whitespacesAndNewlines),
                 priority: priority
             )
         )

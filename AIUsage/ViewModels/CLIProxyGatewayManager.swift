@@ -216,6 +216,7 @@ final class CLIProxyGatewayManager: ObservableObject {
                     settings: settings.normalized
                 )
                 self?.refreshDistributionState()
+                CodexQuotaRouter.shared.runtimeChanged(running: state.isRunning)
             }
             .store(in: &accountProbeCancellables)
     }
@@ -856,7 +857,8 @@ final class CLIProxyGatewayManager: ObservableObject {
         switch response.statusCode {
         case 200..<300:
             guard let data = response.body.data(using: .utf8),
-                  (try? JSONSerialization.jsonObject(with: data)) != nil else {
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  !object.isEmpty, object["error"] == nil || object["error"] is NSNull else {
                 return .failed(
                     code: "upstream_invalid_response",
                     message: L("The account endpoint returned invalid data.", "账号接口返回了无法解析的数据。"),
@@ -1035,6 +1037,37 @@ final class CLIProxyGatewayManager: ObservableObject {
             await refreshModelCatalogAndDistribution(using: refreshClient)
             if let updateError { throw updateError }
         } catch { lastError = error.localizedDescription }
+    }
+
+    /// 与手工编辑互斥，只向 CPA 写优先级，不回写旧备注或整份认证数据。
+    func applyQuotaPriorities(_ changes: [String: Int], expected: [CLIProxyAuthFile], client: CLIProxyManagementClient,
+                              onApplied: (String, Int) -> Void) async throws {
+        guard !changes.isEmpty else { return }
+        guard !isManagingAccounts, runtime.state.isRunning else { throw CancellationError() }
+        isManagingAccounts = true
+        defer { isManagingAccounts = false }
+        // 读取卡片期间用户可能另行调整账号。写入前再检查，不覆盖手动修改。
+        let latest = try await client.listAuthFiles()
+        for name in changes.keys {
+            guard let before = expected.first(where: { $0.name == name }),
+                  let file = latest.first(where: { $0.name == name }),
+                  before.sameQuotaSource(as: file), before.priority == file.priority,
+                  before.disabled == file.disabled, before.unavailable == file.unavailable,
+                  before.status == file.status, before.nextRetryAfter == file.nextRetryAfter else {
+                throw CancellationError()
+            }
+        }
+        for (name, value) in changes.sorted(by: { $0.value < $1.value }) {
+            try Task.checkCancellation()
+            try await client.patchAuthFileFields(name: name, priority: value)
+            onApplied(name, value)
+        }
+        let fresh = try await client.listAuthFiles()
+        let updated = Dictionary(fresh.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        authFiles = authFiles.map { updated[$0.name] ?? $0 }
+        guard changes.allSatisfy({ updated[$0.key] != nil && (updated[$0.key]?.priority ?? 0) == $0.value }) else {
+            throw CLIProxyGatewayError.configuration(L("Priority verification failed", "CPA 优先级回读不一致"))
+        }
     }
 
     func updateAuthFileMetadata(_ file: CLIProxyAuthFile, note: String, priority: Int) async {
@@ -2860,7 +2893,12 @@ final class CLIProxyGatewayManager: ObservableObject {
         }
 
         let cpaFingerprint = try CLIProxyJSONFingerprint.hash(cpaData, requireObject: true)
-        let cpaSemantic = try? CLIProxyManagedAuthSafety.syncStabilityFingerprint(for: cpaData)
+        var cpaSemantic = try? CLIProxyManagedAuthSafety.syncStabilityFingerprint(for: cpaData)
+        if candidate.providerId == "codex", let baseline = record?.lastCopiedSemanticFingerprint ?? sourceSemantic,
+           cpaSemantic != baseline,
+           CodexQuotaRouter.shared.matchesPriorityBaseline(cpaData, name: name, baseline: baseline) {
+            cpaSemantic = baseline
+        }
         // 无本地记录时：用同步稳定性指纹（或全量）判断是否可认领已有 CPA 副本。
         let semanticAligned: Bool = {
             if let cpaSemantic, let sourceSemantic { return cpaSemantic == sourceSemantic }

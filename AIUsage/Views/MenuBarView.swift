@@ -25,15 +25,21 @@ struct MenuBarView: View {
             VStack(spacing: 0) {
                 menuBarHeader
                 Divider()
-                controlDeck
-                Divider()
-                quotaSection
+                if settings.privacyMode {
+                    ScrollView { PrivateQuotaList() }.frame(maxHeight: 440)
+                } else {
+                    controlDeck
+                    Divider()
+                    quotaSection
+                }
                 costTrackingSection
-                MenuBarRecentSessionsSection { openMainWindow(section: .sessions) }
+                if !settings.privacyMode {
+                    MenuBarRecentSessionsSection { openMainWindow(section: .sessions) }
+                }
                 Divider()
                 menuBarFooter
             }
-            if let track = openPanelTrack, isMenuBarTrackVisible(track) {
+            if !settings.privacyMode, let track = openPanelTrack, isMenuBarTrackVisible(track) {
                 trackPanelOverlay(track: track)
             }
         }
@@ -73,7 +79,10 @@ struct MenuBarView: View {
             !AgentVisibility.isProviderHidden($0.baseProviderId, hidden: hidden)
         }
         let hasCritical = providers.contains { $0.status == .error }
-        let hasWarning = providers.contains { ($0.remainingPercent ?? 100) < 35 }
+        let hasWarning = providers.contains {
+            ($0.remainingPercent ?? 100) < 35 ||
+                ($0.remainingPercent != nil && refreshCoordinator.isQuotaStale($0))
+        }
         if hasCritical { return .critical }
         if hasWarning { return .warning }
         if groups.isEmpty && !refreshCoordinator.isLoading { return .idle }
@@ -114,6 +123,17 @@ struct MenuBarView: View {
             }
 
             Spacer()
+
+            Button {
+                openPanelTrack = nil
+                activationMessage = nil
+                settings.privacyMode.toggle()
+            } label: {
+                Image(systemName: settings.privacyMode ? "eye.slash.fill" : "eye")
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain)
+            .help(settings.privacyMode ? L("Exit privacy mode", "退出隐私模式") : L("Privacy mode", "隐私模式"))
 
             Button {
                 refreshCoordinator.refreshAllProviders()
@@ -209,6 +229,7 @@ struct MenuBarView: View {
         let hidden = settings.hiddenSidebarSections
         let lowest = refreshCoordinator.providers
             .filter { !AgentVisibility.isProviderHidden($0.baseProviderId, hidden: hidden) }
+            .filter { !refreshCoordinator.isQuotaStale($0) }
             .compactMap(\.remainingPercent)
             .min()
         guard let lowest else { return nil }

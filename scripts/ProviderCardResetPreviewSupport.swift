@@ -38,6 +38,13 @@ enum DefaultsKey { static let displayCurrency = "fixture-unused-currency" }
 }
 
 @MainActor final class ProviderRefreshCoordinator: ObservableObject {
+    let settings = AppSettings.shared
+    func displayedQuota(for row: ProviderData) -> Double? { row.remainingPercent }
+    func hasFreshLocalQuota(_ row: ProviderData, now: Date) -> Bool { !isQuotaStale(row, now: now) }
+    func isQuotaStale(_ row: ProviderData, now: Date = Date()) -> Bool { row.status == .error }
+    func quotaRefreshFailed(_ row: ProviderData) -> Bool { row.status == .error }
+    func refreshProviderCard(_ row: ProviderData) { preconditionFailure("Fixture refresh disabled") }
+    func refreshProvider(_ id: String) { preconditionFailure("Fixture refresh disabled") }
     func refreshCodexAccountAfterReset(credentialId: String, identity: CodexAccountIdentity) async -> Bool {
         preconditionFailure("Fixture account refresh disabled")
     }

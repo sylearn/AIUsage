@@ -40,6 +40,13 @@ extension SettingsView {
 
             Divider()
 
+            Toggle(L("Privacy mode · show anonymized overview", "隐私模式 · 仅显示匿名概览"), isOn: $settings.privacyMode)
+            Text(L("Toggle with ⇧⌘P or the eye in the menu bar panel.", "按 ⇧⌘P 或点击菜单栏面板的眼睛图标开关。"))
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Toggle(L("Exclude hidden apps from usage and call statistics", "用量和调用统计排除侧边栏隐藏的应用"), isOn: $settings.statsFollowSidebar)
+            Divider()
+
             settingsBlock(
                 title: L("Display Currency", "显示货币"),
                 subtitle: L("Currency for cost display across the app.", "应用中费用显示的货币单位。")
@@ -226,6 +233,10 @@ extension SettingsView {
 
             Divider()
 
+            Toggle(L("Reduce background work", "减少后台资源占用"), isOn: $settings.reduceBackgroundWork)
+            Text(L("When inactive, combine local scans and reduce analytics refreshes. Quota checks keep their interval.", "后台合并本地扫描、降低调用分析刷新频率，额度仍按设定间隔刷新。"))
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
             settingsBlock(
                 title: L("Local token stats auto-refresh", "本地 Token 统计自动刷新"),
                 subtitle: L("Refresh interval for local Claude and Codex token stats (faster intervals available)", "本地 Claude 与 Codex Token 统计的刷新间隔（支持更短间隔）")
@@ -307,13 +318,35 @@ extension SettingsView {
             title: L("Menu Bar", "菜单栏"),
             subtitle: L("Configure what appears next to the menu bar icon.", "配置菜单栏图标旁显示的内容。")
         ) {
-            menuBarQuotaAccountsPicker
+            Picker(L("Metrics", "显示指标"), selection: $settings.menuBarMetricType) {
+                Text(L("Quota and cost", "额度与费用")).tag(MenuBarMetricType.both)
+                Text(L("Quota only", "仅额度")).tag(MenuBarMetricType.quota)
+                Text(L("Cost only", "仅费用")).tag(MenuBarMetricType.cost)
+            }
+            Picker(L("Quota layout", "额度布局"), selection: $settings.menuBarQuotaLayout) {
+                Text(L("Individual", "逐个显示")).tag(MenuBarQuotaLayout.individual)
+                Text(L("Group icons", "紧凑 · 合并同类图标")).tag(MenuBarQuotaLayout.compact)
+                Text(L("Active accounts", "跟随当前登录账号")).tag(MenuBarQuotaLayout.active)
+                Text(L("Lowest per provider", "每家只显示最低额度")).tag(MenuBarQuotaLayout.lowest)
+            }
+            Picker(L("Display", "显示内容"), selection: $settings.menuBarDisplayMode) {
+                Text(L("Icon and value", "图标和数值")).tag(MenuBarDisplayMode.iconAndMetric)
+                Text(L("Values only", "仅数值")).tag(MenuBarDisplayMode.metricOnly)
+                Text(L("Icons only", "仅图标")).tag(MenuBarDisplayMode.iconOnly)
+            }
+            if settings.menuBarQuotaLayout == .active {
+                Text(L("Follows the signed-in CLI account, independent of pins. A managed Codex proxy takes precedence.", "跟随当前 CLI 登录账号，不受固定列表限制。Codex 代理接管时不显示其订阅账号。"))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                menuBarQuotaAccountsPicker
+                menuBarPinOrder
+            }
 
             Divider()
 
             menuBarCostSourcesPicker
 
-            if totalPinnedCount > StatusBarItemView.recommendedMaxAccounts {
+            if settings.menuBarQuotaLayout == .individual, totalPinnedCount > StatusBarItemView.recommendedMaxAccounts {
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9))
                     Text(L(

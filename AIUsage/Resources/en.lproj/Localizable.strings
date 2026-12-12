@@ -1783,3 +1783,195 @@
 
 /* Views/AgentToolLibraryView.swift */
 "tool_library.type" = "Type";
+
+/* AIUsageApp.swift */
+"AIUsage/AIUsageApp.swift::Exit Privacy Mode" = "Exit Privacy Mode";
+
+/* AIUsageApp.swift */
+"AIUsage/AIUsageApp.swift::Privacy Mode" = "Privacy Mode";
+
+/* ViewModels/CLIProxyGatewayManager.swift */
+"AIUsage/ViewModels/CLIProxyGatewayManager.swift::Priority verification failed" = "Priority verification failed";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Applies immediately to matching local OAuth accounts at default priority. The nearest quota reset or card expiry wins. No automatic redemption. Disabling restores managed priorities." = "Applies immediately to matching local OAuth accounts at default priority. The nearest quota reset or card expiry wins. No automatic redemption. Disabling restores managed priorities.";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Checking…" = "Checking…";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Codex · earliest deadline first" = "Codex · earliest deadline first";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Could not verify priorities. Will retry." = "Could not verify priorities. Will retry.";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::No eligible account with fresh quota" = "No eligible account with fresh quota";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Preferred: " = "Preferred: ";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Recheck" = "Recheck";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Restore pending CPA startup" = "Restore pending CPA startup";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Waiting for CPA" = "Waiting for CPA";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Waiting for CPA account refresh" = "Waiting for CPA account refresh";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::Waiting for local quota data" = "Waiting for local quota data";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::card expires" = "card expires";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::eligible" = "eligible";
+
+/* ViewModels/CodexQuotaRouter.swift */
+"AIUsage/ViewModels/CodexQuotaRouter.swift::quota resets" = "quota resets";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::No visible reply" = "No visible reply";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::Output limit reached before a visible reply" = "Output limit reached before a visible reply";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::Unexpected response format" = "Unexpected response format";
+
+/* ViewModels/ProxyViewModel+ProxyServer.swift */
+"AIUsage/ViewModels/ProxyViewModel+ProxyServer.swift::Upstream returned an error" = "Upstream returned an error";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Check access or change the mapping. No models were removed." = "Check access or change the mapping. No models were removed.";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Models missing from the latest catalog" = "Models missing from the latest catalog";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Privacy mode" = "Privacy mode";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Recheck" = "Recheck";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Show details" = "Show details";
+
+/* Views/DashboardView.swift */
+"AIUsage/Views/DashboardView.swift::Stale" = "Stale";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Earliest quota reset or known card expiry" = "Earliest quota reset or known card expiry";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Last success" = "Last success";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::No successful refresh" = "No successful refresh";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Refresh" = "Refresh";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Refresh failed" = "Refresh failed";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Refresh this account (remote: provider)" = "Refresh this account (remote: provider)";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Retry" = "Retry";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Stale" = "Stale";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Switch failed: " = "Switch failed: ";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Switch · suggested" = "Switch · suggested";
+
+/* Views/MenuBarAccountRow.swift */
+"AIUsage/Views/MenuBarAccountRow.swift::Updated" = "Updated";
+
+/* Views/MenuBarRows.swift */
+"AIUsage/Views/MenuBarRows.swift::Switch undone" = "Switch undone";
+
+/* Views/MenuBarRows.swift */
+"AIUsage/Views/MenuBarRows.swift::Undo switch" = "Undo switch";
+
+/* Views/MenuBarView.swift */
+"AIUsage/Views/MenuBarView.swift::Exit privacy mode" = "Exit privacy mode";
+
+/* Views/MenuBarView.swift */
+"AIUsage/Views/MenuBarView.swift::Privacy mode" = "Privacy mode";
+
+/* Views/ProviderCard.swift */
+"AIUsage/Views/ProviderCard.swift::Refresh failed" = "Refresh failed";
+
+/* Views/ProviderCard.swift */
+"AIUsage/Views/ProviderCard.swift::Stale" = "Stale";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Active accounts" = "Active accounts";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Cost only" = "Cost only";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Display" = "Display";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Exclude hidden apps from usage and call statistics" = "Exclude hidden apps from usage and call statistics";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Follows the signed-in CLI account, independent of pins. A managed Codex proxy takes precedence." = "Follows the signed-in CLI account, independent of pins. A managed Codex proxy takes precedence.";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Group icons" = "Group icons";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Icon and value" = "Icon and value";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Icons only" = "Icons only";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Individual" = "Individual";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Lowest per provider" = "Lowest per provider";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Metrics" = "Metrics";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Privacy mode · show anonymized overview" = "Privacy mode · show anonymized overview";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Quota and cost" = "Quota and cost";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Quota layout" = "Quota layout";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Quota only" = "Quota only";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Reduce background work" = "Reduce background work";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Toggle with ⇧⌘P or the eye in the menu bar panel." = "Toggle with ⇧⌘P or the eye in the menu bar panel.";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::Values only" = "Values only";
+
+/* Views/SettingsView+Cards.swift */
+"AIUsage/Views/SettingsView+Cards.swift::When inactive, combine local scans and reduce analytics refreshes. Quota checks keep their interval." = "When inactive, combine local scans and reduce analytics refreshes. Quota checks keep their interval.";
+
+/* Views/SettingsView+MenuBarPins.swift */
+"AIUsage/Views/SettingsView+MenuBarPins.swift::Pinned order" = "Pinned order";

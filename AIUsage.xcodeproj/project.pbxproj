@@ -188,6 +188,7 @@
 		C1CPA0332FD0021000B26789 /* CLIProxyAuthImportPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0322FD0021000B26789 /* CLIProxyAuthImportPlanner.swift */; };
 		C1CPA0352FD0022000B26789 /* CLIProxyGatewayManager+Import.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0342FD0022000B26789 /* CLIProxyGatewayManager+Import.swift */; };
 		C1CPA0412FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */; };
+		DA01ABC12FD0025000B26791 /* CodexQuotaRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */; };
 				C1CPA0572FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */; };
 		C1CPA0552FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */; };
 		C1CPA0532FD0031000B26789 /* CLIProxyClientKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0522FD0031000B26789 /* CLIProxyClientKeyStore.swift */; };
@@ -423,6 +424,7 @@
 		C1CPA0322FD0021000B26789 /* CLIProxyAuthImportPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyAuthImportPlanner.swift; sourceTree = "<group>"; };
 		C1CPA0342FD0022000B26789 /* CLIProxyGatewayManager+Import.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyGatewayManager+Import.swift"; sourceTree = "<group>"; };
 		C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyGatewayManager+SubscriptionBridge.swift"; sourceTree = "<group>"; };
+		DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodexQuotaRouter.swift"; sourceTree = "<group>"; };
 				C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionGatewayClientKeysPane.swift"; sourceTree = "<group>"; };
 		C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionGatewaySettingsRuntimePane.swift"; sourceTree = "<group>"; };
 		C1CPA0522FD0031000B26789 /* CLIProxyClientKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyClientKeyStore.swift"; sourceTree = "<group>"; };
@@ -519,6 +521,7 @@
 				C1CPA0082FD0005000B26789 /* CLIProxyGatewayManager.swift */,
 				C1CPA0342FD0022000B26789 /* CLIProxyGatewayManager+Import.swift */,
 				C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */,
+				DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */,
 				A2B3C4D12F96001000A15674 /* ClaudeSettingsManager.swift */,
 				C1CX00002FB0000100B26789 /* CodexConfigManager.swift */,
 				C1NP00022F9C000200A15674 /* NodeProfileStore.swift */,
@@ -977,6 +980,7 @@
 				C1CPA0332FD0021000B26789 /* CLIProxyAuthImportPlanner.swift in Sources */,
 				C1CPA0352FD0022000B26789 /* CLIProxyGatewayManager+Import.swift in Sources */,
 				C1CPA0412FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift in Sources */,
+				DA01ABC12FD0025000B26791 /* CodexQuotaRouter.swift in Sources */,
 				C1CPA0512FD0030000B26789 /* CLIProxyClientKeyModels.swift in Sources */,
 				C1CPA0532FD0031000B26789 /* CLIProxyClientKeyStore.swift in Sources */,
 				C1CPA0552FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift in Sources */,
@@ -1342,7 +1346,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.17.0;
+				MARKETING_VERSION = 0.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1374,7 +1378,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.17.0;
+				MARKETING_VERSION = 0.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

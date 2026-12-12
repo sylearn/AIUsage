@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Combine
 import os.log
 import QuotaBackend
@@ -25,12 +26,89 @@ final class ProviderRefreshCoordinator: ObservableObject {
     @Published var providerRefreshTimes: [String: Date] = [:]
     @Published var accountRefreshTimes: [String: Date] = [:]
 
+    let codexQuotaDidRefresh = PassthroughSubject<Void, Never>()
+
+    /// 只缓存展示用的上次成功值，不把失败结果改成健康，也不把旧额度用于选号。
+    private struct QuotaSnapshot: Equatable {
+        let identity: String?
+        let percent: Double?
+        let timestamp: Date?
+        var failed: Bool
+    }
+    @Published private var quotaSnapshots: [String: QuotaSnapshot] = [:]
+
+    private func quotaKey(_ provider: ProviderData) -> String {
+        let scope = settings.backendMode == "local" ? "local" : settings.remoteBaseURL
+        // 查询失败可能仅返回凭据 ID。保留其旧值，但凭据更换工作区时不得串号。
+        let identity = extractCredentialId(from: provider.id) == nil ? codexResetIdentity(provider) : nil
+        return scope + ":" + provider.id + ":" + (identity ?? "")
+    }
+
+    private func quotaSnapshot(for provider: ProviderData) -> QuotaSnapshot? {
+        guard let cached = quotaSnapshots[quotaKey(provider)] else { return nil }
+        if let current = codexResetIdentity(provider), let previous = cached.identity, current != previous { return nil }
+        return cached
+    }
+
+    private func recordQuotaRefresh(_ result: ProviderRefreshResult, providerID: String? = nil, credential: String? = nil) {
+        if let providerID, !providers.contains(where: { $0.baseProviderId == providerID && $0.category != ProviderCategory.localCost }) { return }
+        var next = quotaSnapshots
+        let successes = Set(result.refreshedProviders.map(quotaKey))
+        if providerID == nil {
+            let visible = Set(providers.map(quotaKey))
+            next = next.filter { visible.contains($0.key) }
+        }
+        for row in providers where row.category != ProviderCategory.localCost {
+            if let providerID, row.baseProviderId != providerID { continue }
+            if let credential, credentialID(for: row) != credential { continue }
+            let id = quotaKey(row)
+            if successes.contains(id), row.status != .error {
+                next[id] = QuotaSnapshot(identity: codexResetIdentity(row), percent: row.remainingPercent,
+                    timestamp: row.fetchedAt.flatMap(SharedFormatters.parseISO8601) ?? result.refreshedAt, failed: false)
+            } else if let previous = quotaSnapshot(for: row), let started = result.refreshedAt,
+                      let date = previous.timestamp, date > started, row.status != .error {
+                continue // 期间有更新的单账号刷新
+            } else {
+                var previous = quotaSnapshot(for: row) ?? QuotaSnapshot(identity: codexResetIdentity(row), percent: nil, timestamp: nil, failed: true)
+                previous.failed = true
+                next[id] = previous
+            }
+        }
+        if next != quotaSnapshots { quotaSnapshots = next }
+        if providerID == nil || providerID == "codex" { codexQuotaDidRefresh.send() }
+    }
+
+    func displayedQuota(for provider: ProviderData) -> Double? {
+        let snapshot = quotaSnapshot(for: provider)
+        if provider.status == .error || snapshot?.failed == true { return snapshot?.percent }
+        return provider.remainingPercent
+    }
+
+    func quotaRefreshFailed(_ provider: ProviderData) -> Bool {
+        provider.status == .error || quotaSnapshot(for: provider)?.failed == true
+    }
+
+    func hasFreshLocalQuota(_ provider: ProviderData, now: Date) -> Bool {
+        settings.backendMode == "local" && quotaSnapshot(for: provider)?.failed == false && !isQuotaStale(provider, now: now)
+    }
+
+    func isQuotaStale(_ provider: ProviderData, now: Date = Date()) -> Bool {
+        guard !quotaRefreshFailed(provider), let last = accountRefreshDate(for: provider) else { return true }
+        let limit = settings.autoRefreshInterval > 0 ? max(120, settings.autoRefreshInterval * 2) : 1800
+        return now.timeIntervalSince(last) > Double(limit)
+    }
+
     var codexResetRefreshFence = CodexResetRefreshFence()
 
     let engine = ProviderEngine()
     private var refreshTimer: Timer?
     private var claudeCodeRefreshTimer: Timer?
     private var callAnalyticsSyncTimer: Timer?
+    private var lastLocalScan = Date.distantPast
+    private var lastAnalyticsScan = Date.distantPast
+    private var localScanRunning = false
+    private var analyticsRunning = false
+    private var conservingResources: Bool { settings.reduceBackgroundWork && !NSApp.isActive }
     private var isCodexFullHistoryRefreshInProgress = false
 
     /// Used by toolbar / menu bar "Refresh All" buttons to decide between the
@@ -90,6 +168,7 @@ final class ProviderRefreshCoordinator: ObservableObject {
             refreshTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(settings.autoRefreshInterval), repeats: true) { [weak self] _ in
                 self?.refreshAllProviders()
             }
+            refreshTimer?.tolerance = min(15, Double(normalized) * 0.05)
         }
     }
 
@@ -102,8 +181,11 @@ final class ProviderRefreshCoordinator: ObservableObject {
 
         if settings.claudeCodeRefreshInterval > 0 {
             claudeCodeRefreshTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(settings.claudeCodeRefreshInterval), repeats: true) { [weak self] _ in
-                self?.refreshLocalTokenStatsOnly()
+                guard let self, !self.isRefreshingAllProviders,
+                      !self.conservingResources || Date().timeIntervalSince(self.lastLocalScan) >= 110 else { return }
+                self.refreshLocalTokenStatsOnly()
             }
+            claudeCodeRefreshTimer?.tolerance = min(10, Double(normalized) * 0.1)
         }
     }
 
@@ -116,13 +198,19 @@ final class ProviderRefreshCoordinator: ObservableObject {
 
         if settings.autoRefreshInterval > 0 {
             callAnalyticsSyncTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(settings.autoRefreshInterval), repeats: true) { [weak self] _ in
-                self?.syncCallAnalytics()
+                guard let self, !self.conservingResources || Date().timeIntervalSince(self.lastAnalyticsScan) >= 870 else { return }
+                self.syncCallAnalytics()
             }
+            callAnalyticsSyncTimer?.tolerance = min(30, Double(normalized) * 0.1)
         }
     }
 
     private func syncCallAnalytics() {
+        guard !analyticsRunning else { return }
+        analyticsRunning = true
+        lastAnalyticsScan = Date()
         Task {
+            defer { analyticsRunning = false }
             await CallAnalyticsEngine.shared.syncToday()
         }
     }
@@ -140,6 +228,12 @@ final class ProviderRefreshCoordinator: ObservableObject {
 
     func refreshLocalTokenStatsOnly() {
         Task { @MainActor in
+            guard !localScanRunning else { return }
+            let active = ["claude", "codex-cost", "opencode", "antigravity-cost"].filter(selectedProviderIds().contains)
+            guard !active.isEmpty else { return }
+            localScanRunning = true
+            lastLocalScan = Date()
+            defer { localScanRunning = false }
             // Claude（及 Codex 代理轨）统计读取代理用量永久归档；先把待写入的脏日期
             // 入档落盘（异步等待后台写盘完成），确保引擎随后读到的归档反映最新请求。
             await ProxyViewModel.shared.flushPersistenceAsync()
@@ -147,11 +241,10 @@ final class ProviderRefreshCoordinator: ObservableObject {
             // hold up Claude's refresh. Each call goes through
             // `refreshingProviderIDs` so concurrent refreshes of the same
             // provider still deduplicate inside `refreshProviderNow`.
-            let active = ["claude", "codex-cost", "opencode", "antigravity-cost"].filter(selectedProviderIds().contains)
             await withTaskGroup(of: Void.self) { group in
                 for providerId in active {
-                    group.addTask { @MainActor [weak self] in
-                        await self?.refreshProviderNow(providerId)
+                    group.addTask { @MainActor in
+                        await self.refreshProviderNow(providerId)
                     }
                 }
             }
@@ -218,6 +311,7 @@ final class ProviderRefreshCoordinator: ObservableObject {
         defer { refreshingProviderIDs.remove(providerId) }
         errorMessage = nil
         let result = await fetchSingleProvider(providerId)
+        recordQuotaRefresh(result, providerID: providerId)
         completeProviderRefresh(providerId: providerId, result: result)
         errorMessage = result.userMessage
     }
@@ -234,6 +328,7 @@ final class ProviderRefreshCoordinator: ObservableObject {
             credentialId: credentialId,
             providerId: providerId
         )
+        recordQuotaRefresh(result, providerID: providerId, credential: credentialId)
         completeAccountRefresh(refreshKey: refreshKey, result: result)
         errorMessage = result.userMessage
     }
@@ -247,6 +342,7 @@ final class ProviderRefreshCoordinator: ObservableObject {
         codexResetRefreshFence.invalidate(key)
         defer { codexResetRefreshFence.invalidate(key) }
         let result = await fetchAccountByCredential(credentialId: credentialId, providerId: "codex", expectedCodexIdentity: key)
+        recordQuotaRefresh(result, providerID: "codex", credential: credentialId)
         completeAccountRefresh(refreshKey: accountRefreshKey(providerId: "codex", credentialId: credentialId), result: result)
         return result.shouldUpdateTimestamps
     }
@@ -288,6 +384,8 @@ final class ProviderRefreshCoordinator: ObservableObject {
             result = await fetchDashboardRemote(showMessageOnFailure: providers.isEmpty)
         }
 
+        if result.refreshedProviders.contains(where: { $0.category == ProviderCategory.localCost }) { lastLocalScan = Date() }
+        recordQuotaRefresh(result)
         completeGlobalRefresh(result)
         errorMessage = result.userMessage
         isLoading = false
@@ -477,6 +575,8 @@ final class ProviderRefreshCoordinator: ObservableObject {
     }
 
     func accountRefreshDate(for provider: ProviderData) -> Date? {
+        if let snapshot = quotaSnapshot(for: provider) { return snapshot.timestamp }
+        guard provider.status != .error else { return nil }
         for key in accountRefreshKeys(for: provider) {
             if let refreshedAt = accountRefreshTimes[key] {
                 return refreshedAt

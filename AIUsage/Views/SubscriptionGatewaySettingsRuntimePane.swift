@@ -48,6 +48,7 @@ struct SubscriptionGatewaySettingsRuntimePane: View {
                         VStack(alignment: .leading, spacing: 0) {
                             groupLabel(L("Account picking", "账号选择"))
                             compactPickerRow
+                            CodexQuotaRoutingControl().padding(.horizontal, 14).padding(.bottom, 10)
                             Text(L(
                                 "Fill first keeps using one available account until it cools down, then moves on. Round robin spreads requests.",
                                 "优先用满：一直打同一个可用号，额度冷却后再换下一个。轮询：请求分散到各账号。"

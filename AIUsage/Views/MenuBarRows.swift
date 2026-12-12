@@ -13,13 +13,45 @@ struct MenuBarProviderSection: View {
     @Binding var activationMessage: String?
     @Binding var activationSuccess: Bool
     @EnvironmentObject var appState: AppState
+    @EnvironmentObject private var activation: ProviderActivationManager
+    @EnvironmentObject private var refresh: ProviderRefreshCoordinator
+    @ObservedObject private var credits = CodexResetCreditsCoordinator.shared
+    @State private var lastSwitch: (from: String, to: String)?
+
     @Environment(\.colorScheme) private var colorScheme
 
     private var accentColor: Color {
         MenuBarColors.accent(for: group.providerId)
     }
 
+    private var managed: Bool { group.providerId == "codex" && (codexProxyActive || codexGlobalProxyManaged) }
+
+    // CLI 只提供建议。复用已读取的卡片，不在展开菜单时批量请求明细。
+    private func suggestedAccount(now: Date) -> String? {
+        guard group.providerId == "codex", !managed, group.accounts.count > 1,
+              refresh.settings.backendMode == "local" else { return nil }
+        let choices = group.accounts.compactMap { entry -> CodexRoutingCandidate? in
+            guard let row = entry.liveProvider, refresh.hasFreshLocalQuota(row, now: now),
+                  let credential = refresh.credentialID(for: row) else { return nil }
+            let target = CodexResetCreditsCoordinator.Target(
+                identity: .init(accountId: row.accountId, userId: row.workspaceUserId),
+                credentialID: credential, label: "", isLocal: true)
+            let state = credits.state(for: target)
+            let expiry = !state.listFailed && !state.refreshFailed && state.countInvalidatedAt == nil && !state.isConsuming
+                && !state.isRefreshing && state.errorCode != "reset_ambiguous"
+                && (credits.availableCount(for: target, summaryCount: row.codexResetCreditsAvailableCount, summaryFetchedAt: row.fetchedAt) ?? 0) > 0
+                && now.timeIntervalSince(state.listFetchedAt ?? .distantPast) <= 900
+                ? state.list?.sortedCredits.first(where: { credits.canConsume($0, for: target) })?.expirationDate : nil
+            return CodexRoutingCandidate(id: entry.id, remaining: row.remainingPercent,
+                windows: row.windows.map { ($0.remainingPercent, $0.resetAt.flatMap(SharedFormatters.parseISO8601)) },
+                nextReset: row.nextResetAt.flatMap(SharedFormatters.parseISO8601), creditExpiry: expiry, now: now)
+        }
+        return choices.min(by: CodexRoutingCandidate.preferred)?.id
+    }
+
     var body: some View {
+        let current = managed ? nil : group.accounts.first(where: activation.isActiveAccount)
+        let suggested = suggestedAccount(now: Date())
         VStack(alignment: .leading, spacing: 0) {
             sectionHeader
                 .padding(.horizontal, 10)
@@ -34,7 +66,9 @@ struct MenuBarProviderSection: View {
                     codexProxyActive: codexProxyActive,
                     codexGlobalProxyManaged: codexGlobalProxyManaged,
                     activationMessage: $activationMessage,
-                    activationSuccess: $activationSuccess
+                    activationSuccess: $activationSuccess,
+                    recommended: suggested == entry.id,
+                    onActivated: { lastSwitch = current.map { ($0.id, entry.id) } }
                 )
                 .environmentObject(appState)
             }
@@ -66,6 +100,22 @@ struct MenuBarProviderSection: View {
 
             Spacer()
 
+            if !managed, let change = lastSwitch,
+               group.accounts.contains(where: { $0.id == change.to && activation.isActiveAccount($0) }),
+               let previous = group.accounts.first(where: { $0.id == change.from }), activation.canSwitch(to: previous) {
+                Button(L("Undo switch", "撤销切换")) {
+                    do {
+                        try activation.activateAccount(entry: previous)
+                        lastSwitch = nil
+                        activationSuccess = true
+                        activationMessage = L("Switch undone", "已撤销切换")
+                    } catch {
+                        activationSuccess = false
+                        activationMessage = SensitiveDataRedactor.redactedMessage(for: error)
+                    }
+                }
+                .font(.caption).buttonStyle(.borderless)
+            }
             if let channel = group.channel {
                 Text(channel.uppercased())
                     .font(.system(size: 8, weight: .bold, design: .monospaced))

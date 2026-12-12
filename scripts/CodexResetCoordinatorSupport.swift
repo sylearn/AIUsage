@@ -60,6 +60,7 @@ final class AppSettings: ObservableObject {
     func isProviderHidden(_ provider: ProviderData) -> Bool { false }
     func currentProviderMatchingRefresh(_ provider: ProviderData) -> ProviderData? { providers.first { $0.id == provider.id } }
     func accountRefreshKey(providerId: String, credentialId: String) -> String { "\(providerId):\(credentialId)" }
+    func recordQuotaRefresh(_ result: ProviderRefreshResult, providerID: String, credential: String) {}
     func completeAccountRefresh(refreshKey: String, result: ProviderRefreshResult) {}
     // 不扫描真实账号；fixture 每个原生身份只提供一个候选结果。
     func syncUnifiedManagedAccounts(for providerIds: [String]) async {}

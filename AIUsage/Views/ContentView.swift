@@ -6,6 +6,7 @@ struct ContentView: View {
     @EnvironmentObject var sparkle: SparkleController
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var preferences = AppSettings.shared
     @ObservedObject private var proxyVM = ProxyViewModel.shared
     private var sectionBinding: Binding<AppSection> {
         Binding(
@@ -111,6 +112,26 @@ struct ContentView: View {
     }
 
     var body: some View {
+        Group {
+            if preferences.privacyMode {
+                DashboardView()
+            } else {
+                navigation
+            }
+        }
+        .task { await appState.performStartupFlowIfNeeded() }
+        .task { sparkle.startLaunchUpdateProbeIfNeeded() }
+        .task { StatsPageModel.shared.start() }
+        .onAppear {
+            appState.registerMainWindowPresenter { section in
+                appState.selectedSection = section
+                openWindow(id: AppState.mainWindowID)
+                DispatchQueue.main.async { appState.bringMainWindowToFront() }
+            }
+        }
+    }
+
+    private var navigation: some View {
         NavigationSplitView {
             List(selection: sectionBinding) {
                 ForEach(visiblePrimaryTop) { navRow($0) }
@@ -207,25 +228,6 @@ struct ContentView: View {
         }
         .tint(AppAccent.control(colorScheme))
         .background(AppSurface.page(colorScheme).ignoresSafeArea())
-        .task {
-            await appState.performStartupFlowIfNeeded()
-        }
-        .task {
-            sparkle.startLaunchUpdateProbeIfNeeded()
-        }
-        .task {
-            // 用量统计管线随主窗口启动：后台预先算好结果，首次点进「用量统计」无需等待。
-            StatsPageModel.shared.start()
-        }
-        .onAppear {
-            appState.registerMainWindowPresenter { section in
-                appState.selectedSection = section
-                openWindow(id: AppState.mainWindowID)
-                DispatchQueue.main.async {
-                    appState.bringMainWindowToFront()
-                }
-            }
-        }
         .sheet(item: $appState.providerPickerMode) { mode in
             ProviderPickerView(mode: mode)
                 .environmentObject(appState)

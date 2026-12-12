@@ -71,13 +71,55 @@ final class ModelAutoSyncCoordinator: ObservableObject {
     private static let tick: UInt64 = 15 * 60 * 1_000_000_000
 
     private var loopTask: Task<Void, Never>?
-    private var state: StateFile
+    @Published private var state: StateFile
     /// 单次运行内的上游列表缓存：同一上游（如提供商与独立节点指向同一地址）只请求一次。
     private var upstreamCache: [FetchSpec: Result<[String], Error>] = [:]
 
     private init() {
         state = Self.loadState()
         lastRunAt = state.lastRunAt
+    }
+
+    struct RouteWarning: Identifiable {
+        let id: String
+        let name: String
+        let missing: [String]
+        let section: AppSection
+    }
+
+    /// 仅比较同一上游成功返回的非空目录。首次没有列出的自定义别名不能据此判为下架。
+    var routeWarnings: [RouteWarning] {
+        guard state.entries.values.contains(where: { $0.missingModels?.isEmpty == false }) else { return [] }
+        var warnings: [RouteWarning] = []
+        func check(_ target: Target, name: String, linked: String?, overrides: Set<String>?,
+                   models: [String], section: AppSection) {
+            var catalog = target
+            if let linked, linkedProvider(linked) != nil,
+               overrides?.contains(APIProviderSharedKey.models) != true {
+                catalog = .provider(linked)
+            }
+            guard let entry = state.entries[catalog.stateKey], let absent = entry.missingModels,
+                  !absent.isEmpty, fetchSpec(for: catalog)?.upstreamIdentity == entry.upstreamIdentity else { return }
+            let missing = Set(models.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }).intersection(absent)
+            guard !missing.isEmpty else { return }
+            warnings.append(.init(id: target.stateKey, name: name, missing: missing.sorted(), section: section))
+        }
+        for profile in NodeProfileStore.shared.profiles {
+            let meta = profile.metadata
+            let proxy = meta.proxy
+            let mapping = proxy.modelMapping
+            let models = meta.nodeType.isCodex ? [mapping.bigModel.name, proxy.defaultModel] :
+                [proxy.defaultModel, mapping.bigModel.name, mapping.middleModel.name, mapping.smallModel.name]
+            check(.profile(profile.id), name: meta.name, linked: meta.linkedProviderId,
+                  overrides: meta.overriddenKeys, models: models,
+                  section: meta.nodeType.isCodex ? .codexProxyManagement : .proxyManagement)
+        }
+        for node in OpenCodeNodeStore.shared.nodes {
+            check(.openCode(node.id), name: node.displayName, linked: node.linkedProviderId,
+                  overrides: node.overriddenKeys, models: [node.defaultModel, node.effectiveDefaultModel ?? ""],
+                  section: .opencodeManagement)
+        }
+        return warnings
     }
 
     // MARK: - Scheduling
@@ -547,6 +589,7 @@ final class ModelAutoSyncCoordinator: ObservableObject {
         let entry = StateFile.Entry(
             upstreamIdentity: spec.upstreamIdentity,
             knownModels: known.union(upstream).sorted(),
+            missingModels: upstream.isEmpty ? previous?.missingModels : known.subtracting(upstream).sorted(),
             lastSyncedAt: Date()
         )
         return BaselineDecision(newModels: newModels, isFirstSync: isFirstSync, entry: entry)
@@ -635,6 +678,7 @@ final class ModelAutoSyncCoordinator: ObservableObject {
         struct Entry: Codable {
             var upstreamIdentity: String
             var knownModels: [String]
+            var missingModels: [String]?
             var lastSyncedAt: Date?
         }
 

@@ -1,23 +1,16 @@
 import SwiftUI
+import Combine
 import QuotaBackend
 
-// MARK: - Status Bar Item View
-// Displays provider icons + quota/cost metrics in the macOS menu bar.
-// Embedded via NSHostingView in AppDelegate.setupMenuBar().
+private struct StatusBarMetrics {
+    let appState = AppState.shared
+    let settings = AppSettings.shared
 
-struct StatusBarItemView: View {
-    @ObservedObject var appState: AppState
-    @ObservedObject var refreshCoordinator: ProviderRefreshCoordinator
-    @ObservedObject var settings: AppSettings
-
-    static let recommendedMaxAccounts = 4
-
-    private var displayMode: MenuBarDisplayMode { settings.menuBarDisplayMode }
     private var metricType: MenuBarMetricType { settings.menuBarMetricType }
     private var pinnedQuotaIds: Set<String> { settings.menuBarPinnedQuotaAccountIds }
     private var pinnedCostIds: Set<String> { settings.menuBarPinnedCostSourceIds }
 
-    private var items: [StatusBarMetricItem] {
+    var items: [StatusBarMetricItem] {
         var result: [StatusBarMetricItem] = []
 
         if metricType.showsQuota {
@@ -33,6 +26,8 @@ struct StatusBarItemView: View {
     private var quotaItems: [StatusBarMetricItem] {
         let hidden = settings.hiddenSidebarSections
         let groups = appState.providerAccountGroups
+        let layout = settings.menuBarQuotaLayout
+        guard layout == .active || !pinnedQuotaIds.isEmpty else { return [] }
         var all: [StatusBarMetricItem] = []
 
         for group in groups {
@@ -42,19 +37,43 @@ struct StatusBarItemView: View {
                     providerId: group.providerId,
                     category: entry.liveProvider?.category
                 ) else { continue }
-                guard let quota = entry.liveProvider?.remainingPercent else { continue }
+                if layout == .active {
+                    guard appState.isActiveAccount(entry) else { continue }
+                    if group.providerId == "codex",
+                       GlobalProxyManager.codex.isEnabled || ProxyViewModel.shared.activatedId(isCodex: true) != nil { continue }
+                } else if !pinnedQuotaIds.contains(entry.id) { continue }
+                guard let provider = entry.liveProvider,
+                      let quota = appState.refreshCoordinator.displayedQuota(for: provider) else { continue }
 
                 all.append(StatusBarMetricItem(
                     id: entry.id,
                     providerId: group.providerId,
-                    kind: .quota(quota),
+                    kind: .quota(quota, stale: appState.refreshCoordinator.isQuotaStale(provider)),
                     icon: nil
                 ))
             }
         }
 
-        if pinnedQuotaIds.isEmpty { return [] }
-        return all.filter { pinnedQuotaIds.contains($0.id) }
+        let order = settings.menuBarQuotaOrder
+        all.sort { (order.firstIndex(of: $0.id) ?? Int.max) < (order.firstIndex(of: $1.id) ?? Int.max) }
+        guard layout == .compact || layout == .lowest else { return all }
+        var seen = Set<String>()
+        var result: [StatusBarMetricItem] = []
+        for first in all where seen.insert(first.providerId).inserted {
+            let group = all.filter { $0.providerId == first.providerId }
+            if layout == .lowest {
+                if let lowest = group.min(by: { $0.kind.sortQuota < $1.kind.sortQuota }) { result.append(lowest) }
+            } else if settings.menuBarDisplayMode == .iconOnly {
+                result.append(first)
+            } else {
+                result += group.enumerated().map { offset, item in
+                    var row = item
+                    row.continuesGroup = offset > 0
+                    return row
+                }
+            }
+        }
+        return result
     }
 
     private var costItems: [StatusBarMetricItem] {
@@ -94,8 +113,8 @@ struct StatusBarItemView: View {
             let hasValue = config.metric == .cost ? stats.cost > 0 : stats.tokens > 0
             if hasValue {
                 let kind: StatusBarMetricItem.Kind = config.metric == .cost
-                    ? .cost(stats.cost)
-                    : .tokens(stats.tokens)
+                    ? .cost(formatCurrencyCompact(stats.cost))
+                    : .tokens(formatCompactNumber(Double(stats.tokens)))
                 all.append(StatusBarMetricItem(
                     id: "proxy-stats",
                     providerId: "proxy",
@@ -118,11 +137,58 @@ struct StatusBarItemView: View {
         }
         guard let period else { return nil }
         switch config.metric {
-        case .cost:   return .cost(period.usd)
+        case .cost:   return .cost(formatCurrencyCompact(period.usd))
         case .tokens:
             guard let tokens = period.tokens else { return nil }
-            return .tokens(tokens)
+            return .tokens(formatCompactNumber(Double(tokens)))
         }
+    }
+}
+
+struct StatusBarItemView: View, Equatable {
+    static let recommendedMaxAccounts = 4
+
+    private let items: [StatusBarMetricItem]
+    private let displayMode: MenuBarDisplayMode
+    private let colorScheme: ColorScheme
+
+    /// 每块屏幕由原生按钮按同一份内容自动排版，不把某块屏幕的按钮宽度带入内容测量。
+    static func bind(to button: NSStatusBarButton) -> AnyCancellable {
+        button.imagePosition = .imageOnly
+        let proxyChanges = ProxyViewModel.shared.objectWillChange.filter {
+            AppSettings.shared.menuBarPinnedCostSourceIds.contains("proxy-stats")
+        }
+        let loginChanges = ProxyViewModel.shared.$activatedCodexConfigId.removeDuplicates().dropFirst()
+            .filter { _ in AppSettings.shared.menuBarQuotaLayout == .active }.map { _ in () }
+        // AppState 已转发账号、额度刷新和设置变化。合并同一轮更新，只绘制有变化的内容。
+        return AppState.shared.objectWillChange
+            .merge(with: GlobalProxyManager.codex.objectWillChange, loginChanges)
+            .merge(with: Timer.publish(every: 60, tolerance: 6, on: .main, in: .common).autoconnect().map { _ in () })
+            .merge(with: proxyChanges, button.publisher(for: \.effectiveAppearance, options: [.new]).map { _ in () })
+            .throttle(for: .milliseconds(100), scheduler: RunLoop.main, latest: true)
+            .prepend(())
+            .map { _ in
+                let metrics = StatusBarMetrics()
+                return Self(
+                    items: metrics.items,
+                    displayMode: metrics.settings.menuBarDisplayMode,
+                    colorScheme: button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+                )
+            }
+            .removeDuplicates()
+            .sink { [weak button] content in
+                let renderer = ImageRenderer(content: content.environment(\.colorScheme, content.colorScheme))
+                // 以点为单位保留原尺寸，切屏时不依赖活动显示器的缩放倍率。
+                renderer.scale = 2
+                guard let image = renderer.nsImage else { return }
+                image.isTemplate = content.items.isEmpty
+                button?.image = image
+                button?.setAccessibilityLabel(content.accessibilityText)
+            }
+    }
+
+    private var accessibilityText: String {
+        (["AIUsage"] + items.map { "\($0.providerId) \($0.kind.text)" }).joined(separator: ", ")
     }
 
     var body: some View {
@@ -130,9 +196,9 @@ struct StatusBarItemView: View {
             fallbackIcon
         } else {
             HStack(spacing: 4) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { statusBarDivider }
-                    statusBarEntry(item)
+                ForEach(items.indices, id: \.self) { index in
+                    if index > 0 && !items[index].continuesGroup { statusBarDivider }
+                    statusBarEntry(items[index])
                 }
             }
             .fixedSize()
@@ -159,7 +225,7 @@ struct StatusBarItemView: View {
     @ViewBuilder
     private func statusBarEntry(_ item: StatusBarMetricItem) -> some View {
         HStack(spacing: 4) {
-            if displayMode != .metricOnly {
+            if displayMode != .metricOnly && !item.continuesGroup {
                 if let icon = item.icon {
                     Image(systemName: icon)
                         .font(.system(size: 13))
@@ -169,50 +235,53 @@ struct StatusBarItemView: View {
             }
 
             if displayMode != .iconOnly {
-                switch item.kind {
-                case .quota(let quota):
-                    Text("\(Int(quota))%")
-                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(quotaColor(quota))
-                case .cost(let cost):
-                    Text(formatCostCompact(cost))
-                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(.orange)
-                case .tokens(let tokens):
-                    Text(formatCompactNumber(Double(tokens)))
-                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(.purple)
-                }
+                Text(item.kind.text)
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(item.kind.color)
             }
         }
     }
 
-    // MARK: - Helpers
-
-    private func quotaColor(_ percent: Double) -> Color {
-        if percent >= 70 { return Color(red: 0.15, green: 0.78, blue: 0.40) }
-        if percent >= 35 { return Color(red: 0.96, green: 0.64, blue: 0.18) }
-        return Color(red: 0.92, green: 0.25, blue: 0.28)
-    }
-
-    private func formatCostCompact(_ usd: Double) -> String {
-        // 跟随「显示货币」（USD/CNY），与菜单栏/仪表盘币种一致。
-        formatCurrencyCompact(usd)
-    }
 }
 
 // MARK: - Data
 
-private struct StatusBarMetricItem: Identifiable {
+private struct StatusBarMetricItem: Equatable {
     let id: String
     let providerId: String
     let kind: Kind
     let icon: String?
 
-    enum Kind {
-        case quota(Double)
-        case cost(Double)
-        case tokens(Int)
+    var continuesGroup = false
+
+    enum Kind: Equatable {
+        case quota(Double, stale: Bool)
+        case cost(String)
+        case tokens(String)
+
+        var sortQuota: Double {
+            guard case let .quota(value, stale) = self else { return .infinity }
+            return stale ? 101 + value : value
+        }
+
+        var text: String {
+            switch self {
+            case .quota(let percent, let stale): return (stale ? "≈" : "") + "\(Int(percent))%"
+            case .cost(let text), .tokens(let text): return text
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .quota(let percent, let stale):
+                if stale { return .secondary }
+                if percent >= 70 { return Color(red: 0.15, green: 0.78, blue: 0.40) }
+                if percent >= 35 { return Color(red: 0.96, green: 0.64, blue: 0.18) }
+                return Color(red: 0.92, green: 0.25, blue: 0.28)
+            case .cost: return .orange
+            case .tokens: return .purple
+            }
+        }
     }
 }
 

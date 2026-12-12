@@ -17,6 +17,8 @@ struct MenuBarAccountRow: View {
     let codexGlobalProxyManaged: Bool
     @Binding var activationMessage: String?
     @Binding var activationSuccess: Bool
+    var recommended = false
+    var onActivated: (() -> Void)? = nil
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var activationManager: ProviderActivationManager
     @EnvironmentObject var refreshCoordinator: ProviderRefreshCoordinator
@@ -39,7 +41,7 @@ struct MenuBarAccountRow: View {
         if entry.providerId == "codex", codexGlobalProxyManaged { return false }
         return activationManager.canSwitch(to: entry) && !isActive
     }
-    private var remainingPercent: Double? { entry.liveProvider?.remainingPercent }
+    private var remainingPercent: Double? { entry.liveProvider.flatMap { refreshCoordinator.displayedQuota(for: $0) } }
     private var isCostProvider: Bool { entry.liveProvider?.category == ProviderCategory.localCost }
     private var costMonthUsd: Double? { entry.liveProvider?.costSummary?.month?.usd }
     private var windows: [QuotaWindow] { entry.liveProvider?.windows ?? [] }
@@ -104,13 +106,15 @@ struct MenuBarAccountRow: View {
                 .strokeBorder(isPinnedToStatusBar ? accentColor.opacity(0.25) : Color.clear, lineWidth: 1)
         )
         .onHover { isHovered = $0 }
-        .onTapGesture { if canActivate { performActivation() } }
     }
 
     private var accountContent: some View {
         VStack(alignment: .leading, spacing: 4) {
             accountHeader
-            if !isCostProvider && !windows.isEmpty { quotaWindowBars }
+            if !isCostProvider, let provider = entry.liveProvider {
+                if !windows.isEmpty { quotaWindowBars }
+                QuotaFreshnessLine(provider: provider)
+            }
         }
     }
 
@@ -288,7 +292,7 @@ struct MenuBarAccountRow: View {
         Button {
             performActivation()
         } label: {
-            Text(L("Switch", "切换"))
+            Text(recommended ? L("Switch · suggested", "切换 · 推荐") : L("Switch", "切换"))
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(accentColor)
                 .padding(.horizontal, 6)
@@ -297,11 +301,14 @@ struct MenuBarAccountRow: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(recommended ? L("Earliest quota reset or known card expiry", "额度重置或已知重置卡到期时间最早") : L("Switch", "切换"))
     }
 
     private func performActivation() {
+        guard canActivate else { return }
         do {
             try activationManager.activateAccount(entry: entry)
+            onActivated?()
             withAnimation(.easeInOut(duration: 0.3)) {
                 activationSuccess = true
                 activationMessage = L("Switched to ", "已切换至 ") + primaryLabel
@@ -309,8 +316,47 @@ struct MenuBarAccountRow: View {
         } catch {
             withAnimation(.easeInOut(duration: 0.3)) {
                 activationSuccess = false
-                activationMessage = L("Switch failed", "切换失败")
+                activationMessage = L("Switch failed: ", "切换失败：") + SensitiveDataRedactor.redactedMessage(for: error)
             }
+        }
+    }
+}
+
+/// 失败时间不能当作上一次成功抓取时间。远程模式只刷新对应服务商。
+struct QuotaFreshnessLine: View {
+    let provider: ProviderData
+    @EnvironmentObject private var refresh: ProviderRefreshCoordinator
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { clock in
+            let stale = refresh.isQuotaStale(provider, now: clock.date)
+            HStack(spacing: 5) {
+                if stale {
+                    Text(refresh.quotaRefreshFailed(provider) ? L("Refresh failed", "刷新失败") : L("Stale", "已过期"))
+                        .foregroundStyle(.orange)
+                }
+                if let date = refresh.accountRefreshDate(for: provider) {
+                    Text(stale ? L("Last success", "上次成功") : L("Updated", "更新于"))
+                    Text(date, style: .time)
+                        .help(date.formatted(date: .numeric, time: .standard))
+                } else {
+                    Text(L("No successful refresh", "暂无成功记录"))
+                }
+                Spacer()
+                Button {
+                    if refresh.settings.backendMode == "local" {
+                        refresh.refreshProviderCard(provider)
+                    } else {
+                        refresh.refreshProvider(provider.baseProviderId)
+                    }
+                } label: {
+                    Label(stale ? L("Retry", "重试") : L("Refresh", "刷新"), systemImage: "arrow.clockwise")
+                }
+                .buttonStyle(.plain)
+                .disabled(refresh.isRefreshInProgress(for: provider))
+                .help(L("Refresh this account (remote: provider)", "刷新该账号（远程模式刷新该服务商）"))
+            }
+            .font(.system(size: 9)).foregroundStyle(.secondary)
         }
     }
 }

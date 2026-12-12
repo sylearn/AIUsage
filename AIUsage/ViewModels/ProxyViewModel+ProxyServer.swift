@@ -6,6 +6,17 @@ import os.log
 
 /// 连通性测试专用错误：把底层 URLError/HTTP 状态包装为语义明确、可本地化的类型，
 /// 避免裸抛系统错误（详见架构规范「错误必须被包装为语义明确的类型」）。
+extension InferenceProbe.Failure {
+    var probeMessage: String {
+        switch self {
+        case .invalid: return L("Unexpected response format", "返回格式与接口协议不符")
+        case .upstream: return L("Upstream returned an error", "上游返回错误")
+        case .empty: return L("No visible reply", "没有收到有效回复")
+        case .truncated: return L("Output limit reached before a visible reply", "输出达到上限，未收到可见回复")
+        }
+    }
+}
+
 enum ProxyConnectivityError: LocalizedError {
     case invalidURL
     case invalidResponse
@@ -393,6 +404,10 @@ extension ProxyViewModel {
             throw ProxyConnectivityError.httpStatus(code: http.statusCode, body: sanitizedConnectivityMessage(text))
         }
 
+        if let failure = InferenceProbe.failure(data, format: .messages) {
+            throw ProxyConnectivityError.httpStatus(code: http.statusCode, body: failure.probeMessage)
+        }
+
         return ConnectivityProbeResult(
             statusCode: http.statusCode,
             latencyMs: elapsedMs,
@@ -478,6 +493,10 @@ extension ProxyViewModel {
         guard (200..<300).contains(http.statusCode) else {
             let text = String(data: data, encoding: .utf8) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
             throw ProxyConnectivityError.httpStatus(code: http.statusCode, body: sanitizedConnectivityMessage(text))
+        }
+
+        if let failure = InferenceProbe.failure(data, format: .responses) {
+            throw ProxyConnectivityError.httpStatus(code: http.statusCode, body: failure.probeMessage)
         }
 
         return ConnectivityProbeResult(

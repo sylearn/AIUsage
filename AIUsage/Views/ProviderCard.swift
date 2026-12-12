@@ -86,6 +86,11 @@ struct ProviderCard: View {
                     }
                 }
 
+                if refreshCoordinator.isQuotaStale(provider), provider.category != ProviderCategory.localCost {
+                    let old = refreshCoordinator.displayedQuota(for: provider).map { " · \(Int($0))%" } ?? ""
+                    Text((refreshCoordinator.quotaRefreshFailed(provider) ? L("Refresh failed", "刷新失败") : L("Stale", "数据已过期")) + old)
+                        .font(.caption).foregroundStyle(.orange)
+                }
                 if let headlineValue = compactHeadlineValue {
                     Text(headlineValue)
                         .font(.system(size: 26, weight: .bold, design: .rounded))

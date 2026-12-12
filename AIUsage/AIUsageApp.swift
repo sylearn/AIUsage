@@ -203,6 +203,10 @@ struct AIUsageApp: App {
                 }
                 .disabled(!sparkle.canCheckForUpdates)
                 Divider()
+                Button(appSettings.privacyMode ? L("Exit Privacy Mode", "退出隐私模式") : L("Privacy Mode", "隐私模式")) {
+                    appSettings.privacyMode.toggle()
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("Preferences...") {
                     appState.presentMainWindow(section: .settings)
                 }
@@ -220,8 +224,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var eventMonitor: Any?
-    private var statusBarHostingView: NSHostingView<StatusBarItemView>?
-    private var settingsCancellable: AnyCancellable?
+    private var statusBarBinding: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
@@ -327,43 +330,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = statusItem?.button {
-            let hostingView = NSHostingView(
-                rootView: StatusBarItemView(
-                    appState: AppState.shared,
-                    refreshCoordinator: ProviderRefreshCoordinator.shared,
-                    settings: AppSettings.shared
-                )
-            )
-            hostingView.translatesAutoresizingMaskIntoConstraints = false
-            button.addSubview(hostingView)
-            NSLayoutConstraint.activate([
-                hostingView.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 2),
-                hostingView.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -2),
-                hostingView.centerYAnchor.constraint(equalTo: button.centerYAnchor)
-            ])
-            statusBarHostingView = hostingView
-
+            statusBarBinding = StatusBarItemView.bind(to: button)
             button.action = #selector(togglePopover)
             button.target = self
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-
-            updateStatusBarSize()
-            settingsCancellable = AppSettings.shared.objectWillChange
-                .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
-                .sink { [weak self] _ in
-                    self?.updateStatusBarSize()
-                }
         }
 
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.popover?.performClose(nil)
         }
-    }
-
-    private func updateStatusBarSize() {
-        guard let hostingView = statusBarHostingView else { return }
-        let fittingSize = hostingView.fittingSize
-        statusItem?.length = max(fittingSize.width + 8, 28)
     }
 
     @objc func togglePopover(_ sender: NSStatusBarButton) {

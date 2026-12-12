@@ -52,6 +52,10 @@ enum MenuBarDisplayMode: String, CaseIterable {
     case metricOnly
 }
 
+enum MenuBarQuotaLayout: String, CaseIterable {
+    case individual, compact, active, lowest
+}
+
 enum MenuBarMetricType: String, CaseIterable {
     case quota
     case cost
@@ -241,8 +245,15 @@ final class AppSettings: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.claudeCodeLastNotifiedDate) }
     }
 
+    @Published var privacyMode = UserDefaults.standard.bool(forKey: "privacyMode")
+    @Published var reduceBackgroundWork = UserDefaults.standard.object(forKey: "reduceBackgroundWork") as? Bool ?? true
+    @Published var statsFollowSidebar = UserDefaults.standard.bool(forKey: "statsFollowSidebar")
+    var hiddenStatisticsSections: Set<String> { statsFollowSidebar ? hiddenSidebarSections : [] }
+    @Published var menuBarQuotaLayout = MenuBarQuotaLayout(rawValue: UserDefaults.standard.string(forKey: "menuBarQuotaLayout") ?? "") ?? .individual
+    @Published var menuBarQuotaOrder = UserDefaults.standard.stringArray(forKey: "menuBarQuotaOrder") ?? []
+
     @Published var menuBarDisplayMode: MenuBarDisplayMode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.menuBarDisplayMode) ?? "") ?? .iconAndMetric
-    @Published var menuBarMetricType: MenuBarMetricType = MenuBarMetricType(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.menuBarMetricType) ?? "") ?? .quota
+    @Published var menuBarMetricType: MenuBarMetricType = MenuBarMetricType(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.menuBarMetricType) ?? "") ?? .both
     @Published var menuBarPinnedQuotaAccountIds: Set<String> = {
         let stored = UserDefaults.standard.stringArray(forKey: DefaultsKey.menuBarPinnedQuotaAccountIds) ?? []
         return Set(stored)
@@ -372,9 +383,6 @@ final class AppSettings: ObservableObject {
         autoRefreshInterval = Self.normalizedAutoRefreshInterval(autoRefreshInterval)
         claudeCodeRefreshInterval = Self.normalizedClaudeCodeRefreshInterval(claudeCodeRefreshInterval)
 
-        menuBarDisplayMode = .iconAndMetric
-        menuBarMetricType = .both
-
         setupAutoPersist()
         applyAppearance(for: themeMode)
     }
@@ -409,6 +417,11 @@ final class AppSettings: ObservableObject {
         $quotaIndicatorMetric.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.quotaIndicatorMetric) }.store(in: &cancellables)
         $claudeDailyThreshold.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.claudeCodeDailyThreshold) }.store(in: &cancellables)
         $cnyExchangeRate.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.cnyExchangeRate) }.store(in: &cancellables)
+        $privacyMode.dropFirst().sink { defaults.set($0, forKey: "privacyMode") }.store(in: &cancellables)
+        $reduceBackgroundWork.dropFirst().sink { defaults.set($0, forKey: "reduceBackgroundWork") }.store(in: &cancellables)
+        $statsFollowSidebar.dropFirst().sink { defaults.set($0, forKey: "statsFollowSidebar") }.store(in: &cancellables)
+        $menuBarQuotaLayout.dropFirst().sink { defaults.set($0.rawValue, forKey: "menuBarQuotaLayout") }.store(in: &cancellables)
+        $menuBarQuotaOrder.dropFirst().sink { defaults.set($0, forKey: "menuBarQuotaOrder") }.store(in: &cancellables)
         $menuBarDisplayMode.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.menuBarDisplayMode) }.store(in: &cancellables)
         $menuBarMetricType.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.menuBarMetricType) }.store(in: &cancellables)
         $menuBarPinnedQuotaAccountIds.dropFirst().sink { defaults.set(Array($0), forKey: DefaultsKey.menuBarPinnedQuotaAccountIds) }.store(in: &cancellables)

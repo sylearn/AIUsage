@@ -9,10 +9,19 @@ struct DashboardView: View {
         ScrollView {
             VStack(spacing: 22) {
                 // 本地数据（概览/热力图/聚合）始终立即渲染，不再被网络刷新的全局骨架屏遮挡。
-                if let error = refreshCoordinator.errorMessage {
+                if appState.settings.privacyMode {
+                    HStack {
+                        Label(L("Privacy mode", "隐私模式"), systemImage: "eye.slash.fill")
+                            .font(.headline)
+                        Spacer()
+                        Button(L("Show details", "退出隐私模式")) { appState.settings.privacyMode = false }
+                    }
+                    .padding(.top, 16)
+                } else if let error = refreshCoordinator.errorMessage {
                     inlineErrorBanner(error)
                 }
 
+                if !appState.settings.privacyMode { ModelRouteWarnings() }
                 overviewSection
 
                 if !costTrackingProviders.isEmpty {
@@ -22,7 +31,11 @@ struct DashboardView: View {
                 }
 
                 if !isAccountsModuleHidden {
-                    providersSection
+                    if appState.settings.privacyMode {
+                        PrivateQuotaList()
+                    } else {
+                        providersSection
+                    }
                 }
             }
             .padding()
@@ -84,9 +97,9 @@ struct DashboardView: View {
     
     // MARK: - Providers Grid
 
-    /// 排除被侧边栏隐藏的 agent——其概览 Token/费用、热力图随之从仪表盘消失（全隐藏则回到空态）。
+    /// 默认按账本汇总，只有显式开启联动时才随侧边栏过滤。
     private var costTrackingProviders: [ProviderData] {
-        let hiddenIds = AgentVisibility.hiddenCostProviderIds(hidden: appState.settings.hiddenSidebarSections)
+        let hiddenIds = AgentVisibility.hiddenCostProviderIds(hidden: appState.settings.hiddenStatisticsSections)
         let providers = deduplicatedProviders(appState.localCostProviders(from: refreshCoordinator.providers))
         guard !hiddenIds.isEmpty else { return providers }
         return providers.filter { !hiddenIds.contains($0.baseProviderId) }
@@ -300,4 +313,77 @@ struct DashboardView: View {
         .environmentObject(AppState.shared)
         .environmentObject(ProxyViewModel())
         .frame(width: 900, height: 700)
+}
+
+/// 只从允许展示的字段生成视图，避免原始身份留在工具提示、上下文菜单或辅助功能中。
+struct PrivateQuotaList: View {
+    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var refresh: ProviderRefreshCoordinator
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { clock in
+            VStack(spacing: 10) {
+                ForEach(appState.providerAccountGroups, id: \.providerId) { group in
+                    if !AgentVisibility.isProviderHidden(group.providerId, hidden: appState.settings.hiddenSidebarSections) {
+                        ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, entry in
+                            if AgentVisibility.isQuotaAccount(providerId: group.providerId, category: entry.liveProvider?.category) {
+                                HStack(spacing: 8) {
+                                    ProviderIconView(group.providerId, size: 16)
+                                    Text("\(group.title) · \(index + 1)").font(.callout)
+                                    Spacer()
+                                    if let provider = entry.liveProvider, let value = refresh.displayedQuota(for: provider) {
+                                        if refresh.isQuotaStale(provider, now: clock.date) {
+                                            Text(L("Stale", "旧数据")).font(.caption).foregroundStyle(.orange)
+                                        }
+                                        ProgressView(value: min(max(value, 0), 100), total: 100)
+                                            .frame(maxWidth: 150).tint(MenuBarHelpers.quotaColor(value))
+                                        Text("\(Int(value))%").monospacedDigit().frame(width: 48, alignment: .trailing)
+                                    } else {
+                                        Text("—")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+    }
+}
+
+private struct ModelRouteWarnings: View {
+    @ObservedObject private var sync = ModelAutoSyncCoordinator.shared
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        let warnings = sync.routeWarnings
+        if !warnings.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(L("Models missing from the latest catalog", "上游目录不再列出以下在用模型"), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button(L("Recheck", "重新核对")) { Task { await sync.syncAll(interactive: true) } }
+                        .disabled(sync.isSyncingAll)
+                }
+                ForEach(warnings) { warning in
+                    Button {
+                        appState.selectedSection = warning.section
+                    } label: {
+                        HStack {
+                            Text(warning.name).bold()
+                            Text(warning.missing.joined(separator: ", ")).textSelection(.enabled)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text(L("Check access or change the mapping. No models were removed.", "请检查模型权限或修改映射，现有配置已保留。"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding().background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
 }

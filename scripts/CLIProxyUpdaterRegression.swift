@@ -1465,6 +1465,12 @@ struct CLIProxyUpdaterRegression {
         uploaded = try await management.listAuthFiles()
         let patched = uploaded.first(where: { $0.name == regressionName })
         try expect(patched?.note == "regression" && patched?.priority == 9, "Management API auth metadata patch failed")
+        for priority in [2, 1, 0] {
+            try await management.patchAuthFileFields(name: regressionName, priority: priority)
+            let current = try await management.listAuthFiles().first { $0.name == regressionName }
+            try expect(current?.note == "regression" && (current?.priority ?? 0) == priority
+                && current?.disabled == true, "priority-only patch changed other account metadata")
+        }
         let downloadedAuth = try await management.downloadAuthFile(name: regressionName)
         let downloadedObject = try JSONSerialization.jsonObject(with: downloadedAuth) as? [String: Any]
         try expect(downloadedObject?["email"] as? String == "regression@example.com", "Management API auth download failed")

@@ -2,7 +2,7 @@ import Foundation
 import QuotaBackend
 
 // MARK: - OpenCode Connectivity Tester
-// OpenCode 节点的连通性探测：按协议向上游发送一条最小化（1 token）请求，
+// OpenCode 节点的连通性探测：按协议向上游发送一条最小化请求，
 // 返回与 Claude/Codex 节点同构的 ProxyConnectivityTestState（状态码/耗时/明细报文）。
 // 管理页卡片与节点编辑器共用，避免两处维护协议分支。
 
@@ -46,10 +46,17 @@ enum OpenCodeConnectivityTester {
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
             let statusCode = (response as? HTTPURLResponse)?.statusCode
             if let statusCode, (200..<300).contains(statusCode) {
+                let format: InferenceProbe.Format
+                switch node.protocolType {
+                case .openAICompatible: format = .chat
+                case .anthropic: format = .messages
+                case .openAIResponses: format = .responses
+                }
+                let failure = InferenceProbe.failure(data, format: format)
                 return ProxyConnectivityTestState(
                     isTesting: false,
-                    lastSucceeded: true,
-                    message: nil,
+                    lastSucceeded: failure == nil,
+                    message: failure?.probeMessage,
                     statusCode: statusCode,
                     latencyMs: elapsed,
                     testedAt: Date()
@@ -88,21 +95,21 @@ enum OpenCodeConnectivityTester {
         return URL(string: trimmed + path)
     }
 
-    /// 各协议最小可行的 1-token 探测请求体。
+    /// 各协议的短文本探测请求体。
     static func testBody(model: String, protocolType: OpenCodeProtocol) -> [String: Any] {
         switch protocolType {
         case .openAICompatible:
             return [
                 "model": model,
                 "messages": [["role": "user", "content": "ping"]],
-                "max_tokens": 1,
+                "max_tokens": 8,
                 "stream": false,
             ]
         case .anthropic:
             return [
                 "model": model,
                 "messages": [["role": "user", "content": "ping"]],
-                "max_tokens": 1,
+                "max_tokens": 8,
             ]
         case .openAIResponses:
             // Responses API 要求 max_output_tokens ≥ 16。

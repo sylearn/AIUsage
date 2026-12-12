@@ -138,7 +138,7 @@ struct CodexResetCardsRenderer {
             windows: [
                 .init(label: "5-hour", remainingPercent: [28, 82, 63][index], usedPercent: nil, value: "", note: "", resetAt: SharedFormatters.iso8601String(from: now.addingTimeInterval(4 * 3_600))),
                 .init(label: "Weekly", remainingPercent: [64, 91, 76][index], usedPercent: nil, value: "", note: "", resetAt: SharedFormatters.iso8601String(from: now.addingTimeInterval(4 * 86_400)))
-            ], remainingPercent: 28, nextResetAt: nil, nextResetLabel: nil, spotlight: nil, models: nil, costSummary: nil,
+            ], remainingPercent: [28, 82, 63][index], nextResetAt: nil, nextResetLabel: nil, spotlight: nil, models: nil, costSummary: nil,
             sourceFilePath: credential.credential, codexResetCreditsAvailableCount: count)
     }
 

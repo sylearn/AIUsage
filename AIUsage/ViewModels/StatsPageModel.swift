@@ -342,11 +342,14 @@ final class StatsPageModel {
         let settings = AppSettings.shared
 
         // 先用当前值立刻算一次，首次进入页面不必等待防抖。
-        ingest(providers: coordinator.providers, hidden: settings.hiddenSidebarSections)
+        ingest(providers: coordinator.providers, hidden: settings.hiddenStatisticsSections)
 
         // 一次刷新会连续发布多次（4 个本地 provider 各自写回），防抖合并成一次计算。
+        let hidden = settings.$hiddenSidebarSections.combineLatest(settings.$statsFollowSidebar)
+            .map { sections, follows in follows ? sections : [] }
+            .removeDuplicates()
         coordinator.$providers
-            .combineLatest(settings.$hiddenSidebarSections, settings.$language)
+            .combineLatest(hidden, settings.$language)
             .dropFirst()
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
             .sink { [weak self] providers, hidden, _ in

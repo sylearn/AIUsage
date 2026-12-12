@@ -22,6 +22,38 @@ extension SettingsView {
         settings.pruneMenuBarPinnedIds(validQuotaIds: quotaIds, validCostIds: costIds)
     }
 
+    @ViewBuilder
+    var menuBarPinOrder: some View {
+        let selected = appState.providerAccountGroups.flatMap(\.accounts).filter {
+            settings.menuBarPinnedQuotaAccountIds.contains($0.id)
+                && !AgentVisibility.isProviderHidden($0.providerId, hidden: settings.hiddenSidebarSections)
+        }
+        let order = settings.menuBarQuotaOrder
+        let entries = selected.sorted { (order.firstIndex(of: $0.id) ?? Int.max) < (order.firstIndex(of: $1.id) ?? Int.max) }
+        if entries.count > 1 {
+            settingsBlock(title: L("Pinned order", "固定顺序")) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    HStack {
+                        ProviderIconView(entry.providerId, size: 14)
+                        Text(entry.accountPrimaryLabel).font(.caption).lineLimit(1)
+                        Spacer()
+                        ForEach([-1, 1], id: \.self) { step in
+                            Button {
+                                var ids = entries.map(\.id)
+                                ids.swapAt(index, index + step)
+                                settings.menuBarQuotaOrder = ids
+                            } label: {
+                                Image(systemName: step == -1 ? "chevron.up" : "chevron.down")
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(!entries.indices.contains(index + step))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     var menuBarQuotaAccountsPicker: some View {
         settingsBlock(
             title: L("Quota accounts", "配额账号"),
