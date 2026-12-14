@@ -1,18 +1,12 @@
-<p align="center">
-  <img src="docs/images/app-icon.png" alt="AIUsage icon" width="128">
-</p>
-
 <h1 align="center">AIUsage</h1>
 
-<h4 align="center">AI subscriptions and coding tools on macOS</h4>
-
 <p align="center">
-  Track quotas and costs across AI accounts, and switch between subscriptions and API providers.<br>
-  Manage the MCP servers and skills that Codex, Claude Code, and OpenCode use on your Mac.
+  Check quotas and output speed or switch between subscriptions and API nodes from the Mac menu bar.<br>
+  Compare costs, resume sessions, and manage MCP servers and skills for Codex, Claude Code, and OpenCode.
 </p>
 
 <p align="center">
-  <a href="README.zh-CN.md">中文说明</a> · <strong>English</strong> · <a href="https://github.com/sylearn/AIUsage/releases/latest">Download for macOS</a>
+  <a href="README.zh-CN.md">中文说明</a> · <strong>English</strong> · <a href="https://github.com/sylearn/AIUsage/releases/latest">Download for macOS</a> · <a href="#preview">Watch the demo</a>
 </p>
 
 <p align="center">
@@ -22,6 +16,15 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-0ea5e9?style=flat-square"></a>
   <a href="https://github.com/sylearn/AIUsage/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/sylearn/AIUsage?style=flat-square&color=f59e0b"></a>
   <a href="https://github.com/sylearn/AIUsage/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/sylearn/AIUsage/total?style=flat-square&color=6366f1&label=downloads"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/dashboard-overview-light_en.png">
+    <img src="docs/images/dashboard-overview_en.png" alt="AIUsage dashboard with Claude, Codex and OpenCode activity, alongside menu bar quotas, output speed and recent sessions" width="100%">
+  </picture>
+  <br>
+  <sub>Screenshots and demo use sample data. Full resolution: <a href="docs/images/dashboard-overview_en.png">Dark</a> · <a href="docs/images/dashboard-overview-light_en.png">Light</a> · <a href="docs/images/menu_bar_en.png">Menu bar</a></sub>
 </p>
 
 <h3 align="center">❤️ Sponsors</h3>
@@ -59,17 +62,13 @@
 </table>
 </details>
 
-<p align="center">
-  <img src="docs/images/dashboard-overview_en.png" alt="AIUsage dashboard" width="100%">
-</p>
-
 ---
 
 ## Table of Contents
 
+- [Preview](#preview)
 - [Features](#features)
 - [Tool Library](#tool-library)
-- [Preview](#preview)
 - [Install](#install)
 - [CPA Gateway](#cpa-gateway)
 - [Proxies](#proxies)
@@ -77,6 +76,23 @@
 - [Call Analytics](#call-analytics)
 - [Acknowledgements](#acknowledgements)
 - [License](#license)
+
+## Preview
+
+**Switch Codex from the menu bar.** Click the current account and choose an API node. Click the node name to see which model new sessions will use.
+
+![Switch from the Studio Pro subscription to the OpenAI API node, check the model, then switch back.](docs/images/menu-switch_en.gif)
+
+**Compare accounts.** In Subscriptions, check remaining quotas and reset times side by side before choosing an account.
+
+![Codex and Claude accounts with remaining quotas, reset times and Codex reset cards.](docs/images/provider-monitoring_en.png)
+
+<details>
+<summary>See usage by model: cost share, tokens and 30-day trends</summary>
+
+![Claude, Codex and OpenCode activity with cost distribution and trends by model.](docs/images/proxy-stats_en.png)
+
+</details>
 
 ## Features
 
@@ -103,68 +119,13 @@
 
 Open **Tool Library** in the sidebar. **Discover** shows what you can install; **Installed** shows what each client already loads and from which path.
 
-![Context7 in Discover: manage the existing Codex entry, install it for Claude Code, or see why OpenCode is locked.](docs/images/tool-library-discover-en.png)
+![Context7 in Discover: manage the Codex entry or install it for Claude Code or OpenCode.](docs/images/tool-library-discover-en.png)
 
 - **Install a tool.** Search the MCP Registry or skills.sh, or use **Add** for a custom MCP server or a local skill folder. Choose a client and review the destination and the changes before confirming.
 - **Manage what’s already there.** In **Installed**, register supported tools individually or with **Manage All…**. Registration leaves the original files untouched. If several clients share a skill folder, the details show which clients use it.
 - **Undo a removal.** Choose **Undo** immediately or open **Recently Removed** later to restore the MCP definition or skill to its original location. If the name is already in use, AIUsage leaves the existing tool alone.
 
-[See the Installed view (Chinese)](docs/images/tool-library-installed-zh.png) · [Supported locations and configuration formats](docs/AGENT_TOOL_LIBRARY.md)
-
-## Preview
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/dashboard-overview_en.png" alt="Dashboard"></td>
-    <td width="50%"><img src="docs/images/provider-monitoring_en.png" alt="Provider monitoring"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Dashboard</strong></td>
-    <td align="center"><strong>Provider & Multi-account Monitoring</strong></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/CPA_en.png" alt="CPA Gateway overview with managed runtime, account pool, connected apps, and live models"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><strong>CPA Gateway · Managed Runtime, Account Pool &amp; Live Models</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/Claude-Code_en.png" alt="Claude Code proxy and node management"></td>
-    <td width="50%"><img src="docs/images/Claude-Desktop_en.png" alt="Claude Desktop third-party model gateway"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Claude · Code Proxy &amp; Nodes</strong></td>
-    <td align="center"><strong>Claude · Desktop Gateway</strong></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/Claude-Science_en.png" alt="Claude Science research workspace"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><strong>Claude · Science Research Workspace</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/Codex-Proxy-stats_en.png" alt="Codex proxy"></td>
-    <td width="50%"><img src="docs/images/Opencode-Proxy-stats_en.png" alt="OpenCode proxy"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Codex Proxy · Nodes &amp; Subscriptions</strong></td>
-    <td align="center"><strong>OpenCode Proxy · Nodes &amp; Stats</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/proxy-stats_en.png" alt="Usage stats"></td>
-    <td width="50%"><img src="docs/images/menu_bar_en.png" alt="Menu bar"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Usage Stats (Claude, Codex &amp; OpenCode)</strong></td>
-    <td align="center"><strong>Menu Bar</strong></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/Call_analytics_en.png" alt="Call Analytics"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><strong>Call Analytics · MCP / Skill / Tool Usage</strong></td>
-  </tr>
-</table>
+[See the Installed view](docs/images/tool-library-installed-en.png) · [Supported locations and configuration formats](docs/AGENT_TOOL_LIBRARY.md)
 
 ## Install
 
@@ -175,6 +136,17 @@ Universal Binary — runs natively on both Apple Silicon and Intel Macs (macOS 1
 ## CPA Gateway
 
 CPA Gateway turns subscription accounts into one managed local API surface. Powered by the official [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) release. AIUsage downloads, verifies, starts, updates, and can roll back CLIProxyAPI independently, so a CPA update does not require a new AIUsage release.
+
+Enable collection in **Traffic** to compare success rates, time to first token and output speed by model or route.
+
+![CPA traffic with the latest route, output speed, success rate and model availability.](docs/images/cpa-traffic_en.png)
+
+<details>
+<summary>View the CPA gateway overview and model catalog</summary>
+
+![CPA runtime, account pool, connected apps and available models.](docs/images/CPA_en.png)
+
+</details>
 
 | Capability | What it does |
 | --- | --- |
@@ -191,9 +163,18 @@ CPA Gateway turns subscription accounts into one managed local API surface. Powe
 
 AIUsage provides native proxy tracks for **Claude**, **Codex (Codex CLI)**, and **OpenCode**. The Claude hub keeps one node pool across Code, Desktop, and Science while preserving the different lifecycle and security boundary of each surface. CPA Gateway can be selected as a managed upstream without replacing any native proxy capability.
 
+![The Claude node list shows which nodes Code, Desktop and Science use.](docs/images/claude-nodes_en.png)
+
 ### Claude Code Proxy
 
 Use Claude Code CLI with any OpenAI-compatible model, or transparently log Anthropic API usage.
+
+<details>
+<summary>View Claude Code gateway and model routes</summary>
+
+![Claude Code gateway and model routes](docs/images/Claude-Code_en.png)
+
+</details>
 
 | Mode | What it does |
 |------|-------------|
@@ -205,6 +186,13 @@ Use Claude Code CLI with any OpenAI-compatible model, or transparently log Anthr
 ### Claude Desktop Gateway
 
 Connect any existing Claude node—including third-party and CPA-backed models—to Claude Desktop's official 3P Gateway without entering the upstream endpoint, model, or key again.
+
+<details>
+<summary>View Claude Desktop connection and model catalog</summary>
+
+![Claude Desktop connection and model catalog](docs/images/Claude-Desktop_en.png)
+
+</details>
 
 | Capability | What it does |
 |------------|-------------|
@@ -221,6 +209,13 @@ Connect any existing Claude node—including third-party and CPA-backed models�
 
 Point the Codex CLI at any OpenAI-compatible upstream (Responses API), and switch between **subscription accounts** and **API nodes** from one place — they are mutually exclusive, so only one identity is ever active.
 
+<details>
+<summary>View Codex subscriptions, API nodes and output speed</summary>
+
+![Codex subscriptions, API nodes and output speed](docs/images/Codex-Proxy-stats_en.png)
+
+</details>
+
 | Capability | What it does |
 |------------|-------------|
 | **OpenAI-compatible upstream** | Routes Codex CLI through any `responses`-compatible endpoint |
@@ -233,6 +228,13 @@ Point the Codex CLI at any OpenAI-compatible upstream (Responses API), and switc
 ### OpenCode Proxy
 
 Switch OpenCode between any number of upstreams without hand-editing `opencode.json`. AIUsage injects a managed provider block (and points the top-level `model` at it), then restores your original config on deactivate — the backup is the source of truth, so takeover is idempotent.
+
+<details>
+<summary>View OpenCode default model and usage per node</summary>
+
+![OpenCode default model and usage per node](docs/images/Opencode-Proxy-stats_en.png)
+
+</details>
 
 | Capability | What it does |
 |------------|-------------|
@@ -247,6 +249,13 @@ Switch OpenCode between any number of upstreams without hand-editing `opencode.j
 ### Claude Science Proxy
 
 Launch a local [Claude Science](https://claude.com) instance without a Claude account or subscription and route inference to your chosen third-party model. Create, import, edit and use local skills and custom MCP connectors without cloud registry access. For personal study and research only; use at your own risk.
+
+<details>
+<summary>View Claude Science workspace and available models</summary>
+
+![Claude Science workspace and available models](docs/images/Claude-Science_en.png)
+
+</details>
 
 | Capability | What it does |
 |------------|-------------|
@@ -289,6 +298,8 @@ Usage and billing details for Claude Code and Codex are documented in [docs/USAG
 
 Your coding-CLI history in one place. Open **Sessions** in the sidebar or **Recent Sessions** in the menu bar. Everything is read from local records only: nothing is uploaded, and the tools' own files are never modified. While either view is open it follows the tools' files and updates within a couple of seconds.
 
+![Sessions from three coding tools, with the selected conversation and a shortcut to resume in Ghostty.](docs/images/sessions_en.png)
+
 | Capability | What it does |
 |------------|-------------|
 | **One list** | Claude Code, Codex and OpenCode sessions grouped by time (pinned, today, yesterday, this week, earlier) or by project; search titles, folders, branches, session IDs and prompts |
@@ -305,6 +316,8 @@ Your coding-CLI history in one place. Open **Sessions** in the sidebar or **Rece
 ## Call Analytics
 
 See which **MCP servers, skills and tools** you actually use. AIUsage parses the local session logs of Claude Code, Codex and OpenCode — read-only, with zero instrumentation — and turns tool calls into usage insights: spot the MCP servers you rely on, and clean up "zombie" skills that were installed but never called.
+
+![Daily calls, MCP server rankings and unused skills.](docs/images/Call_analytics_en.png)
 
 | Capability | What it does |
 |------------|-------------|

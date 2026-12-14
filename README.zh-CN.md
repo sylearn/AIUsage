@@ -1,18 +1,12 @@
-<p align="center">
-  <img src="docs/images/app-icon.png" alt="AIUsage 图标" width="128">
-</p>
-
 <h1 align="center">AIUsage</h1>
 
-<h4 align="center">Mac 上的 AI 订阅与编程工具管理</h4>
-
 <p align="center">
-  查看各个 AI 账号的额度和费用，按需切换订阅账号或 API 提供商。<br>
-  在同一个窗口管理 Codex、Claude Code 和 OpenCode 使用的 MCP 服务与 Skill。
+  在 Mac 菜单栏查看剩余额度和输出速度，切换订阅账号或 API 节点。<br>
+  对比用量和费用，继续上次的会话，管理 Codex、Claude Code 和 OpenCode 的 MCP 服务与 Skill。
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>中文说明</strong> · <a href="https://github.com/sylearn/AIUsage/releases/latest">下载 macOS 版</a>
+  <a href="README.md">English</a> · <strong>中文说明</strong> · <a href="https://github.com/sylearn/AIUsage/releases/latest">下载 macOS 版</a> · <a href="#界面预览">查看操作演示</a>
 </p>
 
 <p align="center">
@@ -22,6 +16,15 @@
   <a href="LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-Apache%202.0-0ea5e9?style=flat-square"></a>
   <a href="https://github.com/sylearn/AIUsage/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/sylearn/AIUsage?style=flat-square&color=f59e0b"></a>
   <a href="https://github.com/sylearn/AIUsage/releases"><img alt="下载量" src="https://img.shields.io/github/downloads/sylearn/AIUsage/total?style=flat-square&color=6366f1&label=downloads"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/dashboard-overview-light.png">
+    <img src="docs/images/dashboard-overview.png" alt="AIUsage 主窗口中的 Claude、Codex 和 OpenCode 用量热力图，以及菜单栏里的账号额度、输出速度和最近会话" width="100%">
+  </picture>
+  <br>
+  <sub>截图和动图使用示例数据。高清原图：<a href="docs/images/dashboard-overview.png">深色</a> · <a href="docs/images/dashboard-overview-light.png">浅色</a> · <a href="docs/images/menu_bar.png">菜单栏</a></sub>
 </p>
 
 <h3 align="center">❤️ 赞助商</h3>
@@ -59,17 +62,13 @@
 </table>
 </details>
 
-<p align="center">
-  <img src="docs/images/dashboard-overview.png" alt="AIUsage 仪表盘" width="100%">
-</p>
-
 ---
 
 ## 目录
 
+- [界面预览](#界面预览)
 - [功能](#功能)
 - [工具库](#工具库)
-- [界面预览](#界面预览)
 - [安装](#安装)
 - [CPA 网关](#cpa-网关)
 - [代理](#代理)
@@ -77,6 +76,23 @@
 - [调用分析](#调用分析)
 - [致谢](#致谢)
 - [许可证](#许可证)
+
+## 界面预览
+
+**在菜单栏切换 Codex。** 点开当前账号，选择 API 节点。再点节点名，就能查看新会话使用的模型。
+
+![在菜单栏从 Studio 的 Codex Pro 订阅切换到 OpenAI 节点，查看模型，再切回订阅。](docs/images/menu-switch.gif)
+
+**对比账号额度。** 在「订阅账号」里并排查看剩余额度和重置时间，决定下次用哪个账号。
+
+![Codex 和 Claude 账号的剩余额度、重置时间，以及 Codex 重置卡数量。](docs/images/provider-monitoring.png)
+
+<details>
+<summary>查看用量统计：各模型的费用占比、Token 用量和近 30 天趋势</summary>
+
+![Claude、Codex 和 OpenCode 的活动热力图、各模型费用分布和趋势。](docs/images/proxy-stats.png)
+
+</details>
 
 ## 功能
 
@@ -103,68 +119,13 @@
 
 从侧边栏打开**工具库**。「发现」用于查找和安装工具；「已安装」列出本机的安装位置，以及从各处加载工具的客户端。
 
-![工具库的「已安装」页：选中 frontend-design 后，右侧显示它的安装路径、使用者 OpenCode 和已托管状态。](docs/images/tool-library-installed-zh.png)
+![工具库的「已安装」页显示 Codex 和 OpenCode 共用的 frontend-design、安装路径和托管状态。](docs/images/tool-library-installed-zh.png)
 
 - **安装新工具。** 在「发现」中搜索 MCP Registry 或 skills.sh，也可以点「添加」配置自定义 MCP 服务或导入本地 Skill 文件夹。选择目标客户端后，先预览路径和将要写入的内容，再确认安装。
 - **管理以前装好的工具。** 在「已安装」中逐项或批量纳入管理。登记时不修改原文件；如果多个客户端共用一个 Skill 目录，详情里能看到卸载会影响谁。
 - **恢复卸载的工具。** 卸载后可以立即「撤销」，也可以稍后从「最近卸载」把 MCP 定义或 Skill 恢复到原位置。如果已有同名项，恢复会停止，不会覆盖它。
 
-[查看「发现」界面（英文）](docs/images/tool-library-discover-en.png) · [支持的配置位置与格式](docs/AGENT_TOOL_LIBRARY.md)
-
-## 界面预览
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/dashboard-overview.png" alt="仪表盘"></td>
-    <td width="50%"><img src="docs/images/provider-monitoring.png" alt="服务商监控"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>仪表盘</strong></td>
-    <td align="center"><strong>服务商与多账号监控</strong></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/CPA.png" alt="CPA 网关概览，展示托管运行服务、账号池、已接入应用和实时模型"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><strong>CPA 网关 · 托管运行时、账号池与实时模型</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/Claude-Code.png" alt="Claude Code 代理与节点管理"></td>
-    <td width="50%"><img src="docs/images/Claude-Desktop.png" alt="Claude Desktop 第三方模型网关"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Claude · Code 代理与节点</strong></td>
-    <td align="center"><strong>Claude · Desktop 接入</strong></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/Claude-Science.png" alt="Claude Science 研究工作台"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><strong>Claude · Science 研究工作台</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/Codex-Proxy-stats.png" alt="Codex 代理"></td>
-    <td width="50%"><img src="docs/images/Opencode-Proxy-stats.png" alt="OpenCode 代理"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Codex 代理 · 节点与订阅</strong></td>
-    <td align="center"><strong>OpenCode 代理 · 节点与统计</strong></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/proxy-stats.png" alt="用量统计"></td>
-    <td width="50%"><img src="docs/images/menu_bar.png" alt="菜单栏"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>用量统计（Claude、Codex 与 OpenCode）</strong></td>
-    <td align="center"><strong>菜单栏</strong></td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src="docs/images/Call_analytics.png" alt="调用分析"></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><strong>调用分析 · MCP / 技能 / 工具用量</strong></td>
-  </tr>
-</table>
+[查看「发现」界面](docs/images/tool-library-discover-zh.png) · [支持的配置位置与格式](docs/AGENT_TOOL_LIBRARY.md)
 
 ## 安装
 
@@ -175,6 +136,17 @@ Universal Binary —— Apple Silicon 与 Intel 芯片 Mac 均原生运行（mac
 ## CPA 网关
 
 CPA 网关把订阅账号汇聚成一套受管本地 API。由官方 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 发布版提供网关能力。AIUsage 可以独立下载、校验、启动、更新和回滚 CLIProxyAPI，因此更新 CPA 不需要等待 AIUsage 发布新版本。
+
+在「路由实况」中开启采集后，可以按模型或路由查看成功率、首个 Token 延迟和输出速度。
+
+![CPA 路由实况：最新请求、输出速度、成功率和模型可用性。](docs/images/cpa-traffic.png)
+
+<details>
+<summary>查看 CPA 网关概览与可用模型</summary>
+
+![CPA 运行状态、账号池、已接入的应用和可用模型。](docs/images/CPA.png)
+
+</details>
 
 | 能力 | 说明 |
 | --- | --- |
@@ -191,9 +163,18 @@ CPA 网关把订阅账号汇聚成一套受管本地 API。由官方 [CLIProxyAP
 
 AIUsage 为 **Claude**、**Codex（Codex CLI）** 与 **OpenCode** 提供原生代理轨。Claude 中的 Code、Desktop、Science 共用一套节点库，同时保留各自不同的生命周期与安全边界。CPA 网关可以作为受管上游，不会替代任何原生代理能力。
 
+![Claude 节点库显示 Code、Desktop 和 Science 各自在使用的节点。](docs/images/claude-nodes.png)
+
 ### Claude Code 代理
 
 将 Claude Code CLI 接入任意 OpenAI 兼容模型，或透明记录 Anthropic API 用量。
+
+<details>
+<summary>查看 Claude Code 网关与模型映射</summary>
+
+![Claude Code 网关与模型映射](docs/images/Claude-Code.png)
+
+</details>
 
 | 模式 | 说明 |
 |------|------|
@@ -205,6 +186,13 @@ AIUsage 为 **Claude**、**Codex（Codex CLI）** 与 **OpenCode** 提供原生�
 ### Claude Desktop 网关
 
 把任意现有 Claude 节点（包括第三方模型和 CPA 节点）接入 Claude Desktop 官方 3P Gateway，无需重新录入上游地址、模型或密钥。
+
+<details>
+<summary>查看 Claude Desktop 连接状态与模型目录</summary>
+
+![Claude Desktop 连接状态与模型目录](docs/images/Claude-Desktop.png)
+
+</details>
 
 | 能力 | 说明 |
 |------|------|
@@ -221,6 +209,13 @@ AIUsage 为 **Claude**、**Codex（Codex CLI）** 与 **OpenCode** 提供原生�
 
 把 Codex CLI 指向任意 OpenAI 兼容上游（Responses API），并在**订阅账号**与 **API 节点**之间一处切换 —— 两者互斥，任意时刻只有一个身份生效。
 
+<details>
+<summary>查看 Codex 订阅、API 节点与输出速度</summary>
+
+![Codex 订阅、API 节点与输出速度](docs/images/Codex-Proxy-stats.png)
+
+</details>
+
 | 能力 | 说明 |
 |------|------|
 | **OpenAI 兼容上游** | 让 Codex CLI 走任意 `responses` 兼容端点 |
@@ -233,6 +228,13 @@ AIUsage 为 **Claude**、**Codex（Codex CLI）** 与 **OpenCode** 提供原生�
 ### OpenCode 代理
 
 无需手改 `opencode.json`，即可在任意多个上游间切换 OpenCode。AIUsage 注入受管 provider 块（并把顶层 `model` 指向它），停用时整文件还原你的原始配置 —— 备份即事实源，接管/切换幂等。
+
+<details>
+<summary>查看 OpenCode 默认模型与节点用量</summary>
+
+![OpenCode 默认模型与节点用量](docs/images/Opencode-Proxy-stats.png)
+
+</details>
 
 | 能力 | 说明 |
 |------|------|
@@ -247,6 +249,13 @@ AIUsage 为 **Claude**、**Codex（Codex CLI）** 与 **OpenCode** 提供原生�
 ### Claude Science 代理
 
 无需 Claude 账号或订阅，启动本地 [Claude Science](https://claude.com)，把推理经本地代理导向你自选的第三方模型。本地技能的创建、导入、编辑和使用，以及自定义 MCP 连接器均不依赖云目录。仅供个人学习研究，使用者自负风险。
+
+<details>
+<summary>查看 Claude Science 工作区与可用模型</summary>
+
+![Claude Science 工作区与可用模型](docs/images/Claude-Science.png)
+
+</details>
 
 | 能力 | 说明 |
 |------|------|
@@ -289,6 +298,8 @@ Claude Code 与 Codex 的用量、计费、缓存和归档细节见 [docs/USAGE_
 
 三个编程 CLI 的历史会话放在同一个地方。侧边栏「会话」或菜单栏「最近会话」进入，全部只读本机记录，不上传，也不修改原工具的任何文件。页面开着的时候跟着原工具的文件走，有变化两秒内更新。
 
+![会话列表、对话内容和在 Ghostty 中继续的入口。](docs/images/sessions.png)
+
 | 能力 | 说明 |
 |------|------|
 | **统一列表** | Claude Code、Codex、OpenCode 的会话按时间（置顶、今天、昨天、本周、更早）或项目分组；按标题、目录、分支、会话 ID 和提问内容搜索 |
@@ -305,6 +316,8 @@ Claude Code 与 Codex 的用量、计费、缓存和归档细节见 [docs/USAGE_
 ## 调用分析
 
 看清你**真正在用哪些 MCP、技能和工具**。AIUsage 解析 Claude Code、Codex、OpenCode 的本地会话日志（只读、零埋点），把工具调用变成可用的洞察：识别高频依赖的 MCP，清理那些装了却从未调用的「僵尸技能」。
+
+![每日调用量、MCP 服务排行和未使用的技能。](docs/images/Call_analytics.png)
 
 | 能力 | 说明 |
 |------|------|
