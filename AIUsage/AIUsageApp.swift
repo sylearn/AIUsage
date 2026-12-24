@@ -242,7 +242,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 触发 OpenCode 节点 store 初始化：激活中的代理模式节点需要在启动时
         // 恢复本地透传进程（opencode.json 指向本地端口，进程不在则 OpenCode 请求失败）。
-        _ = OpenCodeNodeStore.shared
+        let openCodeStore = OpenCodeNodeStore.shared
 
         // CPA 是独立 sidecar：仅在用户开启自动启动且已安装时恢复。运行时会记录受管 PID，
         // 下次启动只清理路径与参数都严格匹配的孤儿，不会终止未知进程。
@@ -262,7 +262,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // 后台自动同步各节点的上游模型与 models.dev 公开价格（到期才跑，默认每 6 小时）。
-        ModelAutoSyncCoordinator.shared.start()
+        ModelAutoSyncCoordinator.shared.start(openCodeStore: openCodeStore)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             AppState.shared.refreshAllProviders()

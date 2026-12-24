@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // MARK: - OpenCode Schema Detection
@@ -25,13 +26,19 @@ func detectOpenCodeSchema() -> OpenCodeSchema {
 ///   2. login shell 动态解析 `command -v opencode`（覆盖 PATH 持久化在 shell 配置里的标准用户）
 ///   3. 固定安装路径枚举（覆盖终端模拟器/mise 运行时注入 PATH、未落盘的边缘环境）
 private func opencodeVersion() -> String? {
+    // 各种安装路径共用一次探测预算，避免慢命令反复拖住启动。
+    let deadline = DispatchTime.now() + 4
     // 1. 当前进程 PATH。
-    if let version = runOpenCodeVersion(executable: "/usr/bin/env", arguments: ["opencode", "--version"]) {
+    if let version = runOpenCodeVersion(
+        executable: "/usr/bin/env", arguments: ["opencode", "--version"], deadline: deadline
+    ) {
         return version
     }
     // 2. login shell 动态解析（标准 Homebrew 用户把 PATH 写在 ~/.zprofile，login shell 能加载到）。
-    if let path = resolveCommandPathViaLoginShell("opencode"),
-       let version = runOpenCodeVersion(executable: path, arguments: ["--version"]) {
+    if let path = runOpenCodeVersion(
+        executable: "/bin/zsh", arguments: ["-l", "-c", "command -v opencode"], deadline: deadline
+    ), path.hasPrefix("/"),
+       let version = runOpenCodeVersion(executable: path, arguments: ["--version"], deadline: deadline) {
         return version
     }
     // 3. 固定路径枚举兜底（覆盖 PATH 未持久化到任何 shell 配置的环境）。
@@ -43,57 +50,43 @@ private func opencodeVersion() -> String? {
         (home as NSString).appendingPathComponent(".local/bin/opencode"),
     ]
     for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-        if let version = runOpenCodeVersion(executable: path, arguments: ["--version"]) {
+        if let version = runOpenCodeVersion(executable: path, arguments: ["--version"], deadline: deadline) {
             return version
         }
     }
     return nil
 }
 
-/// 以指定可执行文件跑 `opencode --version`，成功返回裁剪后的版本串，否则 nil。
-private func runOpenCodeVersion(executable: String, arguments: [String]) -> String? {
+/// 版本和登录 shell 路径探测共用。初始化单例时不能用 waitUntilExit()：
+/// 它会在等待期间处理界面刷新，导致 SwiftUI 再次读取正在初始化的 OpenCodeNodeStore.shared。
+func runOpenCodeVersion(executable: String, arguments: [String], deadline: DispatchTime) -> String? {
+    guard DispatchTime.now() < deadline else { return nil }
     let process = Process()
+    let pipe = Pipe()
+    defer { try? pipe.fileHandleForReading.close() }
+    let finished = DispatchSemaphore(value: 0)
     process.executableURL = URL(fileURLWithPath: executable)
     process.arguments = arguments
-    process.standardOutput = Pipe()
-    process.standardError = Pipe()
+    process.standardOutput = pipe
+    process.standardError = FileHandle.nullDevice
     process.standardInput = FileHandle.nullDevice
-    do {
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        guard let pipe = process.standardOutput as? Pipe,
-              let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) else {
-            return nil
-        }
-        return output.trimmingCharacters(in: .whitespacesAndNewlines)
-    } catch {
+    process.terminationHandler = { _ in finished.signal() }
+    do { try process.run() } catch { return nil }
+    guard finished.wait(timeout: deadline) == .success else {
+        if process.isRunning { process.terminate() }
         return nil
     }
-}
+    guard process.terminationStatus == 0 else { return nil }
 
-/// 用 login shell（非交互式 `zsh -l -c`）解析命令的绝对路径；找不到或非绝对路径返回 nil。
-/// 不解析成功时不会抛错——调用方按需降级到固定路径枚举。
-private func resolveCommandPathViaLoginShell(_ command: String) -> String? {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-    process.arguments = ["-l", "-c", "command -v \(command)"]
-    process.standardOutput = Pipe()
-    process.standardError = Pipe()
-    process.standardInput = FileHandle.nullDevice
-    do {
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        guard let pipe = process.standardOutput as? Pipe,
-              let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) else {
-            return nil
-        }
-        let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
-        return path.hasPrefix("/") ? path : nil
-    } catch {
-        return nil
-    }
+    // 版本号和命令路径都很短。后台子进程可能继承 stdout，不能无限等 EOF。
+    let fd = pipe.fileHandleForReading.fileDescriptor
+    guard fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { return nil }
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    let count = Darwin.read(fd, &buffer, buffer.count)
+    guard count > 0, count < buffer.count,
+          let output = String(bytes: buffer.prefix(count), encoding: .utf8) else { return nil }
+    let value = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    return value.isEmpty ? nil : value
 }
 
 /// 主版本号 >= 2 → v2；否则 v1。兼容 "opencode v2.0.11" / "2.0.11" / "v2.0.11" 等输出。

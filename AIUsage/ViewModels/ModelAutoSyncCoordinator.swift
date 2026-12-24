@@ -71,6 +71,8 @@ final class ModelAutoSyncCoordinator: ObservableObject {
     private static let tick: UInt64 = 15 * 60 * 1_000_000_000
 
     private var loopTask: Task<Void, Never>?
+    // 首页可能早于 applicationDidFinishLaunching 渲染。等节点初始化完成后再发布告警。
+    @Published private var openCodeStore: OpenCodeNodeStore?
     @Published private var state: StateFile
     /// 单次运行内的上游列表缓存：同一上游（如提供商与独立节点指向同一地址）只请求一次。
     private var upstreamCache: [FetchSpec: Result<[String], Error>] = [:]
@@ -89,7 +91,8 @@ final class ModelAutoSyncCoordinator: ObservableObject {
 
     /// 仅比较同一上游成功返回的非空目录。首次没有列出的自定义别名不能据此判为下架。
     var routeWarnings: [RouteWarning] {
-        guard state.entries.values.contains(where: { $0.missingModels?.isEmpty == false }) else { return [] }
+        guard let openCodeStore,
+              state.entries.values.contains(where: { $0.missingModels?.isEmpty == false }) else { return [] }
         var warnings: [RouteWarning] = []
         func check(_ target: Target, name: String, linked: String?, overrides: Set<String>?,
                    models: [String], section: AppSection) {
@@ -114,7 +117,7 @@ final class ModelAutoSyncCoordinator: ObservableObject {
                   overrides: meta.overriddenKeys, models: models,
                   section: meta.nodeType.isCodex ? .codexProxyManagement : .proxyManagement)
         }
-        for node in OpenCodeNodeStore.shared.nodes {
+        for node in openCodeStore.nodes {
             check(.openCode(node.id), name: node.displayName, linked: node.linkedProviderId,
                   overrides: node.overriddenKeys, models: [node.defaultModel, node.effectiveDefaultModel ?? ""],
                   section: .opencodeManagement)
@@ -124,8 +127,9 @@ final class ModelAutoSyncCoordinator: ObservableObject {
 
     // MARK: - Scheduling
 
-    func start() {
+    func start(openCodeStore: OpenCodeNodeStore) {
         guard loopTask == nil else { return }
+        self.openCodeStore = openCodeStore
         loopTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.launchDelay)
             while !Task.isCancelled {

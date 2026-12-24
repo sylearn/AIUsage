@@ -13,6 +13,31 @@ import XCTest
 // MARK: 版本探测
 
 final class OpenCodeVersionDetectionTests: XCTestCase {
+    func testVersionProbeDoesNotReenterMainRunLoop() async {
+        await MainActor.run {
+            // 模拟节点单例尚在初始化时，首页排队等待下一次刷新。
+            let timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in
+                XCTFail("OpenCode 探测期间不应重入主线程刷新首页")
+            }
+            defer { timer.invalidate() }
+            let version = runOpenCodeVersion(
+                executable: "/bin/sh",
+                arguments: ["-c", "/bin/sleep 0.15\necho 2.0.11"],
+                deadline: .now() + 3
+            )
+            XCTAssertEqual(version, "2.0.11")
+        }
+    }
+
+    func testProbeRejectsOutputFromFailedOrTimedOutCommands() {
+        XCTAssertNil(runOpenCodeVersion(
+            executable: "/bin/sh", arguments: ["-c", "echo 2.0.11\nexit 1"], deadline: .now() + 2
+        ))
+        XCTAssertNil(runOpenCodeVersion(
+            executable: "/bin/sh", arguments: ["-c", "echo 2.0.11\nexec /bin/sleep 1"], deadline: .now() + 0.1
+        ))
+    }
+
     func testV2VersionStringsAreDetected() {
         XCTAssertTrue(isV2("opencode v2.0.11"))
         XCTAssertTrue(isV2("2.0.11"))
