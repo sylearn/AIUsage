@@ -3,17 +3,17 @@ import Foundation
 nonisolated struct CLIProxyPaths: Sendable {
     let root: URL
 
-    init(root: URL? = nil, fileManager: FileManager = .default) throws {
+    init(root: URL? = nil, fileManager: FileManager = .default) {
         if let root {
             self.root = root.standardizedFileURL
             return
         }
-        guard let applicationSupport = fileManager.urls(
+        // 系统未返回目录时仍使用当前用户的标准路径，实际访问失败由 prepare() 处理。
+        let applicationSupport = fileManager.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
-        ).first else {
-            throw CLIProxyGatewayError.fileSystem("Application Support directory is unavailable.")
-        }
+        ).first ?? fileManager.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support", isDirectory: true)
         self.root = applicationSupport
             .appendingPathComponent("AIUsage", isDirectory: true)
             .appendingPathComponent("CLIProxyAPI", isDirectory: true)

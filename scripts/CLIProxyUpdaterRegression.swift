@@ -2,6 +2,26 @@ import CryptoKit
 import Darwin
 import Foundation
 
+// 离线运行真实控制器，不访问系统钥匙串或其他代理。
+func L(_ en: String, _ zh: String) -> String { en }
+
+struct CLIProxySecretStore {
+    func load() -> CLIProxySecrets? { nil }
+    func loadOrCreate() throws -> CLIProxySecrets { throw RegressionFailure("Unexpected credential creation") }
+}
+
+struct CLIProxyClientKeyStore {
+    let secretStore: CLIProxySecretStore
+    func loadEntries() throws -> [CLIProxyClientKeyEntry] { [] }
+    func enabledKeysForRuntime() throws -> [String] { [] }
+}
+
+enum ProxyPortArbiter {
+    struct Owner { let id: String; let ports: [Int]; let track: String; let label: String }
+    struct Conflict { let port: Int; let track: String; let label: String }
+    static func conflict(forPorts: [Int], excluding: String) -> Conflict? { nil }
+}
+
 nonisolated private struct NoopSigner: CLIProxyBinarySigning {
     func sign(binaryAt url: URL) throws {}
 }
@@ -26,6 +46,7 @@ struct CLIProxyUpdaterRegression {
         try testInvalidClaudeAliasIsNotDecoded()
         try testThinkingSuffixIsPreserved()
         try testSettingsThreeWayMerge()
+        try await testUnavailableStorageOnLaunch()
         try testRuntimeConfiguration()
         try testDefaultPluginDirectoryUpgradeMigration()
         try testCredentialAdapters()
@@ -315,11 +336,58 @@ struct CLIProxyUpdaterRegression {
         try expect(merged.enablePlugins, "three-way settings merge discarded the external plugin change")
     }
 
+    @MainActor
+    private static func testUnavailableStorageOnLaunch() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AIUsage-CPA-Launch-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = CLIProxyPaths(root: root)
+        let store = CLIProxyConfigStore(paths: paths)
+        var saved = CLIProxyGatewaySettings.default
+        saved.autoStart = true
+        saved.port = 23571
+        try store.saveSettings(saved)
+
+        // 让普通文件占用目录，稳定复现目录初始化失败（包括以管理员身份运行时）。
+        try FileManager.default.removeItem(at: paths.logsDirectory)
+        let sentinel = Data("keep".utf8)
+        try sentinel.write(to: paths.logsDirectory)
+        let runtime = CLIProxyRuntimeController(paths: paths)
+        guard case .failed = runtime.state else { throw RegressionFailure("Missing CPA storage error") }
+        let failure = runtime.state
+        await runtime.startIfConfigured()
+        runtime.stopSynchronouslyForTermination()
+        try expect(runtime.state == failure && runtime.runningPortOwner() == nil, "CPA must remain inactive")
+        let preserved = try Data(contentsOf: paths.logsDirectory)
+        try expect(preserved == sentinel && store.loadSettings() == saved, "preserve existing files on failure")
+
+        try FileManager.default.removeItem(at: paths.logsDirectory)
+        await runtime.start()
+        try expect(runtime.settings == saved, "retry must reload saved settings")
+        try expect(runtime.state == .failed(CLIProxyGatewayError.notInstalled.localizedDescription),
+                   "retry must reach the binary check after storage recovers")
+
+        // 未启用自启动，同样不能在应用启动时崩溃。恢复后保存草稿不能用默认值覆盖原端口。
+        saved.autoStart = false
+        try store.saveSettings(saved)
+        try FileManager.default.removeItem(at: paths.authDirectory)
+        try sentinel.write(to: paths.authDirectory)
+        let manual = CLIProxyRuntimeController(paths: paths)
+        await manual.startIfConfigured()
+        guard case .failed = manual.state else { throw RegressionFailure("Manual gateway should report unavailable storage") }
+        var draft = manual.settings
+        draft.requestRetry = 6
+        try FileManager.default.removeItem(at: paths.authDirectory)
+        await manual.applySettings(draft)
+        saved.requestRetry = 6
+        try expect(manual.state == .stopped && store.loadSettings() == saved, "recover without resetting saved settings")
+    }
+
     private static func testRuntimeConfiguration() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AIUsage-CPA-Config-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
-        let paths = try CLIProxyPaths(root: root)
+        let paths = CLIProxyPaths(root: root)
         let store = CLIProxyConfigStore(paths: paths)
         var settings = CLIProxyGatewaySettings.default
         settings.port = 14_420
@@ -560,7 +628,7 @@ struct CLIProxyUpdaterRegression {
         let root = fileManager.temporaryDirectory
             .appendingPathComponent("AIUsage-CPA-Default-Plugin-Migration-\(UUID().uuidString)")
         defer { try? fileManager.removeItem(at: root) }
-        let paths = try CLIProxyPaths(root: root)
+        let paths = CLIProxyPaths(root: root)
         try paths.prepare(fileManager: fileManager)
 
         let oldestVersion = try paths.versionDirectory("7.2.59")
@@ -1358,7 +1426,7 @@ struct CLIProxyUpdaterRegression {
         defer { try? fileManager.removeItem(at: root) }
         let archive = try makeArchive(root: root, duplicateBinary: false)
         let digest = try sha256(of: archive)
-        let paths = try CLIProxyPaths(root: root.appendingPathComponent("store"))
+        let paths = CLIProxyPaths(root: root.appendingPathComponent("store"))
         let store = CLIProxyBinaryStore(
             paths: paths,
             extractor: CLIProxySecureArchiveExtractor(),
@@ -1433,7 +1501,7 @@ struct CLIProxyUpdaterRegression {
         let downloaded = try await CLIProxyAssetDownloader().download(release)
         defer { try? fileManager.removeItem(at: downloaded.cleanupDirectory) }
 
-        let paths = try CLIProxyPaths(root: root)
+        let paths = CLIProxyPaths(root: root)
         let store = CLIProxyBinaryStore(paths: paths)
         _ = try await store.install(downloadedAssetURL: downloaded.fileURL, release: release)
         _ = try await store.activate(version: release.version)

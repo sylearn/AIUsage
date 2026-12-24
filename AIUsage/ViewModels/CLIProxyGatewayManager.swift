@@ -54,13 +54,7 @@ nonisolated private struct CLIProxyManagedAuthCacheEntry: Sendable {
 
 @MainActor
 final class CLIProxyGatewayManager: ObservableObject {
-    static let shared: CLIProxyGatewayManager = {
-        do {
-            return CLIProxyGatewayManager(paths: try CLIProxyPaths())
-        } catch {
-            preconditionFailure("CLIProxyAPI storage is unavailable: \(error.localizedDescription)")
-        }
-    }()
+    static let shared = CLIProxyGatewayManager(paths: CLIProxyPaths())
 
     @Published private(set) var operation: CLIProxyGatewayOperation = .idle
     @Published private(set) var currentVersion: String?
@@ -184,19 +178,12 @@ final class CLIProxyGatewayManager: ObservableObject {
            let proto = ManagedClaudeProtocol.resolved(rawValue: raw) {
             self.managedClaudeProtocol = proto
         }
-        do {
-            try paths.prepare()
-            syncManifest = try Self.loadSyncManifest(from: paths.syncManifestURL)
-            syncRecords = syncManifest.records
-            if FileManager.default.fileExists(atPath: paths.syncManifestURL.path) {
-                try FileManager.default.setAttributes(
-                    [.posixPermissions: 0o600],
-                    ofItemAtPath: paths.syncManifestURL.path
-                )
-            }
-        } catch {
-            syncManifestError = error.localizedDescription
-            lastError = error.localizedDescription
+        if !self.runtime.storageReady, case .failed(let message) = self.runtime.state {
+            // 运行时已展示目录错误，保持同步关闭，恢复后再读取清单。
+            syncManifestError = message
+        } else {
+            reloadSyncManifest()
+            lastError = syncManifestError
         }
         refreshDistributionState()
         accountRegistryCancellable = AccountStore.shared.$accountRegistry
@@ -242,6 +229,8 @@ final class CLIProxyGatewayManager: ObservableObject {
     }
 
     func refresh(checkRemote: Bool = true) async {
+        guard runtime.prepareStorageIfNeeded() else { return }
+        if !syncManifestHealthy { reloadSyncManifest() }
         await reloadInstalledVersions()
         refreshDistributionState()
         if runtime.state.isRunning {
@@ -403,7 +392,7 @@ final class CLIProxyGatewayManager: ObservableObject {
         lastError = nil
         defer { isManagingAccounts = false }
         do {
-            retrySyncManifestLoadIfNeeded()
+            if !syncManifestHealthy { reloadSyncManifest() }
             async let files = loadAuthPool(using: client)
             async let catalogRefresh: Void = refreshModelCatalog(using: client)
             authFiles = try await files
@@ -3086,8 +3075,7 @@ final class CLIProxyGatewayManager: ObservableObject {
 
     /// A corrupt or temporarily unreadable manifest stays fail-closed, but a
     /// later refresh may recover after the user repairs or removes that file.
-    private func retrySyncManifestLoadIfNeeded() {
-        guard syncManifestError != nil else { return }
+    private func reloadSyncManifest() {
         do {
             try paths.prepare()
             let manifest = try Self.loadSyncManifest(from: paths.syncManifestURL)

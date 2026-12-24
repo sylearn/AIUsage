@@ -7,10 +7,7 @@ private let cliProxyRuntimeLog = Logger(subsystem: "com.aiusage.desktop", catego
 
 @MainActor
 final class CLIProxyRuntimeController: ObservableObject {
-    static let shared: CLIProxyRuntimeController = {
-        do { return try CLIProxyRuntimeController(paths: CLIProxyPaths()) }
-        catch { preconditionFailure("CLIProxyAPI runtime storage is unavailable: \(error.localizedDescription)") }
-    }()
+    static let shared = CLIProxyRuntimeController(paths: CLIProxyPaths())
 
     @Published private(set) var state: CLIProxyRuntimeState = .stopped
     @Published private(set) var recentLogs: [String] = []
@@ -18,7 +15,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     @Published private(set) var clientKeyNeedsRecopy = false
     @Published var settings: CLIProxyGatewaySettings {
         didSet {
-            guard !isLoadingSettings else { return }
+            guard storageReady else { return }
             do { try configStore.saveSettings(settings) }
             catch { state = .failed(error.localizedDescription) }
         }
@@ -42,7 +39,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     private var process: Process?
     private var shouldBeRunning = false
     private var restartAttempts = 0
-    private var isLoadingSettings = true
+    private(set) var storageReady = false
     private var stdoutPipe: Pipe?
     private var stderrPipe: Pipe?
     private var pendingProcessLogs: [String] = []
@@ -71,6 +68,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     /// intentionally use separate Keychain vaults but can observe one shared
     /// CPA runtime, so the Keychain value alone is not authoritative here.
     var managedProviderClientAPIKey: String? {
+        guard storageReady else { return nil }
         let configured: [String]?
         do {
             configured = try configStore.runtimeClientAPIKeys()
@@ -109,19 +107,33 @@ final class CLIProxyRuntimeController: ObservableObject {
         binaryStore: CLIProxyBinaryStore? = nil,
         configStore: CLIProxyConfigStore? = nil,
         secretStore: CLIProxySecretStore = CLIProxySecretStore()
-    ) throws {
+    ) {
         self.paths = paths
         self.binaryStore = binaryStore ?? CLIProxyBinaryStore(paths: paths)
         self.configStore = configStore ?? CLIProxyConfigStore(paths: paths)
         self.secretStore = secretStore
         self.clientKeyStore = CLIProxyClientKeyStore(secretStore: secretStore)
-        self.settings = (configStore ?? CLIProxyConfigStore(paths: paths)).loadSettings()
-        self.cachedSecrets = secretStore.load()
-        try paths.prepare()
+        self.settings = .default
+        guard prepareStorageIfNeeded() else { return }
         reapOwnedOrphanIfNeeded()
         reapStaleManagedListenerIfNeeded(port: settings.normalized.port)
-        isLoadingSettings = false
+    }
+
+    // CPA 目录暂不可用时仅停用网关，手动重试时重新读取原配置。
+    func prepareStorageIfNeeded() -> Bool {
+        guard !storageReady else { return true }
+        do {
+            try paths.prepare()
+        } catch {
+            state = .failed(L("CPA storage is unavailable: ", "CPA 存储目录不可用：") + error.localizedDescription)
+            return false
+        }
+        settings = configStore.loadSettings()
+        cachedSecrets = secretStore.load()
+        storageReady = true
+        state = .stopped
         refreshClientKeyRotationState()
+        return true
     }
 
     func loadClientKeyEntries() throws -> [CLIProxyClientKeyEntry] {
@@ -156,7 +168,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     }
 
     func startIfConfigured() async {
-        guard settings.autoStart else { return }
+        guard storageReady, settings.autoStart else { return }
         await start()
     }
 
@@ -167,6 +179,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     }
 
     func restart() async {
+        guard prepareStorageIfNeeded() else { return }
         shouldBeRunning = true
         restartAttempts = 0
         await stopOwnedProcess()
@@ -176,8 +189,10 @@ final class CLIProxyRuntimeController: ObservableObject {
     /// 返回 true 表示本次应用触发了 CPA 进程重启。
     @discardableResult
     func applySettings(_ value: CLIProxyGatewaySettings) async -> Bool {
+        let base = settings
+        guard prepareStorageIfNeeded() else { return false }
         let previous = settings.normalized
-        let next = value.normalized
+        let next = value.mergingExternalChange(from: base, to: previous).normalized
         settings = next
         let needsProcessRestart = state.isRunning && previous.requiresCPAProcessRestart(comparedTo: next)
         if needsProcessRestart {
@@ -200,6 +215,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     }
 
     func stopSynchronouslyForTermination() {
+        guard storageReady else { return }
         shouldBeRunning = false
         finishPendingProcessLogs()
         if let process, process.isRunning {
@@ -229,6 +245,7 @@ final class CLIProxyRuntimeController: ObservableObject {
     }
 
     private func startOnce() async {
+        guard prepareStorageIfNeeded() else { return }
         state = .starting
         do {
             guard let binaryURL = try await binaryStore.currentBinaryURL() else {
@@ -332,6 +349,9 @@ final class CLIProxyRuntimeController: ObservableObject {
     private func writeManagedConfiguration(
         settings value: CLIProxyGatewaySettings? = nil
     ) throws -> CLIProxySecrets {
+        guard prepareStorageIfNeeded() else {
+            throw CLIProxyGatewayError.fileSystem(L("CPA storage is unavailable.", "CPA 存储目录不可用。"))
+        }
         let secrets = try secretStore.loadOrCreate()
         cachedSecrets = secrets
         let clientKeys = (try? clientKeyStore.enabledKeysForRuntime()) ?? [secrets.clientAPIKey]
