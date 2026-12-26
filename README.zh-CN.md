@@ -287,9 +287,11 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 
 ### DeepSeek Harness
 
-在「代理 → DeepSeek Harness」选择 Web、Desktop 或本机已有的配置档，点「添加节点」。可手填地址、密钥和模型，也可从 API 提供商或运行中的 CPA 填入一份副本。支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 和 Gemini API。在节点卡片选择新会话默认模型，已有会话继续使用原模型。
+在「代理 → DeepSeek Harness」选择 Web、Desktop 或本机已有的配置档，点「新建节点」。可手填地址、密钥和模型，也可从 API 提供商或运行中的 CPA 填入一份副本。支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 和 Gemini API。打开节点开关或在节点上选择模型，即可设为新会话默认模型；关闭开关恢复 Harness 预设。已有会话继续使用原模型。
 
-配置写入 `$DSH_HOME/profiles/<配置档>/cordis.patch.yml`，密钥单独保存在 `$DSH_HOME/.credentials.yaml`。默认目录为 `~/.dsh`。只管理 AIUsage 创建的节点，来源变更后可重新填入。
+在「API 提供商」点击 Harness 图标，可以把提供商直接分发到已安装的 Web 和 Desktop 配置档。这类节点会随提供商更新。
+
+配置写入 `$DSH_HOME/profiles/<配置档>/cordis.patch.yml`，密钥单独保存在 `$DSH_HOME/.credentials.yaml`。默认目录为 `~/.dsh`。只管理 AIUsage 创建的节点。手动填入的副本不会自动更新，来源变更后可重新填入。
 
 ### Claude Code 代理
 

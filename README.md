@@ -287,9 +287,11 @@ Open **OpenCode → New Node**, set the protocol, models, and prices, then turn 
 
 ### DeepSeek Harness
 
-Choose **Proxies → DeepSeek Harness**, select Web, Desktop, or an existing local profile, and click **Add node**. Enter an endpoint, key, and model IDs, or copy settings from a saved API provider or running CPA gateway. Choose OpenAI Chat, OpenAI Responses, Anthropic Messages, or Gemini API. Set the default for new sessions on the node card. Existing sessions keep their model.
+Choose **Proxies → DeepSeek Harness**, select Web, Desktop, or an existing local profile, and click **New Node**. Enter an endpoint, key, and model IDs, or copy settings from a saved API provider or running CPA gateway. Choose OpenAI Chat, OpenAI Responses, Anthropic Messages, or Gemini API. Turn a node on, or pick a model on it, to make it the default for new sessions. Turn it off to return to the Harness preset. Existing sessions keep their model.
 
-Profiles use `$DSH_HOME/profiles/<profile>/cordis.patch.yml`. Keys live separately in `$DSH_HOME/.credentials.yaml`. The default home is `~/.dsh`. AIUsage manages only its own nodes. To pick up changes at the source, fill the node again.
+In **API Providers**, click the Harness icon to distribute a provider to your installed Web and Desktop profiles. These nodes follow the provider when it changes.
+
+Profiles use `$DSH_HOME/profiles/<profile>/cordis.patch.yml`. Keys live separately in `$DSH_HOME/.credentials.yaml`. The default home is `~/.dsh`. AIUsage manages only its own nodes. Copies you filled in do not update themselves; fill the node again to pick up changes at the source.
 
 ### Claude Code Proxy
 
