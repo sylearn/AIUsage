@@ -447,7 +447,11 @@ struct SubscriptionGatewayAccountsView: View {
         guard !file.isAPIConfigRuntime else { return nil }
         let identity = manager.accountIdentity(for: file)
         let credential = identity?.sourceCredentialID ?? linked?.credentialId
-        let providerID = file.gatewayProviderID == "gemini-cli" ? "gemini" : file.gatewayProviderID
+        let providerID = switch file.gatewayProviderID {
+        case "gemini-cli": "gemini"
+        case "claude": "claude-subscription"
+        default: file.gatewayProviderID
+        }
         let row = refresh.settings.backendMode == "local" ? refresh.providers.first { provider in
             guard provider.baseProviderId == providerID else { return false }
             if providerID == "codex", let account = identity?.accountID, let user = identity?.userID {

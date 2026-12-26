@@ -47,6 +47,14 @@ private extension HarnessNode.API {
     }
 }
 
+private func harnessProfileTitle(_ id: String) -> String {
+    switch id {
+    case "web": "Web"
+    case "desktop": "Desktop"
+    default: id
+    }
+}
+
 private func harnessMessage(_ error: Error) -> String {
     switch error as? HarnessProfile.Problem {
     case .conflict: L("Configuration changed or contains conflicting entries. Reload before editing.",
@@ -67,40 +75,47 @@ struct HarnessManagementView: View {
     @State private var deleting: HarnessNode?
     @Environment(\.colorScheme) private var scheme
     @State private var problem: String?
-
     @State private var flash: AppFlash?
+
+    private var routeTitle: String {
+        guard let profile else { return L("Configuration unavailable", "配置不可用") }
+        guard let model = profile.defaultModel else {
+            return L("New sessions use the Harness preset", "新会话使用 Harness 预设")
+        }
+        let node = profile.nodes.first { $0.id == profile.defaultProvider }
+        let route = [node?.name, model].compactMap { $0 }.joined(separator: "  ›  ")
+        return L("New sessions: \(route)", "新会话：\(route)")
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 12) {
-                    Image(systemName: "point.3.connected.trianglepath.dotted")
-                        .font(.system(size: 21, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 42, height: 42)
-                        .background(Color.blue.gradient, in: RoundedRectangle(cornerRadius: 13))
+                HStack(spacing: 9) {
+                    ProviderIconView("dsh-desktop", size: 52).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("DeepSeek Harness").font(.title2.bold())
-                        Text(L("Choose a default model for new sessions.", "为新会话选择默认模型。"))
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(routeTitle).font(.callout).foregroundStyle(.secondary)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(routeTitle)
                     }
-                    Spacer()
-                    Button { reload() } label: { Image(systemName: "arrow.clockwise") }
+                    Spacer(minLength: 4)
+                    Button { reload() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 26) }
                         .buttonStyle(.borderless)
                         .help(L("Reload configuration", "重新读取配置"))
-                    Button { editing = HarnessNode() } label: {
-                        Label(L("Add node", "添加节点"), systemImage: "plus")
-                    }
-                    .buttonStyle(.borderedProminent).disabled(profile == nil)
+                        .accessibilityLabel(L("Reload configuration", "重新读取配置"))
+                    if let profile, !profile.nodes.isEmpty { addButton }
                 }
                 HStack(spacing: 8) {
                     Picker(L("Profile", "配置档"), selection: $name) {
-                        ForEach(profiles, id: \.self) { Text($0).tag($0) }
+                        ForEach(profiles, id: \.self) {
+                            Text(harnessProfileTitle($0)).tag($0)
+                        }
                     }
                     .frame(maxWidth: 220, alignment: .leading)
                     .help(profile?.patch.path ?? "")
                     Spacer()
                     if let profile {
-                        Text(L("\(profile.nodes.count) nodes", "\(profile.nodes.count) 个节点"))
+                        Text(L(profile.nodes.count == 1 ? "1 node" : "\(profile.nodes.count) nodes",
+                               "\(profile.nodes.count) 个节点"))
                             .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     }
                 }
@@ -108,14 +123,13 @@ struct HarnessManagementView: View {
                 if let profile {
                     if profile.nodes.isEmpty {
                         GatewayCard {
-                            VStack(spacing: 10) {
-                                Image(systemName: "square.stack.3d.up")
-                                    .font(.system(size: 28)).foregroundStyle(Color.accentColor)
-                                Text(L("Add your first node", "添加第一个节点")).font(.headline)
-                                Text(L("Use a saved provider, local CPA, or a custom endpoint.",
-                                       "可从已有 API 提供商或本机 CPA 填入，也可以手动配置。"))
-                                    .foregroundStyle(.secondary)
-                                Button(L("Add node", "添加节点")) { editing = HarnessNode() }
+                            VStack(spacing: 12) {
+                                ProviderIconView("dsh", size: 42).accessibilityHidden(true)
+                                Text(L("Connect your first model", "接入第一个模型")).font(.title3.weight(.semibold))
+                                Text(L("Import a provider or local CPA, or enter your own endpoint.",
+                                       "从 API 提供商或本机 CPA 填入，也可以手动配置。"))
+                                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                                addButton.padding(.top, 4)
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 24)
                         }
@@ -161,6 +175,13 @@ struct HarnessManagementView: View {
         }
     }
 
+    private var addButton: some View {
+        Button { editing = HarnessNode() } label: {
+            Label(L("Add node", "添加节点"), systemImage: "plus")
+        }
+        .buttonStyle(.borderedProminent).fixedSize()
+    }
+
     private func tile(_ node: HarnessNode, in profile: HarnessProfile) -> some View {
         let selected = profile.defaultProvider == node.id
         let current = selected ? profile.defaultModel : nil
@@ -190,7 +211,8 @@ struct HarnessManagementView: View {
                 HStack {
                     GatewayQuietBadge(text: node.api.title, tint: node.api.tint(scheme))
                     Spacer()
-                    Text(L("\(node.models.count) models", "\(node.models.count) 个模型"))
+                    Text(L(node.models.count == 1 ? "1 model" : "\(node.models.count) models",
+                           "\(node.models.count) 个模型"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Menu {
@@ -221,6 +243,8 @@ struct HarnessManagementView: View {
                 .buttonStyle(.plain)
                 .menuStyle(.button).menuIndicator(.hidden)
                 .help(current ?? L("Choose a model for new sessions", "选择新会话的默认模型"))
+                .accessibilityLabel(L("Default model for \(node.name)", "\(node.name) 的默认模型"))
+                .accessibilityValue(current ?? L("Not selected", "未选中"))
             }
         }
         .overlay {
@@ -293,12 +317,14 @@ private struct HarnessNodeEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
+                ProviderIconView("dsh-desktop", size: 34).accessibilityHidden(true)
                 Text(original == nil ? L("Add node", "添加节点") : L("Edit node", "编辑节点"))
                     .font(.title3.weight(.semibold))
-                GatewayQuietBadge(text: profile.name)
+                GatewayQuietBadge(text: harnessProfileTitle(profile.name))
                 Spacer()
                 Menu(L("Fill from", "从现有配置填入")) {
-                    Button("CPA") { Task { await fillCPA() } }
+                    Button(gateway.runtime.state.isRunning ? L("Local CPA", "本机 CPA")
+                           : L("Local CPA · stopped", "本机 CPA · 未启动")) { Task { await fillCPA() } }
                         .disabled(!gateway.runtime.state.isRunning)
                     Divider()
                     ForEach(providers.providers.filter { $0.id != CLIProxyGatewayManager.managedProviderID }) { source in

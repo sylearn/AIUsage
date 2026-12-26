@@ -22,6 +22,13 @@ struct GatewayStreamTestSheet: View {
             }
         }
 
+        var icon: String {
+            switch self {
+            case .client: "cliproxyapi"
+            case .account(let file): file.isOpenAICompatibleRuntime ? "openai" : file.gatewayProviderID
+            }
+        }
+
         var route: String {
             switch self {
             case .client: L("Via local CPA", "通过本机 CPA")
@@ -50,6 +57,10 @@ struct GatewayStreamTestSheet: View {
 
     private var running: Bool { task != nil }
 
+    private func keyLabel(_ key: String) -> String {
+        key.count > 8 ? "…\(key.suffix(4))" : "••••"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -58,15 +69,21 @@ struct GatewayStreamTestSheet: View {
                 Spacer()
                 GatewayQuietBadge(text: target.route, tint: .accentColor)
             }
-            Text(target.title)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(target.title)
+            HStack(spacing: 7) {
+                GatewayProviderIcon(providerID: target.icon, size: 22)
+                Text(target.title)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(target.title)
+                if keys.count == 1, let key = keys.first {
+                    GatewayQuietBadge(text: keyLabel(key.apiKey))
+                }
+            }
             if keys.count > 1 {
                 Picker(L("Key", "密钥"), selection: $keyIndex) {
                     ForEach(keys.indices, id: \.self) { index in
-                        Text("#\(index + 1) · …\(keys[index].apiKey.suffix(4))").tag(index)
+                        Text("#\(index + 1) · \(keyLabel(keys[index].apiKey))").tag(index)
                     }
                 }
                 .disabled(running)
@@ -153,7 +170,9 @@ struct GatewayStreamTestSheet: View {
         case .account(let file):
             if file.isOpenAICompatibleRuntime,
                let provider = manager.openAICompatibleProvider(named: file.displayLabel) {
-                keys = provider.apiKeyEntries.filter { file.authIndex == nil || $0.authIndex == file.authIndex }
+                keys = provider.apiKeyEntries.filter {
+                    $0.apiKey.nilIfBlank != nil && (file.authIndex == nil || $0.authIndex == file.authIndex)
+                }
             }
             await manager.loadModels(for: file)
             catalog = manager.models(for: file)

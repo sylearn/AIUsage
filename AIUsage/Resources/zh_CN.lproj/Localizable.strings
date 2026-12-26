@@ -1264,6 +1264,7 @@
 
 /* Views/SidebarNavigation.swift */
 "nav.opencode_management" = "OpenCode";
+"nav.harness_management" = "DeepSeek Harness";
 
 /* Views/SidebarNavigation.swift */
 "nav.proxy_management" = "Claude";

@@ -64,8 +64,8 @@ enum SidebarNavigation {
                        localizationKey: "nav.opencode_management", icon: .providerAsset("opencode"),
                        tint: .primary, isHideable: true),
         SidebarNavItem(section: .harnessManagement, titleEn: "DeepSeek Harness", titleZh: "DeepSeek Harness",
-                       localizationKey: "nav.harness_management", icon: .system("terminal.fill"),
-                       tint: .blue, isHideable: true)
+                       localizationKey: "nav.harness_management", icon: .providerAsset("dsh"),
+                       tint: .primary, isHideable: true)
     ]
 
     /// 代理分组下方的主条目。
