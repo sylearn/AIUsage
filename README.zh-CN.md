@@ -108,12 +108,12 @@ AIUsage 是用 SwiftUI 开发的原生 Mac 应用。账号凭证保存在 macOS 
 
 按应用或账号名搜索，并排比较剩余额度和重置时间。常用账号可以固定到菜单栏，额度不足时，仪表盘会提醒你。
 
-![24 个示例账号中选取的 12 张卡片，涵盖 Codex、Claude、Copilot、Cursor、Antigravity、Kiro、Warp、Kimi、MiniMax、Droid 和 Gemini CLI。](docs/images/account-collection.png)
+![24 个示例账号中选取的 12 张卡片，涵盖 Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、Warp、Kimi、MiniMax、Droid 和 Gemini CLI。](docs/images/account-collection.png)
 
 <details>
 <summary>演示：从 24 个账号里找出三个 Copilot 账号</summary>
 
-这组示例涵盖 Codex、Claude、Copilot、Cursor、Antigravity、Kiro、Warp、Kimi Code、MiniMax Token Plan、Droid 和 Gemini CLI（Code Assist Standard / Enterprise）。同一服务的多个账号可以分别刷新。
+这组示例涵盖 Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、Warp、Kimi Code、MiniMax Token Plan、Droid 和 Gemini CLI（Code Assist Standard / Enterprise）。同一服务的多个账号可以分别刷新。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/provider-monitoring.png">
@@ -191,6 +191,7 @@ AIUsage 是用 SwiftUI 开发的原生 Mac 应用。账号凭证保存在 macOS 
 | 能力 | 说明 |
 | --- | --- |
 | **账号池** | 添加 OAuth 账号、安装官方插件或配置 API Key 上游。也可以从 AIUsage 复制 Codex 和 Antigravity 账号，或批量导入认证文件并自动去重 |
+| **额度与流式测试** | 账号行显示已获取的剩余额度。点「… → 流式测试」可选模型发送「你好」，查看回复和首字耗时。账号与上游 Key 直接测试，客户端密钥通过本机 CPA 测试 |
 | **连接五款应用** | 将 CPA 作为 Codex、OpenCode、Claude Code、Claude Desktop 和 Claude Science 的上游 |
 | **原生客户端 API** | 在接入详情中完整查看并复制 OpenAI Responses / Chat、Anthropic Messages 与 Gemini 接口，并在支持路由列表中查看 legacy 与高级路径 |
 | **统一模型目录** | 将已知 CPA 协议别名归并为一个逻辑模型，显示可识别厂商 Logo，并在模型详情中提供 OpenAI、Anthropic、Gemini 客户端各自需要的准确模型 ID |
@@ -204,7 +205,7 @@ AIUsage 是用 SwiftUI 开发的原生 Mac 应用。账号凭证保存在 macOS 
 ## 代理
 
 <p align="center">
-  <a href="#codex-代理">Codex</a> · <a href="#opencode-代理">OpenCode</a> · <a href="#claude-code-代理">Claude Code</a> · <a href="#claude-desktop-网关">Desktop</a> · <a href="#claude-science-代理">Science</a> · <a href="#全局代理">全局代理</a>
+  <a href="#codex-代理">Codex</a> · <a href="#opencode-代理">OpenCode</a> · <a href="#deepseek-harness">DeepSeek Harness</a> · <a href="#claude-code-代理">Claude Code</a> · <a href="#claude-desktop-网关">Desktop</a> · <a href="#claude-science-代理">Science</a> · <a href="#全局代理">全局代理</a>
 </p>
 
 ### 统一 API 提供商
@@ -283,6 +284,12 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 | **cc-switch 一键同步** | 从本地 cc-switch 一键导入 OpenCode 供应商（上游 / 模型 / Key / 定价），确定性 ID 去重，cc-switch 目录可配置 |
 
 </details>
+
+### DeepSeek Harness
+
+在「代理 → DeepSeek Harness」选择 Web、Desktop 或本机已有的配置档，点「添加节点」。可手填地址、密钥和模型，也可从 API 提供商或运行中的 CPA 填入一份副本。支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 和 Gemini API。在节点卡片选择新会话默认模型，已有会话继续使用原模型。
+
+配置写入 `$DSH_HOME/profiles/<配置档>/cordis.patch.yml`，密钥单独保存在 `$DSH_HOME/.credentials.yaml`。默认目录为 `~/.dsh`。只管理 AIUsage 创建的节点，来源变更后可重新填入。
 
 ### Claude Code 代理
 

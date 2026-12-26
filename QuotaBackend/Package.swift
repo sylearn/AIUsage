@@ -10,9 +10,12 @@ let package = Package(
         .library(name: "QuotaServerCore", targets: ["QuotaServerCore"]),
         .executable(name: "QuotaServer", targets: ["QuotaServer"])
     ],
-    dependencies: [.package(url: "https://github.com/dduan/TOMLDecoder", exact: "0.4.5")],
+    dependencies: [
+        .package(url: "https://github.com/dduan/TOMLDecoder", exact: "0.4.5"),
+        .package(url: "https://github.com/jpsim/Yams", exact: "6.4.1")
+    ],
     targets: [
-        .target(name: "AgentTools", dependencies: ["QuotaBackend", .product(name: "TOMLDecoder", package: "TOMLDecoder")]),
+        .target(name: "AgentTools", dependencies: ["QuotaBackend", .product(name: "TOMLDecoder", package: "TOMLDecoder"), "Yams"]),
         .testTarget(name: "AgentToolsTests", dependencies: ["AgentTools"]),
         .target(
             name: "QuotaBackend",

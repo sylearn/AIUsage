@@ -6,8 +6,8 @@ import CommonCrypto
 
 public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
     public let id = "cursor"
-    public let displayName = "Cursor"
-    public let description = "Cursor AI usage quota"
+    public let displayName = "Grok Build"
+    public let description = "Grok Build AI usage quota"
 
     let timeoutSeconds: Double
     let homeDirectory: String
@@ -29,8 +29,8 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
             ("Chrome P1",      "\(home)/Library/Application Support/Google/Chrome/Profile 1/Cookies",                         "Chrome Safe Storage"),
             ("Edge",           "\(home)/Library/Application Support/Microsoft Edge/Default/Cookies",                           "Microsoft Edge Safe Storage"),
             ("Brave",          "\(home)/Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies",              "Brave Safe Storage"),
-            ("Cursor",         "\(home)/Library/Application Support/Cursor/Partitions/cursor-browser/Cookies",                 "Cursor Safe Storage"),
-            ("Cursor-main",    "\(home)/Library/Application Support/Cursor/Cookies",                                           "Cursor Safe Storage"),
+            ("Grok Build",     "\(home)/Library/Application Support/Cursor/Partitions/cursor-browser/Cookies",                 "Cursor Safe Storage"),
+            ("Grok Build-main","\(home)/Library/Application Support/Cursor/Cookies",                                           "Cursor Safe Storage"),
         ]
     }
 
@@ -70,13 +70,13 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
         if let lastAutomaticError {
             throw lastAutomaticError
         }
-        throw ProviderError("not_logged_in", "No Cursor session cookie found. Log in to cursor.com in Chrome/Edge/Brave, or save a valid cookie.")
+        throw ProviderError("not_logged_in", "No Grok Build session cookie found. Log in to cursor.com in Chrome/Edge/Brave, or save a valid cookie.")
     }
 
     /// Fetch with externally provided credential (e.g. pasted cookie, WebView session)
     public func fetchUsage(with credential: AccountCredential) async throws -> ProviderUsage {
         guard supportedAuthMethods.contains(credential.authMethod) else {
-            throw ProviderError("unsupported_auth_method", "Cursor does not support \(credential.authMethod) credentials.")
+            throw ProviderError("unsupported_auth_method", "Grok Build does not support \(credential.authMethod) credentials.")
         }
         let source: SourceInfo
         switch credential.authMethod {
@@ -149,7 +149,7 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
         if let session = discoverBrowserSessions(homeDirectory: homeDirectory).first {
             return session.cookieHeader
         }
-        throw ProviderError("not_logged_in", "No Cursor session cookie found. Log in to cursor.com in Chrome/Edge/Brave, or set CURSOR_COOKIE_HEADER.")
+        throw ProviderError("not_logged_in", "No Grok Build session cookie found. Log in to cursor.com in Chrome/Edge/Brave, or set CURSOR_COOKIE_HEADER.")
     }
 
     private static func extractCookies(dbPath: String, keychainService: String) -> String? {
@@ -318,7 +318,7 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
 
     private func fetchJSON(url: String, cookie: String, userAgent: String) async throws -> [String: Any] {
         guard let requestURL = URL(string: url) else {
-            throw ProviderError("invalid_url", "Cursor API URL is invalid.")
+            throw ProviderError("invalid_url", "Grok Build API URL is invalid.")
         }
         var request = QuotaHTTP.request(url: requestURL, timeout: timeoutSeconds)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -327,10 +327,10 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
 
         let (data, response) = try await QuotaHTTP.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode == 401 || http.statusCode == 403 {
-            throw ProviderError("invalid_credentials", "Cursor session cookie expired. Please log in again.")
+            throw ProviderError("invalid_credentials", "Grok Build session cookie expired. Please log in again.")
         }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ProviderError("parse_failed", "Cursor API returned invalid JSON.")
+            throw ProviderError("parse_failed", "Grok Build API returned invalid JSON.")
         }
         return json
     }
@@ -374,7 +374,7 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
         let accountId = (trimmedSubject?.isEmpty == false ? trimmedSubject : nil)
             ?? (trimmedEmail?.isEmpty == false ? trimmedEmail : nil)
 
-        var usage = ProviderUsage(provider: "cursor", label: "Cursor")
+        var usage = ProviderUsage(provider: "cursor", label: "Grok Build")
         usage.accountEmail = accountEmail
         usage.accountName  = userInfo?["name"] as? String
         usage.usageAccountId = accountId

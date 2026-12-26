@@ -439,8 +439,8 @@ struct CLIProxyAddUpstreamSheet: View {
             HStack(alignment: .top, spacing: 9) {
                 Image(systemName: "info.circle.fill").foregroundStyle(.blue)
                 Text(L(
-                    "Some AIUsage accounts are monitoring-only (for example Cursor or GitHub Copilot) and cannot become CPA upstreams, so they are not listed here.",
-                    "部分 AIUsage 账号仅用于额度监控（如 Cursor、GitHub Copilot），不能转换为 CPA 上游，因此不会显示在这里。"
+                    "Some AIUsage accounts are monitoring-only (for example Grok Build or GitHub Copilot) and cannot become CPA upstreams, so they are not listed here.",
+                    "部分 AIUsage 账号仅用于额度监控（如 Grok Build、GitHub Copilot），不能转换为 CPA 上游，因此不会显示在这里。"
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)

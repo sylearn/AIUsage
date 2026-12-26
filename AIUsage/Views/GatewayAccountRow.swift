@@ -9,17 +9,56 @@ enum GatewayAccountRowPresentation: Equatable {
     case project
 }
 
+struct GatewayQuotaSummary: View {
+    struct Window {
+        let name: String
+        let percent: Int
+        var tint: Color { percent <= 10 ? .red : percent <= 25 ? .orange : .teal }
+    }
+
+    let windows: [Window]
+    let stale: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(stale ? L("Last known", "上次剩余") : L("Left", "剩余"))
+            ForEach(windows.indices, id: \.self) { index in
+                let window = windows[index]
+                HStack(spacing: 4) {
+                    ZStack {
+                        Circle().stroke(Color.secondary.opacity(0.22), lineWidth: 2)
+                        Circle().trim(from: 0, to: Double(window.percent) / 100)
+                            .stroke(stale ? Color.secondary : window.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 10, height: 10)
+                    .accessibilityHidden(true)
+                    if !window.name.isEmpty { Text(window.name) }
+                    Text("\(window.percent)%").fontWeight(.semibold).monospacedDigit()
+                        .foregroundStyle(stale ? Color.secondary : .primary)
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct GatewayAccountRow: View {
     let file: CLIProxyAuthFile
     let identity: CLIProxyAccountIdentity?
     let linkedCandidate: CLIProxyAccountSyncCandidate?
     let isBusy: Bool
+    var quota: GatewayQuotaSummary? = nil
     /// 已缓存模型数；`nil` 表示尚未探测。
     var modelCount: Int? = nil
     var modelLoadFailed: Bool = false
     var connectivityState: CLIProxyAccountConnectivityState? = nil
     var presentation: GatewayAccountRowPresentation = .account
     let onOpenDetail: () -> Void
+    let onStreamTest: () -> Void
     let onRequestSync: (CLIProxyAccountSyncCandidate) -> Void
     let onCheckConnectivity: () -> Void
     let onSetEnabled: (Bool) -> Void
@@ -78,10 +117,12 @@ struct GatewayAccountRow: View {
                         .lineLimit(1)
                 }
 
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    quota?.layoutPriority(1)
+                    Text(subtitle).foregroundStyle(.tertiary)
+                }
+                .font(.caption)
+                .lineLimit(1)
             }
 
             Spacer(minLength: 8)
@@ -127,6 +168,12 @@ struct GatewayAccountRow: View {
     private var rowContextMenu: some View {
         Button(action: onOpenDetail) {
             Label(L("Account Details", "账号详情"), systemImage: "info.circle")
+        }
+        if file.supportsStreamTest {
+            Button(action: onStreamTest) {
+                Label(L("Stream test", "流式测试"), systemImage: "play.circle")
+            }
+            .disabled(!file.canStreamTest || isBusy)
         }
         Button(action: onCheckConnectivity) {
             Label(L("Check account connectivity", "检测账号连通性"), systemImage: "network")
@@ -329,6 +376,7 @@ struct GatewayAccountFamilyRow: View {
     let family: GatewayAccountFamily
     let identity: CLIProxyAccountIdentity?
     let linkedCandidate: CLIProxyAccountSyncCandidate?
+    var quota: GatewayQuotaSummary? = nil
     let connectivityByFileName: [String: CLIProxyAccountConnectivityState]
     let isExpanded: Bool
     let isBusy: Bool
@@ -403,9 +451,10 @@ struct GatewayAccountFamilyRow: View {
                                 GatewayQuietBadge(text: planText, tint: tint)
                             }
                         }
-                        Text(projectSummary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            quota?.layoutPriority(1)
+                            Text(projectSummary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
 
                     Spacer(minLength: 8)

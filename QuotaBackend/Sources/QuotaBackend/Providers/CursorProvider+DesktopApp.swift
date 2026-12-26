@@ -14,14 +14,22 @@ extension CursorProvider {
         public let cookieHeader: String
     }
 
-    static func desktopStatePath(home: String) -> String {
-        "\(home)/Library/Application Support/Cursor/User/globalStorage/state.vscdb"
+    static func desktopStatePath(home: String, app: String = "Cursor") -> String {
+        "\(home)/Library/Application Support/\(app)/User/globalStorage/state.vscdb"
     }
 
     public static func discoverDesktopAppSession(
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) -> DesktopAppSession? {
-        let path = desktopStatePath(home: homeDirectory)
+        // 新目录优先；升级后沿用 Cursor 目录的账号仍可直接连接。
+        for app in ["Grok Build", "Cursor"] {
+            let path = desktopStatePath(home: homeDirectory, app: app)
+            if let session = desktopSession(at: path) { return session }
+        }
+        return nil
+    }
+
+    private static func desktopSession(at path: String) -> DesktopAppSession? {
         guard FileManager.default.fileExists(atPath: path) else { return nil }
 
         let values = readItemTableValues(

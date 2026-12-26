@@ -123,8 +123,8 @@ public struct DroidProvider: ProviderFetcher, CredentialAcceptingProvider {
             ("Arc", "Default", "\(home)/Library/Application Support/Arc/User Data/Default/Cookies", "Arc Safe Storage"),
             ("Edge", "Default", "\(home)/Library/Application Support/Microsoft Edge/Default/Cookies", "Microsoft Edge Safe Storage"),
             ("Brave", "Default", "\(home)/Library/Application Support/BraveSoftware/Brave-Browser/Default/Cookies", "Brave Safe Storage"),
-            ("Cursor", "Browser", "\(home)/Library/Application Support/Cursor/Partitions/cursor-browser/Cookies", "Cursor Safe Storage"),
-            ("Cursor", "Main", "\(home)/Library/Application Support/Cursor/Cookies", "Cursor Safe Storage"),
+            ("Grok Build", "Browser", "\(home)/Library/Application Support/Cursor/Partitions/cursor-browser/Cookies", "Cursor Safe Storage"),
+            ("Grok Build", "Main", "\(home)/Library/Application Support/Cursor/Cookies", "Cursor Safe Storage"),
         ]
     }
 

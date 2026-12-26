@@ -51,7 +51,7 @@ public enum BrowserDiscovery {
         ]
         for (path, name) in cursorPaths {
             profiles.append(BrowserProfile(
-                browserName: "Cursor", profileName: name,
+                browserName: "Grok Build", profileName: name,
                 cookiesDBPath: path, keychainService: "Cursor Safe Storage",
                 isAvailable: fm.fileExists(atPath: path)
             ))
@@ -113,7 +113,7 @@ public enum BrowserDiscovery {
     public static let providerCapabilities: [ProviderAuthCapability] = [
         ProviderAuthCapability(
             providerId: "cursor",
-            displayName: "Cursor",
+            displayName: "Grok Build",
             supportedMethods: [.cookie, .webSession, .auto],
             cookieDomains: ["cursor.com", "www.cursor.com"],
             cookieNames: ["WorkosCursorSessionToken", "__Secure-next-auth.session-token", "wos-session"],

@@ -186,7 +186,7 @@ extension ProviderAccountEditorView {
             failedCandidateIds.insert(candidate.id)
             var message = localizedErrorMessage(error)
             if candidate.id == "cursor:desktop-app" {
-                message += " " + L("You can sign in to Cursor inside AIUsage instead.", "可以改为在 AIUsage 中登录 Cursor。")
+                message += " " + L("You can sign in to Grok Build inside AIUsage instead.", "可以改为在 AIUsage 中登录 Grok Build。")
             }
             fail(message)
         }

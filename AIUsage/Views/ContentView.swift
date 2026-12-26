@@ -212,6 +212,9 @@ struct ContentView: View {
                 case .opencodeManagement:
                     OpenCodeManagementView()
                         .navigationTitle(L("OpenCode Proxy", "OpenCode 代理"))
+                case .harnessManagement:
+                    HarnessManagementView()
+                        .navigationTitle("DeepSeek Harness")
                 case .scienceProxyManagement:
                     ClaudeHubView(initialTab: .science)
                         .navigationTitle("Claude")

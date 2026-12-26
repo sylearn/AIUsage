@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import QuotaBackend
 import SwiftUI
 
 // MARK: - CPA Account Center
@@ -12,6 +13,8 @@ struct SubscriptionGatewayAccountsView: View {
     @Binding var showAddAccount: Bool
     @Binding var pendingDeletion: CLIProxyAuthFile?
 
+    @ObservedObject private var refresh = ProviderRefreshCoordinator.shared
+    @State private var streamFile: CLIProxyAuthFile?
     @State private var query = ""
     @State private var filter: GatewayAccountFilter = .all
     @State private var selectedDetail: CLIProxyAuthFile?
@@ -103,6 +106,9 @@ struct SubscriptionGatewayAccountsView: View {
                 runtime: runtime,
                 section: $upstreamSection
             )
+        }
+        .sheet(item: $streamFile) { file in
+            GatewayStreamTestSheet(manager: manager, target: .account(file))
         }
         .sheet(item: $selectedDetail) { file in
             CLIProxyAccountDetailSheet(
@@ -360,6 +366,7 @@ struct SubscriptionGatewayAccountsView: View {
                             linkedCandidate: family.primaryFile.flatMap {
                                 linkedCandidates[$0.name.lowercased()]
                             },
+                            quota: family.primaryFile.flatMap { quotaSummary(for: $0, linked: linkedCandidates[$0.name.lowercased()]) },
                             connectivityByFileName: connectivity,
                             isExpanded: isExpanded,
                             isBusy: manager.isManagingAccounts,
@@ -435,6 +442,51 @@ struct SubscriptionGatewayAccountsView: View {
         await manager.setAuthFiles(family.files, disabled: !enabled)
     }
 
+    /// 优先展示最新的同一账号快照。不能只按邮箱匹配：一个邮箱可能有多个工作区。
+    private func quotaSummary(for file: CLIProxyAuthFile, linked: CLIProxyAccountSyncCandidate?) -> GatewayQuotaSummary? {
+        guard !file.isAPIConfigRuntime else { return nil }
+        let identity = manager.accountIdentity(for: file)
+        let credential = identity?.sourceCredentialID ?? linked?.credentialId
+        let providerID = file.gatewayProviderID == "gemini-cli" ? "gemini" : file.gatewayProviderID
+        let row = refresh.settings.backendMode == "local" ? refresh.providers.first { provider in
+            guard provider.baseProviderId == providerID else { return false }
+            if providerID == "codex", let account = identity?.accountID, let user = identity?.userID {
+                return CodexAccountIdentity(accountId: account, userId: user).nativeKey.map {
+                    $0 == refresh.codexResetIdentity(provider)
+                } ?? false
+            }
+            guard let credential else { return false }
+            return refresh.credentialID(for: provider) == credential
+        } : nil
+
+        var values: [(String, Double?)] = []
+        var stale = false
+        if let checked = file.authIndex.flatMap({ manager.checkedQuotas[$0] }),
+           checked.identity == identity?.key, !checked.windows.isEmpty,
+           checked.date > (row.flatMap { refresh.accountRefreshDate(for: $0) } ?? .distantPast) {
+            values = checked.windows.map { ($0.label ?? "", $0.remainingPercent) }
+            stale = Date().timeIntervalSince(checked.date) > 1800
+        } else if let row {
+            if ["codex", "claude-subscription"].contains(row.baseProviderId) {
+                values = row.windows.prefix(2).map { ($0.label, $0.remainingPercent) }
+            }
+            if !values.contains(where: { $0.1 != nil }) { values = [("", row.remainingPercent)] }
+            stale = refresh.isQuotaStale(row)
+        }
+
+        let parts = values.prefix(2).compactMap { label, percent -> GatewayQuotaSummary.Window? in
+            guard let percent, percent.isFinite else { return nil }
+            let title: String
+            switch label {
+            case "5h Window", "5-hour": title = L("5h", "5 小时")
+            case "Weekly Window", "Weekly": title = L("7d", "7 天")
+            default: title = label
+            }
+            return .init(name: title, percent: Int(min(100, max(0, percent)).rounded()))
+        }
+        return parts.isEmpty ? nil : GatewayQuotaSummary(windows: parts, stale: stale)
+    }
+
     private func accountRow(
         _ file: CLIProxyAuthFile,
         presentation: GatewayAccountRowPresentation,
@@ -450,11 +502,13 @@ struct SubscriptionGatewayAccountsView: View {
             identity: manager.accountIdentity(for: file),
             linkedCandidate: linkedCandidates[key],
             isBusy: manager.isManagingAccounts,
+            quota: presentation == .account ? quotaSummary(for: file, linked: linkedCandidates[key]) : nil,
             modelCount: failed ? nil : modelCounts[key],
             modelLoadFailed: failed,
             connectivityState: connectivity[key],
             presentation: presentation,
             onOpenDetail: { selectedDetail = file },
+            onStreamTest: { streamFile = file },
             onRequestSync: requestSync,
             onCheckConnectivity: {
                 Task { await testConnectivity(file) }

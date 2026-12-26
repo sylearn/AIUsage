@@ -933,6 +933,17 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             .joined(separator: separator)
     }
 
+    /// CPA 连通性检查已取得同一份 usage 响应，复用窗口时长与重置时间解析。
+    public func quotaWindows(fromUsage data: Data) -> [RawQuotaWindow] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let limits = object["rate_limit"] as? [String: Any] else { return [] }
+        return ["primary_window", "secondary_window"].compactMap { key in
+            guard var window = parseWindow(limits[key] as? [String: Any]) else { return nil }
+            if window.label == nil { window.label = key == "primary_window" ? "5h Window" : "Weekly Window" }
+            return window
+        }
+    }
+
     private func parseWindow(_ window: [String: Any]?) -> RawQuotaWindow? {
         guard let window,
               let usedPercent = window["used_percent"] as? Double else {

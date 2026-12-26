@@ -13,6 +13,7 @@ struct SubscriptionGatewayClientKeysPane: View {
     @State private var actionError: String?
     @State private var isBusy = false
     @State private var showAddSheet = false
+    @State private var testing: CLIProxyClientKeyEntry?
     @State private var pendingDelete: CLIProxyClientKeyEntry?
     @State private var flashCopiedID: String?
 
@@ -69,6 +70,9 @@ struct SubscriptionGatewayClientKeysPane: View {
             }
         }
         .task { await reload() }
+        .sheet(item: $testing) { entry in
+            GatewayStreamTestSheet(manager: .shared, target: .client(entry))
+        }
         .sheet(isPresented: $showAddSheet) {
             AddClientKeySheet { label, key in
                 await addKey(label: label, key: key)
@@ -112,6 +116,13 @@ struct SubscriptionGatewayClientKeysPane: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            Button {
+                testing = entry
+            } label: {
+                Label(L("Stream test", "流式测试"), systemImage: "play.circle")
+            }
+            .buttonStyle(.borderless)
+            .disabled(!runtime.state.isRunning || !entry.enabled || isBusy)
             Button {
                 copy(entry)
             } label: {

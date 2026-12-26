@@ -1173,6 +1173,8 @@ nonisolated struct CLIProxyKeyedUpstream: Decodable, Equatable, Sendable {
     let prefix: String?
     let models: [CLIProxyOpenAICompatibleProvider.Model]
     let excludedModels: [String]
+    var headers: [String: String]? = nil
+    var proxyURL: String? = nil
     let authIndex: String?
 
     /// `excluded-models: ["*"]` makes CPA drop every model of the key, which is
@@ -1180,7 +1182,8 @@ nonisolated struct CLIProxyKeyedUpstream: Decodable, Equatable, Sendable {
     static let disabledMarker = "*"
 
     enum CodingKeys: String, CodingKey {
-        case priority, prefix, models
+        case priority, prefix, models, headers
+        case proxyURL = "proxy-url"
         case apiKey = "api-key"
         case baseURL = "base-url"
         case excludedModels = "excluded-models"
@@ -1212,6 +1215,8 @@ nonisolated struct CLIProxyKeyedUpstream: Decodable, Equatable, Sendable {
         priority = container.lossyInt(forKey: .priority)
         prefix = container.lossyString(forKey: .prefix)
         models = (try? container.decodeIfPresent([CLIProxyOpenAICompatibleProvider.Model].self, forKey: .models)) ?? []
+        headers = try? container.decodeIfPresent([String: String].self, forKey: .headers)
+        proxyURL = container.lossyString(forKey: .proxyURL)
         excludedModels = (try? container.decodeIfPresent([String].self, forKey: .excludedModels)) ?? []
         authIndex = container.lossyString(forKey: .authIndex)
     }

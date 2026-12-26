@@ -34,7 +34,7 @@ extension UsageNormalizer {
         base.headline = HeadlineInfo(
             eyebrow: "Membership · \(membershipType)",
             primary: remainingPercent.map { formatPercent($0) } ?? "Connected",
-            secondary: remainingPercent == nil ? "Cursor usage snapshot" : "tightest remaining allowance",
+            secondary: remainingPercent == nil ? "Grok Build usage snapshot" : "tightest remaining allowance",
             supporting: billingReset
         )
         base.metrics = [
@@ -52,7 +52,7 @@ extension UsageNormalizer {
             MetricInfo(label: "Source",       value: formatSourceLabel(usage.source))
         ]
         base.windows = windows
-        base.spotlight = "Cursor mixes percent-based allowances with dollar-based plan spend, so the card pairs remaining percentages with included and on-demand spend signals."
+        base.spotlight = "Grok Build mixes percent-based allowances with dollar-based plan spend, so the card pairs remaining percentages with included and on-demand spend signals."
         return base
     }
 
@@ -87,13 +87,13 @@ extension UsageNormalizer {
             eyebrow: "Membership · \(membershipType)",
             primary: remainingPercent.map { formatPercent($0) } ?? "Connected",
             secondary: remainingPercent == nil
-                ? "Cursor usage snapshot"
+                ? "Grok Build usage snapshot"
                 : (isMonthly ? "included usage this month" : "included usage this week"),
             supporting: resetDescription
         )
         base.metrics = metrics
         base.windows = windows
-        base.spotlight = "Cursor's unified plan shares one included-usage pool with Grok, so the card tracks that pool instead of separate model allowances; usage beyond it draws from the prepaid balance."
+        base.spotlight = "Grok Build's unified plan shares one included-usage pool with Grok, so the card tracks that pool instead of separate model allowances; usage beyond it draws from the prepaid balance."
         return base
     }
 }

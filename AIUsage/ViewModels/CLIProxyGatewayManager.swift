@@ -72,6 +72,12 @@ final class CLIProxyGatewayManager: ObservableObject {
     @Published private(set) var modelCatalogUpdatedAt: Date?
     @Published private(set) var authFileModels: [String: [CLIProxyModel]] = [:]
     @Published private(set) var authFileModelErrors: [String: String] = [:]
+    struct CheckedQuota {
+        let windows: [RawQuotaWindow]
+        let date: Date
+        let identity: String?
+    }
+    @Published private(set) var checkedQuotas: [String: CheckedQuota] = [:]
     @Published private(set) var authFileConnectivity: [String: CLIProxyAccountConnectivityState] = [:]
     @Published private(set) var isManagingAccounts = false
     @Published private(set) var oauthProvider: CLIProxyOAuthProvider?
@@ -409,6 +415,8 @@ final class CLIProxyGatewayManager: ObservableObject {
             let validNames = Set(authFiles.map(\.name))
             authFileModels = authFileModels.filter { validNames.contains($0.key) }
             authFileModelErrors = authFileModelErrors.filter { validNames.contains($0.key) }
+            let liveIndices = Set(authFiles.compactMap(\.authIndex))
+            checkedQuotas = checkedQuotas.filter { liveIndices.contains($0.key) }
             authFileConnectivity = authFileConnectivity.filter { validNames.contains($0.key) }
             await refreshSyncStates(using: activeClient)
             await reconcileManagedDistributionIfNeeded()
@@ -734,6 +742,7 @@ final class CLIProxyGatewayManager: ObservableObject {
             return CLIProxyAccountConnectivityResult(state: state, detail: connectivityDetail(for: state))
         }
 
+        checkedQuotas[authIndex] = nil
         authFileConnectivity[file.name] = .checking
         do {
             let response = try await client.callUpstream(
@@ -744,6 +753,10 @@ final class CLIProxyGatewayManager: ObservableObject {
                 body: request.body
             )
             let state = evaluateConnectivityResponse(response)
+            if provider == "codex", state.isConnected {
+                let windows = CodexProvider().quotaWindows(fromUsage: Data(response.body.utf8))
+                checkedQuotas[authIndex] = CheckedQuota(windows: windows, date: Date(), identity: accountIdentity(for: file)?.key)
+            }
             authFileConnectivity[file.name] = state
             return CLIProxyAccountConnectivityResult(state: state, detail: connectivityDetail(for: state))
         } catch {
@@ -2558,7 +2571,7 @@ final class CLIProxyGatewayManager: ObservableObject {
         }
     }
 
-    private func openAICompatibleProvider(named name: String) -> CLIProxyOpenAICompatibleProvider? {
+    func openAICompatibleProvider(named name: String) -> CLIProxyOpenAICompatibleProvider? {
         openAICompatibleProviders.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
@@ -2571,10 +2584,11 @@ final class CLIProxyGatewayManager: ObservableObject {
             .map { entries[$0] }
     }
 
-    private func keyedUpstream(for file: CLIProxyAuthFile) -> CLIProxyKeyedUpstream? {
+    func keyedUpstream(for file: CLIProxyAuthFile) -> CLIProxyKeyedUpstream? {
         guard let kind = file.keyedUpstreamKind else { return nil }
         return keyedUpstreams[kind]?.first {
             CLIProxyAuthFile.keyedRuntimeName(kind: kind, identity: $0.identity) == file.name
+                || (file.authIndex?.nilIfBlank != nil && $0.authIndex == file.authIndex)
         }
     }
 

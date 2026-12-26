@@ -28,7 +28,7 @@ class AppState: ObservableObject {
         ProviderCatalogItem(id: "codex", titleEn: "Codex", titleZh: "Codex", summaryEn: "Official OpenAI subscription windows and quotas", summaryZh: "OpenAI 官方订阅窗口与配额", channel: "cli", kind: .official),
         ProviderCatalogItem(id: "claude-subscription", titleEn: "Claude Subscription", titleZh: "Claude 订阅", summaryEn: "Code subscription quota", summaryZh: "Code 订阅额度", channel: "cli", kind: .official),
         ProviderCatalogItem(id: "copilot", titleEn: "Copilot", titleZh: "Copilot", summaryEn: "GitHub Copilot account entitlements and premium lanes", summaryZh: "GitHub Copilot 账号权益与高级通道", channel: "ide", kind: .official),
-        ProviderCatalogItem(id: "cursor", titleEn: "Cursor", titleZh: "Cursor", summaryEn: "Cursor membership allowances and plan usage", summaryZh: "Cursor 会员额度与计划用量", channel: "ide", kind: .official),
+        ProviderCatalogItem(id: "cursor", titleEn: "Grok Build", titleZh: "Grok Build", summaryEn: "Grok Build (formerly Cursor) membership and usage", summaryZh: "Grok Build（原 Cursor）会员额度与用量", channel: "ide", kind: .official),
         ProviderCatalogItem(id: "antigravity", titleEn: "Antigravity", titleZh: "Antigravity", summaryEn: "Per-model IDE subscription quotas across many model families", summaryZh: "按模型拆分的 IDE 订阅配额", channel: "ide", kind: .official),
         ProviderCatalogItem(id: "kiro", titleEn: "Kiro", titleZh: "Kiro", summaryEn: "Kiro IDE request lanes from the live app account", summaryZh: "来自 Kiro 应用账号的实时请求通道", channel: "ide", kind: .official),
         ProviderCatalogItem(id: "warp", titleEn: "Warp", titleZh: "Warp", summaryEn: "Warp AI credits and bonus grants via the official API", summaryZh: "通过官方接口追踪 Warp AI 积分与奖励积分", channel: "ide", kind: .official),

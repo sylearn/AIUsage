@@ -108,12 +108,12 @@ More screenshots: [Dark overview](docs/images/dashboard-overview_en.png) · [Lig
 
 Search by app or account name and compare remaining quotas and reset times side by side. Pin favorites to the menu bar. The dashboard highlights accounts running low.
 
-![Twelve cards from 24 sample accounts across Codex, Claude, Copilot, Cursor, Antigravity, Kiro, Warp, Kimi, MiniMax, Droid, and Gemini CLI.](docs/images/account-collection_en.png)
+![Twelve cards from 24 sample accounts across Codex, Claude, Copilot, Grok Build (formerly Cursor), Antigravity, Kiro, Warp, Kimi, MiniMax, Droid, and Gemini CLI.](docs/images/account-collection_en.png)
 
 <details>
 <summary>Demo: find three Copilot accounts among 24 subscriptions</summary>
 
-This example includes Codex, Claude, Copilot, Cursor, Antigravity, Kiro, Warp, Kimi Code, MiniMax Token Plan, Droid, and Gemini CLI (Code Assist Standard or Enterprise). You can refresh accounts independently, even within the same service.
+This example includes Codex, Claude, Copilot, Grok Build (formerly Cursor), Antigravity, Kiro, Warp, Kimi Code, MiniMax Token Plan, Droid, and Gemini CLI (Code Assist Standard or Enterprise). You can refresh accounts independently, even within the same service.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/provider-monitoring_en.png">
@@ -191,6 +191,7 @@ Enable collection in **Traffic**. Compare success rate, time to first token, and
 | Capability | What it does |
 | --- | --- |
 | **Unified account pool** | Add CPA-native OAuth accounts, install official provider plugins, configure compatible API-key upstreams, copy supported AIUsage accounts (Codex, Antigravity) into CPA, or migrate auth files with a recognized, deduplicated batch import |
+| **Quota and stream tests** | See available quota on each account row. Choose **… → Stream test**, pick a model, and send “Hello” to see its reply and time to first text. Account and upstream key tests connect directly; client key tests go through local CPA. |
 | **Five supported apps** | Connect Codex, OpenCode, Claude Code, Claude Desktop, and Claude Science through AIUsage's existing proxy tracks without replacing their native capabilities |
 | **Native client APIs** | Copy complete OpenAI Responses / Chat, Anthropic Messages, and Gemini endpoints from setup sheets, with legacy and advanced paths in the supported-route list |
 | **Unified model catalog** | Collapse known CPA protocol aliases into one logical model, show recognized vendor logos, and expose the exact model ID required by each OpenAI, Anthropic, or Gemini client in model details |
@@ -204,7 +205,7 @@ Enable collection in **Traffic**. Compare success rate, time to first token, and
 ## Proxies
 
 <p align="center">
-  <a href="#codex-proxy">Codex</a> · <a href="#opencode-proxy">OpenCode</a> · <a href="#claude-code-proxy">Claude Code</a> · <a href="#claude-desktop-gateway">Desktop</a> · <a href="#claude-science-proxy">Science</a> · <a href="#global-proxy">Global</a>
+  <a href="#codex-proxy">Codex</a> · <a href="#opencode-proxy">OpenCode</a> · <a href="#deepseek-harness">DeepSeek Harness</a> · <a href="#claude-code-proxy">Claude Code</a> · <a href="#claude-desktop-gateway">Desktop</a> · <a href="#claude-science-proxy">Science</a> · <a href="#global-proxy">Global</a>
 </p>
 
 ### Unified API Providers
@@ -283,6 +284,12 @@ Open **OpenCode → New Node**, set the protocol, models, and prices, then turn 
 | **cc-switch sync** | One-click import of OpenCode providers from local cc-switch (upstream / models / key / pricing), deterministic-id dedup, configurable cc-switch directory |
 
 </details>
+
+### DeepSeek Harness
+
+Choose **Proxies → DeepSeek Harness**, select Web, Desktop, or an existing local profile, and click **Add node**. Enter an endpoint, key, and model IDs, or copy settings from a saved API provider or running CPA gateway. Choose OpenAI Chat, OpenAI Responses, Anthropic Messages, or Gemini API. Set the default for new sessions on the node card. Existing sessions keep their model.
+
+Profiles use `$DSH_HOME/profiles/<profile>/cordis.patch.yml`. Keys live separately in `$DSH_HOME/.credentials.yaml`. The default home is `~/.dsh`. AIUsage manages only its own nodes. To pick up changes at the source, fill the node again.
 
 ### Claude Code Proxy
 

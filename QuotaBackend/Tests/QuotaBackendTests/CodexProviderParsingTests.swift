@@ -47,6 +47,15 @@ final class CodexProviderParsingTests: XCTestCase {
 
     // MARK: - wham/usage payloads
 
+    func testGatewayQuotaUsesReportedDurationAndOmitsUnknownWindow() throws {
+        let data = Data(#"{"rate_limit":{"primary_window":{"used_percent":100,"limit_window_seconds":604800},"secondary_window":{"reset_at":1800000000}}}"#.utf8)
+        let windows = provider.quotaWindows(fromUsage: data)
+        XCTAssertEqual(windows.count, 1)
+        XCTAssertEqual(windows.first?.label, "Weekly Window")
+        XCTAssertEqual(windows.first?.remainingPercent, 0)
+        XCTAssertTrue(provider.quotaWindows(fromUsage: Data("{}".utf8)).isEmpty)
+    }
+
     func testPlusPayloadWithoutExtrasKeepsTheTwoWindows() throws {
         let usage = parse("""
         {"plan_type":"plus","rate_limit":{"allowed":true,"limit_reached":false,

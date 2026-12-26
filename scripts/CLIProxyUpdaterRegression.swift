@@ -33,6 +33,7 @@ nonisolated private struct NoopValidator: CLIProxyBinaryValidating {
 @main
 struct CLIProxyUpdaterRegression {
     static func main() async throws {
+        try testStreamProbe()
         try testTraffic()
         try testReleaseSelection()
         try testVersionRules()
@@ -68,6 +69,53 @@ struct CLIProxyUpdaterRegression {
             try await testLatestOfficialReleaseEndToEnd()
         }
         print("CLIProxy updater regression passed")
+    }
+
+    private static func testStreamProbe() throws {
+        typealias Probe = CLIProxyStreamProbe
+        let clientKey = CLIProxyClientKeyEntry(id: "custom", label: "", key: "selected-key", enabled: true,
+                                                isManagedDefault: false, createdAt: Date())
+        let local = try Probe.client(baseURL: URL(string: "http://127.0.0.1:14420")!, entry: clientKey)
+        let request = try local.request(model: "m", prompt: "你好")
+        try expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer selected-key", "Wrong CPA key")
+        let upstream = try Probe.upstream(kind: .codex, baseURL: "https://example.com/v1", key: "upstream-key",
+            headers: ["Authorization": "wrong"], proxy: "", models: [.init(name: "real", alias: "public")])
+        let direct = try upstream.request(model: "public", prompt: "你好")
+        let body = try JSONSerialization.jsonObject(with: direct.httpBody!) as? [String: Any]
+        try expect(direct.url?.path == "/v1/responses" && body?["model"] as? String == "real"
+            && body?["stream"] as? Bool == true && direct.value(forHTTPHeaderField: "Authorization") == "Bearer upstream-key",
+            "Expected a streamed, credential-specific upstream request")
+        let file = Data(#"{"type":"codex","account_id":"workspace","user_id":"member","access_token":"selected"}"#.utf8)
+        let account = try Probe.account(provider: "codex", data: file, expected: nil, proxy: "")
+        let scoped = try account.request(model: "m", prompt: "你好")
+        try expect(scoped.url?.host == "chatgpt.com" && scoped.value(forHTTPHeaderField: "ChatGPT-Account-Id") == "workspace"
+            && scoped.value(forHTTPHeaderField: "Authorization") == "Bearer selected", "Wrong account or workspace")
+        do {
+            _ = try Probe.account(provider: "claude", data: file, expected: nil, proxy: "")
+            throw RegressionFailure("Mismatched account type accepted")
+        } catch Probe.Failure.target {}
+
+        var events = Probe.Decoder(.responses)
+        let first = try events.consume(#"data: {"type":"response.output_text.delta","delta":"你"}"#)
+        try expect(first == "你" && !events.finished, "First fragment should arrive before completion")
+        do {
+            try events.validate()
+            throw RegressionFailure("Truncated stream accepted")
+        } catch Probe.Failure.interrupted {}
+        _ = try events.consume(#"data: {"type":"response.completed"}"#)
+        try events.validate()
+        var chat = Probe.Decoder(.chat)
+        _ = try chat.consume("data: [DONE]")
+        do {
+            try chat.validate()
+            throw RegressionFailure("Empty stream accepted")
+        } catch Probe.Failure.empty {}
+        var messages = Probe.Decoder(.messages)
+        _ = try messages.consume(#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"partial"}}"#)
+        do {
+            _ = try messages.consume(#"data: {"type":"error","error":{"message":"private"}}"#)
+            throw RegressionFailure("Stream error accepted")
+        } catch Probe.Failure.upstream {}
     }
 
     private static func testTraffic() throws {

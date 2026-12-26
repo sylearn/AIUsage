@@ -23,7 +23,7 @@ extension SettingsView {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Text("Cursor")
+                        Text("Grok Build")
                             .font(.headline)
                             .bold()
 

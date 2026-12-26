@@ -18,6 +18,7 @@ swiftc -parse-as-library \
   "$ROOT_DIR/AIUsage/Services/CLIProxyConfigStore.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyGeminiCredentialBridge.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyCredentialAdapter.swift" \
+  "$ROOT_DIR/AIUsage/Services/CLIProxyStreamProbe.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyManagementClient.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyReleaseClient.swift" \
   "$ROOT_DIR/AIUsage/Services/CLIProxyBinaryStore.swift" \

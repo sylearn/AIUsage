@@ -65,10 +65,10 @@ enum ProviderAuthManager {
         case "cursor":
             return ProviderAuthPlan(
                 method: .embeddedWeb,
-                summary: L("Connect the account signed in to the Cursor app, or sign in to cursor.com inside AIUsage.",
-                           "连接 Cursor 应用当前登录的账号，或在 AIUsage 内登录 cursor.com。"),
-                signInTitle: L("Sign In to Cursor", "登录 Cursor"),
-                signedOutTitle: L("Cursor isn't signed in on this Mac", "本机 Cursor 尚未登录"),
+                summary: L("Connect the account signed in to the Grok Build app, or sign in to cursor.com inside AIUsage.",
+                           "连接 Grok Build 应用当前登录的账号，或在 AIUsage 内登录 cursor.com。"),
+                signInTitle: L("Sign In to Grok Build", "登录 Grok Build"),
+                signedOutTitle: L("Grok Build isn't signed in on this Mac", "本机 Grok Build 尚未登录"),
                 signedOutDetail: L("Sign in to cursor.com in AIUsage's built-in browser and the account connects automatically.",
                                    "在 AIUsage 内置浏览器中登录 cursor.com，完成后自动接入。")
             )

@@ -54,6 +54,15 @@ final class LocalLoginDiscoveryTests: XCTestCase {
         XCTAssertEqual(session.cookieHeader, "WorkosCursorSessionToken=user_03DEF%3A%3A\(token)")
     }
 
+    func testGrokBuildPrefersNewProfileAndFallsBackToCursor() throws {
+        let token = Self.jwt(claims: ["sub": "user_03"])
+        try writeCursorState(["cursorAuth/accessToken": token, "cursorAuth/cachedEmail": "legacy@example.com"])
+        try writeCursorState(["cursorAuth/accessToken": token, "cursorAuth/cachedEmail": "new@example.com"], app: "Grok Build")
+        XCTAssertEqual(CursorProvider.discoverDesktopAppSession(homeDirectory: home.path)?.email, "new@example.com")
+        try FileManager.default.removeItem(atPath: CursorProvider.desktopStatePath(home: home.path, app: "Grok Build"))
+        XCTAssertEqual(CursorProvider.discoverDesktopAppSession(homeDirectory: home.path)?.email, "legacy@example.com")
+    }
+
     func testCursorDesktopSessionIsNilWhenSignedOut() throws {
         try writeCursorState(["cursorAuth/cachedEmail": "dev@example.com"])
         XCTAssertNil(CursorProvider.discoverDesktopAppSession(homeDirectory: home.path))
@@ -103,8 +112,8 @@ final class LocalLoginDiscoveryTests: XCTestCase {
         try contents.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    private func writeCursorState(_ values: [String: String]) throws {
-        let path = CursorProvider.desktopStatePath(home: home.path)
+    private func writeCursorState(_ values: [String: String], app: String = "Cursor") throws {
+        let path = CursorProvider.desktopStatePath(home: home.path, app: app)
         try FileManager.default.createDirectory(
             at: URL(fileURLWithPath: path).deletingLastPathComponent(),
             withIntermediateDirectories: true

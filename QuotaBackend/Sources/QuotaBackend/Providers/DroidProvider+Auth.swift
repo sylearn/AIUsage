@@ -45,7 +45,7 @@ extension DroidProvider {
 
         throw ProviderError(
             "not_logged_in",
-            "No Droid login state found. Log in to app.factory.ai in Chrome, Arc, Edge, Brave, or Cursor and connect that session in AIUsage."
+            "No Droid login state found. Log in to app.factory.ai in Chrome, Arc, Edge, Brave, or Grok Build and connect that session in AIUsage."
         )
     }
 

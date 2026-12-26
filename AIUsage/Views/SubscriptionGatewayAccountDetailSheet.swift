@@ -18,6 +18,7 @@ struct CLIProxyAccountDetailSheet: View {
     @State private var operationError: String?
     @State private var isUpdating = false
     @State private var isLoadingModels = false
+    @State private var showStreamTest = false
     @State private var isCheckingConnectivity = false
     @State private var connectivityMessage: String?
 
@@ -117,6 +118,9 @@ struct CLIProxyAccountDetailSheet: View {
         .frame(minWidth: 520, idealWidth: 580, maxWidth: 620,
                minHeight: 420, idealHeight: 520, maxHeight: 640)
         .task { loadModels(force: false) }
+        .sheet(isPresented: $showStreamTest) {
+            GatewayStreamTestSheet(manager: manager, target: .account(currentFile))
+        }
     }
 
     private var header: some View {
@@ -333,6 +337,13 @@ struct CLIProxyAccountDetailSheet: View {
             }
             .disabled(isCheckingConnectivity || manager.isManagingAccounts)
             .help(L("Uses an upstream account endpoint; no model inference is run", "访问上游账号接口，不发起模型推理"))
+
+            if currentFile.supportsStreamTest {
+                Button { showStreamTest = true } label: {
+                    Label(L("Stream test", "流式测试"), systemImage: "play.circle")
+                }
+                .disabled(!currentFile.canStreamTest || manager.isManagingAccounts || isCheckingConnectivity)
+            }
 
             Button(currentFile.disabled ? L("Enable", "启用") : L("Pause", "停用")) {
                 isUpdating = true

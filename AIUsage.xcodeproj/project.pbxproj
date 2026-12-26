@@ -175,6 +175,8 @@
 		DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */; };
 		C1CPA01D2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */; };
 		C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */; };
+		C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */; };
+		A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15ED0422FD0027000B26789 /* HarnessManagementView.swift */; };
 		C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0442FD0028000B26789 /* GatewayChrome.swift */; };
 		C1CPA0412FD0026000B26789 /* GatewayAccountListModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */; };
 		C1CPA01F2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01E2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift */; };
@@ -183,6 +185,7 @@
 		C1CPA00F2FD0008000B26789 /* CLIProxyConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA00E2FD0008000B26789 /* CLIProxyConfigStore.swift */; };
 		C1CPA0112FD0009000B26789 /* CLIProxyRuntimeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0102FD0009000B26789 /* CLIProxyRuntimeController.swift */; };
 		C1CPA0132FD000A000B26789 /* CLIProxyManagementClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0122FD000A000B26789 /* CLIProxyManagementClient.swift */; };
+		C1CPB0132FD000A000B26789 /* CLIProxyStreamProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPB0122FD000A000B26789 /* CLIProxyStreamProbe.swift */; };
 		C1CPA0152FD000B000B26789 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = C1CPA0142FD000B000B26789 /* THIRD_PARTY_NOTICES.md */; };
 		C1CPA0172FD000C000B26789 /* CLIProxyCredentialAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0162FD000C000B26789 /* CLIProxyCredentialAdapter.swift */; };
 		C1CPA0592FD0034000B26789 /* CLIProxyGeminiCredentialBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0582FD0034000B26789 /* CLIProxyGeminiCredentialBridge.swift */; };
@@ -425,6 +428,8 @@
 		C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayAccountsView.swift; sourceTree = "<group>"; };
 		C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountListModels.swift; sourceTree = "<group>"; };
 		C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountRow.swift; sourceTree = "<group>"; };
+		C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayStreamTestSheet.swift; sourceTree = "<group>"; };
+		A15ED0422FD0027000B26789 /* HarnessManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessManagementView.swift; sourceTree = "<group>"; };
 		C1CPA0442FD0028000B26789 /* GatewayChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayChrome.swift; sourceTree = "<group>"; };
 		C1CPA0302FD0020000B26789 /* CLIProxyUpstreamCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyUpstreamCapability.swift; sourceTree = "<group>"; };
 		C1CPA0322FD0021000B26789 /* CLIProxyAuthImportPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyAuthImportPlanner.swift; sourceTree = "<group>"; };
@@ -445,6 +450,7 @@
 		C1CPA00E2FD0008000B26789 /* CLIProxyConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyConfigStore.swift; sourceTree = "<group>"; };
 		C1CPA0102FD0009000B26789 /* CLIProxyRuntimeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyRuntimeController.swift; sourceTree = "<group>"; };
 		C1CPA0122FD000A000B26789 /* CLIProxyManagementClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyManagementClient.swift; sourceTree = "<group>"; };
+		C1CPB0122FD000A000B26789 /* CLIProxyStreamProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyStreamProbe.swift; sourceTree = "<group>"; };
 		C1CPA0142FD000B000B26789 /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_NOTICES.md; sourceTree = SOURCE_ROOT; };
 		C1CPA0162FD000C000B26789 /* CLIProxyCredentialAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyCredentialAdapter.swift; sourceTree = "<group>"; };
 		C1CPA0582FD0034000B26789 /* CLIProxyGeminiCredentialBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyGeminiCredentialBridge.swift; sourceTree = "<group>"; };
@@ -645,6 +651,7 @@
 				C1CPA00E2FD0008000B26789 /* CLIProxyConfigStore.swift */,
 				C1CPA0102FD0009000B26789 /* CLIProxyRuntimeController.swift */,
 				C1CPA0122FD000A000B26789 /* CLIProxyManagementClient.swift */,
+				C1CPB0122FD000A000B26789 /* CLIProxyStreamProbe.swift */,
 				C1CPA0162FD000C000B26789 /* CLIProxyCredentialAdapter.swift */,
 				C1CPA0582FD0034000B26789 /* CLIProxyGeminiCredentialBridge.swift */,
 				5EFAD7442F87AC7100A15674 /* APIService.swift */,
@@ -685,6 +692,8 @@
 				C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */,
 				C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */,
 				C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */,
+				C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */,
+				A15ED0422FD0027000B26789 /* HarnessManagementView.swift */,
 				C1CPA0442FD0028000B26789 /* GatewayChrome.swift */,
 				C1CPA0362FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift */,
 				C1CPA0382FD0024000B26789 /* SubscriptionGatewayImportSheet.swift */,
@@ -981,6 +990,8 @@
 				C1CPA01D2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift in Sources */,
 				C1CPA0412FD0026000B26789 /* GatewayAccountListModels.swift in Sources */,
 				C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */,
+				C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */,
+				A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */,
 				C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */,
 				C1CPA01F2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift in Sources */,
 				C1CPA0212FD0011000B26789 /* SubscriptionGatewaySettingsView.swift in Sources */,
@@ -988,6 +999,7 @@
 				C1CPA00F2FD0008000B26789 /* CLIProxyConfigStore.swift in Sources */,
 				C1CPA0112FD0009000B26789 /* CLIProxyRuntimeController.swift in Sources */,
 				C1CPA0132FD000A000B26789 /* CLIProxyManagementClient.swift in Sources */,
+				C1CPB0132FD000A000B26789 /* CLIProxyStreamProbe.swift in Sources */,
 				C1CPA0172FD000C000B26789 /* CLIProxyCredentialAdapter.swift in Sources */,
 				C1CPA0592FD0034000B26789 /* CLIProxyGeminiCredentialBridge.swift in Sources */,
 				C1CPA0312FD0020000B26789 /* CLIProxyUpstreamCapability.swift in Sources */,
@@ -1362,7 +1374,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.18.1;
+				MARKETING_VERSION = 0.19.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1394,7 +1406,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.18.1;
+				MARKETING_VERSION = 0.19.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
