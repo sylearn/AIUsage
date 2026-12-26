@@ -325,9 +325,8 @@ struct APIProviderEditorView: View {
     }
 
     private func distributionRow(_ target: ProxyTarget) -> some View {
-        let supported = target.supports(draft.format)
-        let loopReason = target == .cpa ? APIProviderCPALoopGuard.blockReason(for: draft) : nil
-        let enabled = supported && loopReason == nil
+        let blockReason = APIProviderDistributor.shared.blockReason(for: draft, target: target)
+        let enabled = blockReason == nil
         return HStack(alignment: .top, spacing: 8) {
             Toggle(isOn: Binding(
                 get: { selectedTargets.contains(target) },
@@ -340,13 +339,16 @@ struct APIProviderEditorView: View {
                     }
                 }
             )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(target.displayName)
-                        .font(.body)
-                    if let reason = loopReason ?? target.incompatibilityReason(for: draft.format) {
-                        Text(reason)
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
+                HStack(spacing: 8) {
+                    ProviderIconView(target.gatewayProviderID, size: 16).opacity(enabled ? 1 : 0.4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(target.displayName)
+                            .font(.body)
+                        if let blockReason {
+                            Text(blockReason)
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
             }

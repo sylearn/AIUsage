@@ -13,36 +13,29 @@ private extension HarnessNode.API {
 
     var shortName: String {
         switch self {
-        case .chat: "Chat"
-        case .responses: "Responses"
-        case .messages: "Anthropic"
+        case .chat: ProxyProtocolName.chat
+        case .responses: ProxyProtocolName.responses
+        case .messages: ProxyProtocolName.anthropic
         case .gemini: "Gemini"
         }
     }
 
-    var symbol: String {
+    var tint: Color {
         switch self {
-        case .chat: "bubble.left.and.bubble.right"
-        case .responses: "text.line.first.and.arrowtriangle.forward"
-        case .messages: "sun.max"
-        case .gemini: "sparkles"
+        case .chat: ProxyTint.openAI
+        case .responses: ProxyTint.codex
+        case .messages: ProxyTint.anthropic
+        case .gemini: ProxyTint.gemini
         }
     }
 
-    func tint(_ scheme: ColorScheme) -> Color {
-        if scheme == .dark {
-            return switch self {
-            case .chat: .mint
-            case .responses: Color(red: 0.57, green: 0.68, blue: 1)
-            case .messages: .orange
-            case .gemini: Color(red: 0.84, green: 0.61, blue: 1)
-            }
-        }
-        return switch self {
-        case .chat: Color(red: 0.02, green: 0.42, blue: 0.39)
-        case .responses: Color(red: 0.22, green: 0.32, blue: 0.74)
-        case .messages: Color(red: 0.65, green: 0.29, blue: 0.10)
-        case .gemini: Color(red: 0.50, green: 0.22, blue: 0.68)
+    /// 连通性测试复用 OpenCode 的探测器；Gemini 原生接口暂不支持。
+    var probeProtocol: OpenCodeProtocol? {
+        switch self {
+        case .chat: .openAICompatible
+        case .responses: .openAIResponses
+        case .messages: .anthropic
+        case .gemini: nil
         }
     }
 }
@@ -55,110 +48,101 @@ private func harnessProfileTitle(_ id: String) -> String {
     }
 }
 
-private func harnessMessage(_ error: Error) -> String {
-    switch error as? HarnessProfile.Problem {
-    case .conflict: L("Configuration changed or contains conflicting entries. Reload before editing.",
-                      "配置已变更或存在冲突，请刷新后再编辑。")
-    case .credentials: L("Check the credential file. A new address requires a new key.",
-                         "请检查凭据文件。新增节点或更换地址时请填写密钥。")
-    case .unsafePath: L("Unsupported profile path or symbolic link.", "配置路径无效或包含符号链接。")
-    case .invalid: L("Check the profile format, endpoint and model IDs.", "请检查配置格式、接口地址和模型 ID。")
-    default: L("Unable to access Harness configuration.", "无法读写 Harness 配置。")
-    }
-}
-
 struct HarnessManagementView: View {
     @State private var name = "web"
     @State private var profiles = ["web", "desktop"]
     @State private var profile: HarnessProfile?
     @State private var editing: HarnessNode?
     @State private var deleting: HarnessNode?
-    @Environment(\.colorScheme) private var scheme
+    @State private var expandedID: String?
+    @State private var search = ""
+    @State private var connectivity: [String: ProxyConnectivityTestState] = [:]
     @State private var problem: String?
     @State private var flash: AppFlash?
+    @EnvironmentObject private var appState: AppState
+    @ObservedObject private var providers = APIProviderStore.shared
 
-    private var routeTitle: String {
-        guard let profile else { return L("Configuration unavailable", "配置不可用") }
+    private var routeStatus: ProxyRouteStatus {
+        guard let profile else { return .init(phase: .failed, text: L("Configuration unavailable", "配置不可用")) }
         guard let model = profile.defaultModel else {
-            return L("New sessions use the Harness preset", "新会话使用 Harness 预设")
+            return .init(phase: .idle, text: L("New sessions use the Harness preset", "新会话使用 Harness 预设"))
         }
         let node = profile.nodes.first { $0.id == profile.defaultProvider }
         let route = [node?.name, model].compactMap { $0 }.joined(separator: "  ›  ")
-        return L("New sessions: \(route)", "新会话：\(route)")
+        return .init(phase: .live, text: L("New sessions  ›  \(route)", "新会话  ›  \(route)"))
+    }
+
+    private var visibleNodes: [HarnessNode] {
+        let nodes = profile?.nodes ?? []
+        guard let query = search.nilIfBlank else { return nodes }
+        return nodes.filter { node in
+            ([node.name, node.baseURL] + node.models).contains { $0.localizedCaseInsensitiveContains(query) }
+        }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 9) {
-                    ProviderIconView("dsh-desktop", size: 52).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("DeepSeek Harness").font(.title2.bold())
-                        Text(routeTitle).font(.callout).foregroundStyle(.secondary)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true).help(routeTitle)
-                    }
-                    Spacer(minLength: 4)
-                    Button { reload() } label: { Image(systemName: "arrow.clockwise").frame(width: 26, height: 26) }
-                        .buttonStyle(.borderless)
-                        .help(L("Reload configuration", "重新读取配置"))
-                        .accessibilityLabel(L("Reload configuration", "重新读取配置"))
-                    if let profile, !profile.nodes.isEmpty { addButton }
-                }
-                HStack(spacing: 8) {
+        ProxyPageScroll {
+            ProxyPageHeader(icon: "dsh-desktop", title: "DeepSeek Harness", status: routeStatus) {
+                Menu {
                     Picker(L("Profile", "配置档"), selection: $name) {
-                        ForEach(profiles, id: \.self) {
-                            Text(harnessProfileTitle($0)).tag($0)
-                        }
+                        ForEach(profiles, id: \.self) { Text(harnessProfileTitle($0)).tag($0) }
                     }
-                    .frame(maxWidth: 220, alignment: .leading)
-                    .help(profile?.patch.path ?? "")
-                    Spacer()
-                    if let profile {
-                        Text(L(profile.nodes.count == 1 ? "1 node" : "\(profile.nodes.count) nodes",
-                               "\(profile.nodes.count) 个节点"))
-                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    .pickerStyle(.inline)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(harnessProfileTitle(name))
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
                     }
                 }
-                if let problem { GatewayErrorBanner(message: problem) }
-                if let profile {
-                    if profile.nodes.isEmpty {
-                        GatewayCard {
-                            VStack(spacing: 12) {
-                                ProviderIconView("dsh", size: 42).accessibilityHidden(true)
-                                Text(L("Connect your first model", "接入第一个模型")).font(.title3.weight(.semibold))
-                                Text(L("Import a provider or local CPA, or enter your own endpoint.",
-                                       "从 API 提供商或本机 CPA 填入，也可以手动配置。"))
-                                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                                addButton.padding(.top, 4)
-                            }
-                            .frame(maxWidth: .infinity).padding(.vertical, 24)
-                        }
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 282), spacing: 14)], spacing: 14) {
-                            ForEach(profile.nodes) { node in
-                                tile(node, in: profile)
-                            }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(ProxyToolbarButtonStyle()).fixedSize()
+                .help(L("Profile: ", "配置档：") + (profile?.patch.path ?? ""))
+                .accessibilityLabel(L("Profile", "配置档")).accessibilityValue(harnessProfileTitle(name))
+                ProxyMoreMenu {
+                    Button(L("Reload configuration", "重新读取配置"), systemImage: "arrow.clockwise") { reload() }
+                    if let patch = profile?.patch, FileManager.default.fileExists(atPath: patch.path) {
+                        Button(L("Show in Finder", "在访达中显示"), systemImage: "folder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([patch])
                         }
                     }
-                    Label(L("Keys are stored separately. Only nodes added by AIUsage are shown.",
-                            "密钥单独保存在 Harness 凭据文件中，仅显示由 AIUsage 添加的节点。"),
-                          systemImage: "lock")
-                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ProxyNewNodeButton(isDisabled: profile == nil) { editing = HarnessNode() }
+            }
+            if let problem {
+                ProxyNotice(icon: "exclamationmark.triangle.fill", tint: .orange,
+                            title: L("Harness configuration needs attention", "Harness 配置需要处理"), message: problem) {
+                    Button(L("Reload", "重新读取")) { reload() }
                 }
             }
-            .frame(maxWidth: 1080, alignment: .leading)
-            .padding(24)
-        }
-        .overlay(alignment: .bottom) {
-            if let flash {
-                ToolOperationIsland(message: flash.message, tone: .success, actionLabel: nil, action: {})
-                    .padding(.bottom, 18)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .allowsHitTesting(false)
+            if let profile {
+                if profile.nodes.isEmpty {
+                    ProxyEmptyState(
+                        icon: "dsh",
+                        title: L("Connect your first model", "接入第一个模型"),
+                        message: L("Distribute a saved provider in one click, or add an endpoint for Harness only.",
+                                   "已有 API 提供商可以一键分发过来，也可以单独为 Harness 添加接口。")
+                    ) {
+                        Button(L("Add Node", "添加节点")) { editing = HarnessNode() }.buttonStyle(ProxyToolbarButtonStyle(isPrimary: true))
+                        Button(L("Open API Providers", "打开 API 提供商")) { appState.selectedSection = .apiProviders }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProxySectionHeader(title: L("Nodes", "节点"), count: profile.nodes.count, search: $search)
+                        if visibleNodes.isEmpty { ProxyNoMatches { search = "" } }
+                        ForEach(visibleNodes) { row($0, in: profile) }
+                        Label(L("Keys stay in Harness's own credential file. Nodes you added inside Harness are not listed.",
+                                "密钥保存在 Harness 自己的凭据文件中；在 Harness 内添加的节点不在此显示。"), systemImage: "lock")
+                            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 4)
+                    }
+                }
             }
         }
+        .appFlashOverlay(flash)
         .onAppear { reload() }
-        .onChange(of: name) { reload() }
+        .onChange(of: name) { expandedID = nil; reload() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // 用户可能刚在 Harness 里改过设置；编辑中不刷新，交给保存时的冲突检查。
+            if editing == nil { reload() }
+        }
         .sheet(item: $editing) { node in
             if let profile { HarnessNodeEditor(profile: profile, node: node) { didSave(L("Node saved", "节点已保存")) } }
         }
@@ -170,89 +154,78 @@ struct HarnessManagementView: View {
             }
             Button(L("Cancel", "取消"), role: .cancel) {}
         } message: { node in
-            Text(L("Remove \(node.name) and its key from Harness? If selected, the default returns to the profile preset.",
-                   "从 Harness 移除 \(node.name) 和对应密钥。如果它是默认节点，将恢复配置档预设。"))
+            Text(L("Remove \(node.name) from the \(harnessProfileTitle(name)) profile? Its key is deleted when no other profile uses it. If selected, the default returns to the profile preset.",
+                   "从 \(harnessProfileTitle(name)) 配置档移除 \(node.name)；没有其他配置档使用时，密钥也会一并删除。如果它是默认节点，将恢复配置档预设。"))
         }
     }
 
-    private var addButton: some View {
-        Button { editing = HarnessNode() } label: {
-            Label(L("Add node", "添加节点"), systemImage: "plus")
-        }
-        .buttonStyle(.borderedProminent).fixedSize()
+    private func row(_ node: HarnessNode, in profile: HarnessProfile) -> some View {
+        let isDefault = profile.defaultProvider == node.id
+        let source = providers.providers.first { HarnessNode.linkedID(for: $0.id) == node.id }
+        return ProxyNodeRow(
+            content: .init(
+                name: node.name,
+                upstream: node.baseURL,
+                endpoint: proxyHostLabel(node.baseURL),
+                protocolName: node.api.shortName,
+                protocolTint: node.api.tint,
+                badges: source == nil ? [] : [.init(text: L("Linked", "已链接"), tint: .secondary,
+                                                   help: L("Follows the API provider", "内容跟随 API 提供商"))],
+                models: node.models,
+                currentModel: isDefault ? profile.defaultModel : node.models.count == 1 ? node.models.first : nil,
+                tint: ProxyTint.harness,
+                isOn: isDefault,
+                toggleHelp: isDefault ? L("Return new sessions to the Harness preset", "新会话恢复 Harness 预设")
+                    : L("Use for new sessions", "用于新会话"),
+                connectivity: connectivity[node.id],
+                isExpanded: expandedID == node.id
+            ),
+            onToggle: {
+                if isDefault {
+                    apply(L("Default restored to the preset", "已恢复预设")) { try profile.clearSelection() }
+                } else if let model = node.models.first {
+                    select(model, node: node, in: profile)
+                }
+            },
+            onSelectModel: { select($0, node: node, in: profile) },
+            onTest: node.api.probeProtocol == nil ? nil : { test(node, in: profile) },
+            onEdit: { edit(node, linkedTo: source) },
+            onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == node.id ? nil : node.id } },
+            menu: {
+                if node.api.probeProtocol != nil {
+                    Button(L("Test connectivity", "测试连通性"), systemImage: "bolt.horizontal.circle") { test(node, in: profile) }
+                }
+                Button(source == nil ? L("Edit…", "编辑…") : L("Edit in API Providers", "在 API 提供商中编辑"),
+                       systemImage: "square.and.pencil") { edit(node, linkedTo: source) }
+                Divider()
+                Button(L("Remove…", "移除…"), systemImage: "trash", role: .destructive) { deleting = node }
+            },
+            detail: {
+                ProxyDetailGrid(rows: [
+                    ("Base URL", node.baseURL), (L("Protocol", "协议"), node.api.title),
+                    (L("Models", "模型"), node.models.joined(separator: ", ")),
+                    (L("Config file", "配置文件"), (profile.patch.path as NSString).abbreviatingWithTildeInPath)
+                ])
+            }
+        )
     }
 
-    private func tile(_ node: HarnessNode, in profile: HarnessProfile) -> some View {
-        let selected = profile.defaultProvider == node.id
-        let current = selected ? profile.defaultModel : nil
-        return GatewayCard(padding: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 9) {
-                    Image(systemName: node.api.symbol)
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(node.api.tint(scheme))
-                        .frame(width: 34, height: 34)
-                        .background(node.api.tint(scheme).opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
-                    Text(node.name).font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1).truncationMode(.middle).help(node.name)
-                    if selected { GatewayQuietBadge(text: L("Default", "默认"), tint: .accentColor) }
-                    Spacer(minLength: 0)
-                    Menu {
-                        Button(L("Edit node", "编辑节点")) { editing = node }
-                        Divider()
-                        Button(L("Remove node", "移除节点"), role: .destructive) { deleting = node }
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 22, height: 22).contentShape(Rectangle())
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .accessibilityLabel(L("Node actions", "节点操作"))
-                }
-                Text(node.baseURL).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(node.baseURL)
-                HStack {
-                    GatewayQuietBadge(text: node.api.title, tint: node.api.tint(scheme))
-                    Spacer()
-                    Text(L(node.models.count == 1 ? "1 model" : "\(node.models.count) models",
-                           "\(node.models.count) 个模型"))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Menu {
-                    ForEach(node.models, id: \.self) { model in
-                        Button {
-                            apply(L("Default model: \(model)", "新会话默认模型：\(model)")) {
-                                try profile.save(node, key: nil, select: model)
-                            }
-                        } label: {
-                            if model == current { Label(model, systemImage: "checkmark") }
-                            else { Text(model) }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "cube")
-                        Text(current ?? L("Set default model", "设为默认模型"))
-                            .lineLimit(1).truncationMode(.middle)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.down").font(.caption2.bold())
-                    }
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, 11).frame(height: 32)
-                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                    .background((selected ? Color.accentColor : .secondary).opacity(0.1), in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .menuStyle(.button).menuIndicator(.hidden)
-                .help(current ?? L("Choose a model for new sessions", "选择新会话的默认模型"))
-                .accessibilityLabel(L("Default model for \(node.name)", "\(node.name) 的默认模型"))
-                .accessibilityValue(current ?? L("Not selected", "未选中"))
-            }
-        }
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.5).allowsHitTesting(false)
-            }
-        }
+    private func edit(_ node: HarnessNode, linkedTo source: APIProvider?) {
+        // 链接节点的内容由提供商决定，在这里改会被下次同步覆盖。
+        if source == nil { editing = node } else { appState.selectedSection = .apiProviders }
+    }
+
+    private func select(_ model: String, node: HarnessNode, in profile: HarnessProfile) {
+        apply(L("New sessions use \(model)", "新会话将使用 \(model)")) { try profile.save(node, key: nil, select: model) }
+    }
+
+    private func test(_ node: HarnessNode, in profile: HarnessProfile) {
+        guard let protocolType = node.api.probeProtocol, connectivity[node.id]?.isTesting != true else { return }
+        connectivity[node.id, default: .init()].isTesting = true
+        let model = profile.defaultProvider == node.id ? profile.defaultModel ?? "" : node.models.first ?? ""
+        let probe = OpenCodeNode(id: node.id, name: node.name, baseURL: node.baseURL, apiKey: profile.key(for: node) ?? "",
+                                 protocolType: protocolType, modelEntries: node.models.map { .init(id: $0) }, defaultModel: model)
+        Task { connectivity[node.id] = await OpenCodeConnectivityTester.test(node: probe) }
     }
 
     private func apply(_ message: String, _ action: () throws -> Void) {
@@ -261,17 +234,12 @@ struct HarnessManagementView: View {
 
     private func didSave(_ message: String) {
         reload()
+        HarnessLinkStore.shared.refresh()
         if problem == nil { AppFlashPresenter.present(.success(message), into: $flash) }
     }
 
     private func reload() {
-        let root = HarnessProfile.defaultHome.appendingPathComponent("profiles")
-        let dirs = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey],
-                                                                  options: .skipsHiddenFiles)) ?? []
-        // headless 禁用本地凭据插件；精简 SDK 和 CUA 也不提供这组模型设置。
-        let other = dirs.filter { $0.hasDirectoryPath }.map(\.lastPathComponent)
-            .filter { !["web", "desktop", "headless", "sdk-minimal", "cua-mcp"].contains($0) }
-        profiles = ["web", "desktop"] + other.sorted()
+        profiles = ["web", "desktop"] + HarnessProfile.installedNames().filter { !["web", "desktop"].contains($0) }
         do {
             profile = try HarnessProfile(name: name)
             problem = nil
@@ -291,7 +259,6 @@ private struct HarnessNodeEditor: View {
     @State private var filledAddress: String?
     @State private var catalog: String
     @State private var selection: String
-    @Environment(\.colorScheme) private var scheme
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var providers = APIProviderStore.shared
@@ -312,7 +279,15 @@ private struct HarnessNodeEditor: View {
             .compactMap { String($0).nilIfBlank }.filter { seen.insert($0).inserted }
     }
 
-    private var needsKey: Bool { original?.baseURL != node.baseURL }
+    private var needsKey: Bool { original?.endpoint != node.endpoint }
+
+    private var addressExample: String {
+        switch node.api {
+        case .chat, .responses: "https://gateway.example/v1"
+        case .messages: "https://gateway.example"
+        case .gemini: "https://gateway.example/v1beta"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -347,8 +322,7 @@ private struct HarnessNodeEditor: View {
                         }
                         GridRow {
                             Text("Base URL")
-                            TextField("Base URL", text: $node.baseURL, prompt: Text(node.api == .gemini
-                                ? "https://gateway.example/v1beta" : "https://gateway.example/v1"))
+                            TextField("Base URL", text: $node.baseURL, prompt: Text(addressExample))
                         }
                         GridRow {
                             Text("API Key")
@@ -369,7 +343,7 @@ private struct HarnessNodeEditor: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Label(L("Models", "模型 ID"), systemImage: "cube").fontWeight(.medium)
-                        GatewayQuietBadge(text: String(models.count), tint: node.api.tint(scheme))
+                        GatewayQuietBadge(text: String(models.count), tint: node.api.tint)
                         Spacer()
                         Text(L("One per line or comma-separated", "每行一个，也可用逗号分隔"))
                             .font(.caption).foregroundStyle(.secondary)
@@ -430,11 +404,8 @@ private struct HarnessNodeEditor: View {
     private func fill(_ source: APIProvider) {
         node.name = source.displayName
         node.baseURL = source.baseURL
-        node.api = switch source.format {
-        case .openAIChatCompletions: .chat
-        case .openAIResponses: .responses
-        case .anthropic: .messages
-        }
+        node.api = source.format.harnessAPI
+        node.baseURL = node.endpoint
         filledAddress = node.baseURL
         key = source.apiKey
         catalog = source.models.map(\.name).joined(separator: "\n")

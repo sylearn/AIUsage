@@ -4,7 +4,7 @@ import QuotaBackend
 
 // MARK: - OpenCode Management View
 // 「OpenCode 代理」主视图，与 Claude/Codex 节点管理页同一套骨架：
-// 状态横幅 → 工具栏（全局配置层 / 导入 / 导出 / 新建）→ 汇总条 → 节点列表。
+// 页头 → 告警 → 全局代理 → 概览 → 节点 → 通用配置。
 // 单击节点卡片内联展开：配置明细（卡片内）+ 统计信息 + 最近请求（卡片下方）。
 // 直连模式: 激活即把节点写入受管 provider 块，停用即整文还原。
 // 代理模式（路线 B）: 激活同时拉起本地透传进程，opencode.json 指向 127.0.0.1。
@@ -31,12 +31,9 @@ struct OpenCodeManagementView: View {
     /// 节点连通性测试状态（与 Claude/Codex 节点同构，会话内有效）。
     @State private var connectivityStates: [String: ProxyConnectivityTestState] = [:]
 
-    // 手势驱动的「拖拽实时让位」重排状态（与 Claude/Codex 节点列表同一套手感）。
-    @State private var draggingNodeId: String?
-    @State private var dragTranslation: CGFloat = 0
-    @State private var nodeRowHeights: [String: CGFloat] = [:]
+    @State private var nodeSearch = ""
 
-    static let brand = Color(red: 0.18, green: 0.83, blue: 0.75)
+    static let brand = ProxyTint.openCode
 
     var body: some View {
         bodyContent
@@ -46,25 +43,17 @@ struct OpenCodeManagementView: View {
     private var bodyContent: some View {
         VStack(spacing: 0) {
             if store.nodes.isEmpty {
-                VStack(spacing: 16) {
-                    configStateBanner
-                    emptyState
-                }
+                configStateBanner.padding([.horizontal, .top], 20)
+                emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 16) {
-                        configStateBanner
-                        proxyErrorBanner
-                        actionBar
-                        OpenCodeOverviewStrip(store: store, statsStore: statsStore, proxyRuntime: proxyRuntime)
-                        OpenCodeGlobalConfigSection(store: store)
-                        if !store.activeNodeIds.isEmpty {
-                            OpenCodeDefaultModelNodeSection(store: store)
-                        }
-                        OpenCodeGlobalProxySection()
-                        nodeListSection
-                    }
-                    .padding(20)
+                ProxyPageScroll {
+                    pageHeader
+                    configStateBanner
+                    proxyErrorBanner
+                    OpenCodeGlobalProxySection()
+                    OpenCodeOverviewStrip(store: store, statsStore: statsStore, proxyRuntime: proxyRuntime)
+                    nodeListSection
+                    OpenCodeGlobalConfigSection(store: store)
                 }
             }
         }
@@ -131,66 +120,43 @@ struct OpenCodeManagementView: View {
 
     // MARK: - Node List
 
-    private var nodeListSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(L("Node List", "节点列表"))
-                    .font(.headline.weight(.bold))
-                Spacer()
-            }
+    private var visibleNodes: [OpenCodeNode] {
+        guard let query = nodeSearch.nilIfBlank else { return store.nodes }
+        return store.nodes.filter { node in
+            ([node.displayName, node.baseURL] + node.models).contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
 
-            LazyVStack(spacing: 0) {
-                let ids = store.nodes.map(\.id)
-                let srcIdx = draggingNodeId.flatMap { id in ids.firstIndex(of: id) }
-                let target = srcIdx.map { dragTarget(ids: ids, srcIdx: $0) }
-                ForEach(Array(store.nodes.enumerated()), id: \.element.id) { index, node in
-                    let isDragging = draggingNodeId == node.id
-                    nodeRow(node)
-                        .offset(y: rowOffset(index: index, id: node.id, srcIdx: srcIdx, target: target))
-                        .scaleEffect(isDragging ? 1.02 : 1, anchor: .center)
-                        .shadow(color: .black.opacity(isDragging ? 0.22 : 0),
-                                radius: isDragging ? 9 : 0, y: isDragging ? 5 : 0)
-                        .zIndex(isDragging ? 1 : 0)
-                        .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.82), value: target)
-                        .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.85), value: draggingNodeId)
-                }
+    private var nodeListSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ProxySectionHeader(title: L("Nodes", "节点"), count: store.nodes.count, search: $nodeSearch) {
+                // 只有多个节点同时接入时，才需要决定顶层 model 跟随谁。
+                if store.activeNodeIds.count > 1 { OpenCodeDefaultModelNodeSection(store: store) }
             }
-            .onPreferenceChange(OpenCodeNodeRowHeightKey.self) { heights in
-                guard draggingNodeId != nil, nodeRowHeights != heights else { return }
-                nodeRowHeights = heights
-            }
-            .onChange(of: draggingNodeId) { _, id in
-                if id == nil, !nodeRowHeights.isEmpty {
-                    nodeRowHeights.removeAll()
+            if visibleNodes.isEmpty {
+                ProxyNoMatches { nodeSearch = "" }
+            } else {
+                NodeReorderList(
+                    items: visibleNodes,
+                    isEnabled: nodeSearch.nilIfBlank == nil,
+                    onBegin: { selectedNodeId = nil },
+                    onReorder: { ids, _ in store.applyOrder(ids: ids) }
+                ) { node, handle in
+                    nodeRow(node, handle: handle)
                 }
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
-        )
     }
 
     /// 单个节点行：卡片 + 选中态的内联统计/最近请求。
     /// 拆成独立函数避免 ForEach 内的巨型表达式（编译器类型检查超时）。
     @ViewBuilder
-    private func nodeRow(_ node: OpenCodeNode) -> some View {
+    private func nodeRow(_ node: OpenCodeNode, handle: NodeDragHandle) -> some View {
         let isSelected = selectedNodeId == node.id
         let stats = statsStore.stats(for: node)
         VStack(spacing: 0) {
-            nodeCard(node, isSelected: isSelected, stats: stats)
+            nodeCard(node, handle: handle, isSelected: isSelected, stats: stats)
                 .equatable()
-                .background {
-                    if draggingNodeId != nil {
-                        rowHeightReader(for: node.id)
-                    }
-                }
-                .padding(.vertical, 4)
 
             if isSelected {
                 OpenCodeNodeStatisticsSection(
@@ -212,6 +178,7 @@ struct OpenCodeManagementView: View {
 
     private func nodeCard(
         _ node: OpenCodeNode,
+        handle: NodeDragHandle,
         isSelected: Bool,
         stats: OpenCodeNodeStatsFetcher.NodeStats?
     ) -> OpenCodeNodeCard {
@@ -233,14 +200,7 @@ struct OpenCodeManagementView: View {
             recentRate: proxyRuntime.requestLogs.first(where: { $0.configId == node.id })?.outputRate,
             lastRequestAt: mergedLastUsed,
             connectivityState: connectivityStates[node.id],
-            onDragChanged: { translation in
-                if draggingNodeId != node.id {
-                    draggingNodeId = node.id
-                    if selectedNodeId != nil { selectedNodeId = nil }
-                }
-                dragTranslation = translation
-            },
-            onDragEnded: { commitNodeDrag() },
+            handle: handle,
             onToggleActivation: { toggleActivation(node) },
             onToggleProxyMode: { toggleProxyMode(node) },
             onToggleProxyOnly: { toggleProxyOnly(node) },
@@ -258,121 +218,22 @@ struct OpenCodeManagementView: View {
         )
     }
 
-    // MARK: - Drag Reorder Helpers
-
-    // 节点卡片在 LazyVStack(spacing:0) 中各带 .padding(.vertical,4)，上下合计 8 作为行间距。
-    private static let nodeRowSpacing: CGFloat = 8
-    private static let nodeFallbackHeight: CGFloat = 96
-
-    private func rowHeightReader(for id: String) -> some View {
-        GeometryReader { geo in
-            Color.clear.preference(key: OpenCodeNodeRowHeightKey.self, value: [id: geo.size.height])
-        }
-    }
-
-    private func rowStride(_ id: String) -> CGFloat {
-        (nodeRowHeights[id] ?? Self.nodeFallbackHeight) + Self.nodeRowSpacing
-    }
-
-    /// 各行在基础布局中的中心 Y（被拖行仍按原槽位计入），用于阈值判断。
-    private func rowBaseCenters(_ ids: [String]) -> [CGFloat] {
-        var centers: [CGFloat] = []
-        var top: CGFloat = 0
-        for id in ids {
-            let height = nodeRowHeights[id] ?? Self.nodeFallbackHeight
-            centers.append(top + height / 2)
-            top += height + Self.nodeRowSpacing
-        }
-        return centers
-    }
-
-    /// 由跟手位移推出被拖行应落入的目标条目下标。
-    private func dragTarget(ids: [String], srcIdx: Int) -> Int {
-        guard !ids.isEmpty, srcIdx < ids.count else { return srcIdx }
-        let centers = rowBaseCenters(ids)
-        let draggedCenter = centers[srcIdx] + dragTranslation
-        var target = srcIdx
-        while target < ids.count - 1 && draggedCenter > centers[target + 1] { target += 1 }
-        while target > 0 && draggedCenter < centers[target - 1] { target -= 1 }
-        return target
-    }
-
-    /// 单行 y 位移：被拖行跟手；其余行按「让位」规则平移一个被拖行步幅。
-    private func rowOffset(index: Int, id: String, srcIdx: Int?, target: Int?) -> CGFloat {
-        if id == draggingNodeId { return dragTranslation }
-        guard let srcIdx, let target, let dragId = draggingNodeId else { return 0 }
-        let step = rowStride(dragId)
-        if target > srcIdx, index > srcIdx, index <= target { return -step }
-        if target < srcIdx, index >= target, index < srcIdx { return step }
-        return 0
-    }
-
-    /// 松手时把被拖卡片落到目标下标并整表持久化顺序。
-    private func commitNodeDrag() {
-        let ids = store.nodes.map(\.id)
-        defer {
-            draggingNodeId = nil
-            dragTranslation = 0
-        }
-        guard let id = draggingNodeId, let srcIdx = ids.firstIndex(of: id) else { return }
-        let target = dragTarget(ids: ids, srcIdx: srcIdx)
-        guard target != srcIdx else { return }
-        var reordered = ids
-        reordered.remove(at: srcIdx)
-        reordered.insert(id, at: target)
-        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.85)) {
-            store.applyOrder(ids: reordered)
-        }
-    }
-
     // MARK: - Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            ProviderIconView("opencode", size: 46)
-            Text(L("No OpenCode nodes yet", "还没有 OpenCode 节点"))
-                .font(.title3.weight(.medium))
-                .foregroundStyle(.secondary)
-            Text(L(
-                "Add an upstream endpoint (OpenAI-compatible, Anthropic, or OpenAI Responses). Activating a node writes it into \(store.configFileName) — directly, or through a local proxy when you want per-request logs.",
-                "添加一个上游接入点（OpenAI 兼容 / Anthropic / OpenAI Responses）。激活节点会把它写入 \(store.configFileName)——默认直连；需要请求日志时可开启本地代理模式。"
-            ))
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 420)
-
-            HStack(spacing: 10) {
-                Button {
-                    editingNode = OpenCodeNode()
-                } label: {
-                    Label(L("Add Node", "添加节点"), systemImage: "plus")
-                }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .tint(Self.brand)
-
-                Button {
-                    syncCCSwitch()
-                } label: {
-                    if isSyncingCCSwitch {
-                        Label { Text(L("Importing cc-switch", "正在导入 cc-switch")) } icon: {
-                            ProgressView().controlSize(.small)
-                        }
-                    } else {
-                        Label(L("Import cc-switch", "导入 cc-switch"), systemImage: "tray.and.arrow.down.fill")
-                    }
-                }
-                .controlSize(.large)
-                .buttonStyle(.bordered)
+        ProxyEmptyState(
+            icon: "opencode",
+            title: L("Connect OpenCode to your first model", "为 OpenCode 接入第一个模型"),
+            message: L(
+                "Add an OpenAI-compatible, Anthropic or Responses endpoint. Turning a node on writes it into \(store.configFileName).",
+                "添加 OpenAI 兼容、Anthropic 或 Responses 接口。打开节点开关后会写入 \(store.configFileName)。"
+            )
+        ) {
+            ProxyNewNodeButton { editingNode = OpenCodeNode() }
+            Button(isSyncingCCSwitch ? L("Importing…", "正在导入…") : L("Import from cc-switch", "从 cc-switch 导入"),
+                   action: syncCCSwitch)
                 .disabled(isSyncingCCSwitch)
-                .help(L(
-                    "Mirror-sync OpenCode providers from cc-switch.",
-                    "从 cc-switch 镜像同步 OpenCode 供应商。"
-                ))
-            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Actions

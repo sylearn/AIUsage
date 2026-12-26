@@ -225,7 +225,7 @@ struct SubscriptionGatewayConnectionsView: View {
             return L("Right-click to choose OpenCode protocol", "右键可选择 OpenCode 协议")
         case .claude:
             return L("Right-click to choose Claude Code protocol", "右键可选择 Claude Code 协议")
-        case .codex, .cpa:
+        case .codex, .harness, .cpa:
             return ""
         }
     }
@@ -238,7 +238,7 @@ struct SubscriptionGatewayConnectionsView: View {
             return draftClaudeProtocol.badgeName
         case .codex:
             return "Responses"
-        case .cpa:
+        case .harness, .cpa:
             return target.gatewayDetail
         }
     }

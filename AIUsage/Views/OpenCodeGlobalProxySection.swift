@@ -16,7 +16,7 @@ struct OpenCodeGlobalProxySection: View {
 
     @State private var selectedNodeId: String = ""
 
-    private static let brand = Color(red: 0.18, green: 0.83, blue: 0.75)
+    private static let brand = ProxyTint.openCode
 
     private var interface: OpenCodeProtocol { manager.config.effectiveOpenCodeInterface }
     private var nodes: [GlobalProxyNodeRef] { manager.availableNodes() }
@@ -26,7 +26,7 @@ struct OpenCodeGlobalProxySection: View {
         GlobalProxySectionScaffold(
             brand: Self.brand,
             title: L("Global Proxy", "全局代理"),
-            subtitle: L("One stable endpoint; hot-switch nodes and models within the selected interface.", "一个固定入口，可在同接口下热切换节点与模型。"),
+            subtitle: L("Switch nodes and models without restarting OpenCode", "切换节点和模型时无需重启 OpenCode"),
             isEnabled: isEnabled,
             isRunning: runtime.isRunning,
             isRuntimeOwnedByAnotherConsumer: false,
@@ -53,7 +53,7 @@ struct OpenCodeGlobalProxySection: View {
 
     private var nodeControl: some View {
         HStack(spacing: 8) {
-            GlobalProxyInlineLabel(text: L("Active Node", "激活节点"))
+            GlobalProxyInlineLabel(text: L("Node", "节点"))
             GlobalProxyChipMenu(
                 brand: Self.brand,
                 title: currentNodeName,
@@ -67,7 +67,7 @@ struct OpenCodeGlobalProxySection: View {
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
-            GlobalProxyInlineLabel(text: L("Real Model", "真实模型"))
+            GlobalProxyInlineLabel(text: L("Model", "模型"))
             GlobalProxyChipMenu(
                 brand: Self.brand,
                 title: currentModelName,
@@ -101,9 +101,6 @@ struct OpenCodeGlobalProxySection: View {
             label: L("Client Model", "客户端模型"),
             value: manager.config.virtualModel.nilIfBlank ?? GlobalProxyConfig.defaultClientModel
         )
-        if let model = manager.routedModel(for: routeNodeId) {
-            GlobalProxySummaryChip(label: L("Routes To", "路由到"), value: model)
-        }
     }
 
     // MARK: - Configuration (interface + connection)

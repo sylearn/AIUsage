@@ -36,8 +36,7 @@ struct InheritanceBanner: View {
 }
 
 // MARK: - API Provider Card
-// 「API 提供商」列表行：安静表面（已分发不再整卡蓝染），格式徽章贴标题旁，
-// 模型/默认模型收进次要元信息行，分发状态用安静胶囊。右键菜单承担复制/同步/复制等。
+// 与代理节点行同一套版式。右侧一排客户端图标就是分发状态：灰色点一下即分发，点亮的可打开或取消。
 
 struct APIProviderCard: View {
     enum SyncPhase: Equatable {
@@ -50,9 +49,11 @@ struct APIProviderCard: View {
     let provider: APIProvider
     let distributedTargets: Set<ProxyTarget>
     var syncPhase: SyncPhase = .idle
+    var busyTarget: ProxyTarget?
+    var handle: NodeDragHandle?
 
-    var onDragChanged: (CGFloat) -> Void = { _ in }
-    var onDragEnded: () -> Void = {}
+    var blockReason: (ProxyTarget) -> String? = { _ in nil }
+    var onSetTarget: (ProxyTarget, Bool) -> Void = { _, _ in }
     var onEdit: () -> Void = {}
     var onSync: () -> Void = {}
     var onDuplicate: () -> Void = {}
@@ -60,340 +61,177 @@ struct APIProviderCard: View {
     var onCopied: (String) -> Void = { _ in }
     var onOpenTarget: (ProxyTarget) -> Void = { _ in }
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
 
-    private var isDistributed: Bool { !distributedTargets.isEmpty }
-
-    private static let chatBrand = Color(red: 0.29, green: 0.73, blue: 0.56)
-    private static let anthropicBrand = Color(red: 0.85, green: 0.47, blue: 0.34)
-    private static let responsesBrand = Color(red: 0.40, green: 0.52, blue: 0.92)
-
-    private var formatColor: Color {
+    private var formatTint: Color {
         switch provider.format {
-        case .openAIChatCompletions: return Self.chatBrand
-        case .anthropic: return Self.anthropicBrand
-        case .openAIResponses: return Self.responsesBrand
+        case .openAIChatCompletions: ProxyTint.openAI
+        case .anthropic: ProxyTint.anthropic
+        case .openAIResponses: ProxyTint.codex
         }
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            dragHandle
-                .padding(.top, 2)
-
-            VStack(alignment: .leading, spacing: 5) {
-                titleRow
-                Text(provider.baseURL.nilIfBlank ?? L("Base URL not set", "未设置 Base URL"))
-                    .font(.caption)
-                    .foregroundStyle(AppContent.secondary(colorScheme))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                NodeBalanceLine(target: balanceTarget)
-                metaRow
-                distributionLine
-            }
-
-            Spacer(minLength: 8)
-
-            actionButtons
+    private var formatName: String {
+        switch provider.format {
+        case .openAIChatCompletions: ProxyProtocolName.chat
+        case .anthropic: ProxyProtocolName.anthropic
+        case .openAIResponses: ProxyProtocolName.responses
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onEdit)
-        .contextMenu { contextMenu }
     }
 
     private var balanceTarget: APIKeyBalanceTarget? {
         APIKeyBalanceTarget(baseURL: provider.baseURL, apiKey: provider.apiKey)
     }
 
-    // MARK: - Title
-
-    private var titleRow: some View {
-        HStack(spacing: 8) {
-            Text(provider.displayName)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(AppContent.primary(colorScheme))
-                .lineLimit(1)
-            formatBadge
-            Spacer(minLength: 0)
-        }
-    }
-
-    // MARK: - Meta
-
-    private var metaRow: some View {
-        HStack(spacing: 6) {
-            Text(L("\(provider.models.count) models", "\(provider.models.count) 个模型"))
-                .font(.caption2)
-                .foregroundStyle(AppContent.tertiary(colorScheme))
-            if let dm = provider.effectiveDefaultModel.nilIfBlank {
-                Text("·")
-                    .font(.caption2)
-                    .foregroundStyle(AppContent.tertiary(colorScheme))
-                Image(systemName: "star.fill")
-                    .font(.system(size: 8))
-                    .foregroundStyle(.orange.opacity(0.85))
-                Text(dm)
-                    .font(.caption2)
-                    .foregroundStyle(AppContent.secondary(colorScheme))
-                    .lineLimit(1)
+    var body: some View {
+        HStack(spacing: 10) {
+            handle
+            UpstreamIcon(name: provider.displayName, baseURL: provider.baseURL)
+            identity.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                ForEach(ProxyTarget.allCases) { target in targetButton(target) }
             }
-            Spacer(minLength: 0)
-        }
-    }
-
-    // MARK: - Drag Handle
-
-    private var dragHandle: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.quaternary)
-            .frame(width: 16, height: 28)
-            .contentShape(Rectangle())
-            .onHover { hovering in
-                if hovering { NSCursor.openHand.push() } else { NSCursor.pop() }
+            .fixedSize()
+            HStack(spacing: 0) {
+                ProxyIconButton(systemImage: syncSymbol, help: syncHelp, tint: syncTint, isBusy: syncPhase == .syncing, action: onSync)
+                    .disabled(distributedTargets.isEmpty || syncPhase == .syncing)
+                ProxyIconButton(systemImage: "square.and.pencil", help: L("Edit", "编辑"), action: onEdit)
+                ProxyRowMenu { menuItems }
             }
-            .gesture(
-                DragGesture(minimumDistance: 3, coordinateSpace: .global)
-                    .onChanged { onDragChanged($0.translation.height) }
-                    .onEnded { _ in onDragEnded() }
-            )
-    }
-
-    // MARK: - Format Badge
-
-    private var formatBadge: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "bolt.horizontal.fill")
-                .font(.system(size: 7, weight: .bold))
-            Text(provider.format.badgeName)
+            .fixedSize()
         }
-        .font(.system(size: 9, weight: .bold))
-        .foregroundStyle(formatColor)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(formatColor.opacity(0.12)))
-        .help(L(
-            "API format: \(provider.format.displayName)",
-            "接口格式：\(provider.format.displayName)"
-        ))
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(AppSurface.card(scheme))
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(hovered ? 0.02 : 0))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AppStroke.card(scheme)).allowsHitTesting(false))
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .onTapGesture(perform: onEdit)
+        .contextMenu { menuItems }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(provider.displayName)
     }
 
-    // MARK: - Distribution Line
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(provider.displayName).font(.system(size: 14, weight: .semibold))
+                .lineLimit(1).truncationMode(.middle).help(provider.displayName)
+            HStack(spacing: 6) {
+                Text(formatName).fontWeight(.semibold).foregroundStyle(formatTint).fixedSize()
+                Text(proxyHostLabel(provider.baseURL).nilIfBlank ?? L("Address not set", "未设置地址"))
+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(provider.baseURL)
+                if let model = provider.effectiveDefaultModel.nilIfBlank {
+                    Text("·").foregroundStyle(.secondary)
+                    Text(model).lineLimit(1).truncationMode(.middle)
+                    if provider.models.count > 1 {
+                        Text("+\(provider.models.count - 1)").foregroundStyle(.secondary).fixedSize()
+                            .help(provider.models.map(\.name).joined(separator: "\n"))
+                    }
+                }
+            }
+            .font(.caption)
+            .padding(.top, 4)
+            NodeBalanceLine(target: balanceTarget, topPadding: 4)
+        }
+    }
+
+    // MARK: - Distribution
 
     @ViewBuilder
-    private var distributionLine: some View {
-        if isDistributed {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.triangle.branch")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(AppContent.tertiary(colorScheme))
-                ForEach(ProxyTarget.allCases.filter { distributedTargets.contains($0) }) { target in
-                    Button {
-                        onOpenTarget(target)
-                    } label: {
-                        HStack(spacing: 3) {
-                            Text(target.displayName)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 7, weight: .bold))
-                        }
-                        .font(.system(size: 9, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(AppSurface.chip(colorScheme)))
-                        .foregroundStyle(AppContent.secondary(colorScheme))
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("Open \(target.displayName)", "打开 \(target.displayName)"))
-                }
-            }
+    private func targetButton(_ target: ProxyTarget) -> some View {
+        if busyTarget == target {
+            ProgressView().controlSize(.small).frame(width: 30, height: 30)
+        } else if distributedTargets.contains(target) {
+            Menu {
+                Button(L("Open \(target.displayName)", "打开 \(target.displayName)"), systemImage: "arrow.up.right") { onOpenTarget(target) }
+                Divider()
+                Button(L("Stop distributing…", "取消分发…"), systemImage: "minus.circle", role: .destructive) { onSetTarget(target, false) }
+            } label: { targetIcon(target, isOn: true, isBlocked: false) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help(L("\(target.displayName): distributed", "\(target.displayName)：已分发"))
+            .accessibilityLabel(target.displayName).accessibilityValue(L("Distributed", "已分发"))
         } else {
-            Text(L("Not distributed", "未分发"))
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(AppContent.tertiary(colorScheme))
+            let reason = blockReason(target)
+            Button { onSetTarget(target, true) } label: { targetIcon(target, isOn: false, isBlocked: reason != nil) }
+                .buttonStyle(.plain)
+                .disabled(reason != nil || busyTarget != nil)
+                .help(reason ?? L("Distribute to \(target.displayName)", "分发到 \(target.displayName)"))
+                .accessibilityLabel(L("Distribute to \(target.displayName)", "分发到 \(target.displayName)"))
         }
     }
 
-    // MARK: - Actions
-
-    private var actionButtons: some View {
-        HStack(spacing: 4) {
-            syncButton
-            actionIconButton(
-                systemImage: "pencil",
-                help: L("Edit", "编辑"),
-                action: onEdit
-            )
-            actionIconButton(
-                systemImage: "trash",
-                help: L("Delete", "删除"),
-                tint: .red,
-                action: onDelete
-            )
-        }
-    }
-
-    private var syncButton: some View {
-        Button(action: onSync) {
-            Group {
-                switch syncPhase {
-                case .idle:
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(
-                            isDistributed
-                                ? AppContent.secondary(colorScheme)
-                                : AppContent.tertiary(colorScheme).opacity(0.45)
-                        )
-                case .syncing:
-                    ProgressView()
-                        .controlSize(.small)
-                case .success:
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.green)
-                case .failure:
-                    Image(systemName: "exclamationmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.red)
-                }
+    private func targetIcon(_ target: ProxyTarget, isOn: Bool, isBlocked: Bool) -> some View {
+        ProviderIconView(target.gatewayProviderID, size: 17)
+            .saturation(isOn ? 1 : 0)
+            .opacity(isOn ? 1 : (isBlocked ? 0.16 : 0.42))
+            .frame(width: 30, height: 30)
+            .background(isOn ? Color.accentColor.opacity(scheme == .dark ? 0.20 : 0.12) : .clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isOn ? Color.accentColor.opacity(0.45) : Color.primary.opacity(isBlocked ? 0.04 : 0.10),
+                                  style: StrokeStyle(lineWidth: 1, dash: isOn || isBlocked ? [] : [3, 2]))
             }
-            .frame(width: 28, height: 28)
-            .background(syncBackground, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isDistributed || syncPhase == .syncing)
-        .help(syncHelp)
-        .animation(.easeInOut(duration: 0.15), value: syncPhase)
+            .contentShape(Rectangle())
     }
 
-    private var syncBackground: Color {
+    // MARK: - Sync
+
+    private var syncSymbol: String {
         switch syncPhase {
-        case .idle: return AppSurface.chip(colorScheme)
-        case .syncing: return AppSurface.chip(colorScheme)
-        case .success: return Color.green.opacity(0.16)
-        case .failure: return Color.red.opacity(0.14)
+        case .idle, .syncing: "arrow.triangle.2.circlepath"
+        case .success: "checkmark"
+        case .failure: "exclamationmark.triangle"
+        }
+    }
+
+    private var syncTint: Color {
+        switch syncPhase {
+        case .idle, .syncing: .secondary
+        case .success: .green
+        case .failure: .red
         }
     }
 
     private var syncHelp: String {
         switch syncPhase {
-        case .idle:
-            return L("Re-apply this provider to its linked nodes.", "把本提供商重新应用到所有链接节点。")
-        case .syncing:
-            return L("Syncing…", "同步中…")
-        case .success:
-            return L("Synced", "已同步")
-        case .failure:
-            return L("Sync failed", "同步失败")
+        case .idle: L("Re-apply to all linked nodes", "重新应用到所有链接节点")
+        case .syncing: L("Syncing…", "同步中…")
+        case .success: L("Synced", "已同步")
+        case .failure: L("Sync failed", "同步失败")
         }
     }
 
-    private func actionIconButton(
-        systemImage: String,
-        help: String,
-        enabled: Bool = true,
-        tint: Color? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(
-                    enabled
-                        ? (tint ?? AppContent.secondary(colorScheme))
-                        : AppContent.tertiary(colorScheme).opacity(0.45)
-                )
-                .frame(width: 28, height: 28)
-                .background(AppSurface.chip(colorScheme), in: Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .help(help)
-    }
-
-    // MARK: - Context Menu
+    // MARK: - Menu
 
     @ViewBuilder
-    private var contextMenu: some View {
-        NodeBalanceMenu(target: balanceTarget)
-        Button(action: onEdit) {
-            Label(L("Edit", "编辑"), systemImage: "pencil")
-        }
-        Button(action: onSync) {
-            Label(L("Sync Now", "立即同步"), systemImage: "arrow.triangle.2.circlepath")
-        }
-        .disabled(!isDistributed || syncPhase == .syncing)
-
-        Button {
+    private var menuItems: some View {
+        Button(L("Edit…", "编辑…"), systemImage: "square.and.pencil", action: onEdit)
+        Button(L("Sync now", "立即同步"), systemImage: "arrow.triangle.2.circlepath", action: onSync)
+            .disabled(distributedTargets.isEmpty || syncPhase == .syncing)
+        Button(L("Update models & prices", "更新模型与价格"), systemImage: "arrow.down.circle") {
             ModelAutoSyncCoordinator.shared.syncNow(.provider(provider.id))
-        } label: {
-            Label(L("Update Models & Prices", "更新模型与价格"), systemImage: "arrow.down.circle")
         }
-        .disabled(provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-        Button(action: onDuplicate) {
-            Label(L("Duplicate", "创建副本"), systemImage: "plus.square.on.square")
-        }
-
+        .disabled(provider.baseURL.nilIfBlank == nil)
+        NodeBalanceMenu(target: balanceTarget)
+        Button(L("Duplicate", "创建副本"), systemImage: "plus.square.on.square", action: onDuplicate)
         Divider()
-
-        Button {
-            copyToPasteboard(provider.baseURL)
-            onCopied(L("Base URL copied", "已复制 Base URL"))
-        } label: {
-            Label(L("Copy Base URL", "复制 Base URL"), systemImage: "link")
-        }
-        .disabled(provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-        Button {
-            copyToPasteboard(provider.apiKey)
-            onCopied(L("API Key copied", "已复制 API Key"))
-        } label: {
-            Label(L("Copy API Key", "复制 API Key"), systemImage: "key")
-        }
-        .disabled(provider.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-        if let dm = provider.effectiveDefaultModel.nilIfBlank {
-            Button {
-                copyToPasteboard(dm)
-                onCopied(L("Default model copied", "已复制默认模型"))
-            } label: {
-                Label(L("Copy Default Model", "复制默认模型"), systemImage: "star")
-            }
-        }
-
+        copyButton(L("Copy Base URL", "复制 Base URL"), "link", provider.baseURL, L("Base URL copied", "已复制 Base URL"))
+        copyButton(L("Copy API Key", "复制 API Key"), "key", provider.apiKey, L("API Key copied", "已复制 API Key"))
+        copyButton(L("Copy default model", "复制默认模型"), "cube", provider.effectiveDefaultModel, L("Default model copied", "已复制默认模型"))
         Divider()
-
-        Button(role: .destructive, action: onDelete) {
-            Label(L("Delete", "删除"), systemImage: "trash")
-        }
+        Button(L("Delete…", "删除…"), systemImage: "trash", role: .destructive, action: onDelete)
     }
 
-    // MARK: - Helpers
-
-    private func copyToPasteboard(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
-    }
-}
-
-// MARK: - Row Height Key
-// 测量提供商卡片真实高度，供拖拽让位的阈值/步幅计算（与节点列表同一套手感）。
-
-struct APIProviderRowHeightKey: PreferenceKey {
-    static let defaultValue: [String: CGFloat] = [:]
-    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
+    private func copyButton(_ title: String, _ icon: String, _ value: String, _ message: String) -> some View {
+        Button(title, systemImage: icon) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(value, forType: .string)
+            onCopied(message)
+        }
+        .disabled(value.nilIfBlank == nil)
     }
 }

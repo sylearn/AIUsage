@@ -67,7 +67,7 @@ card = File.read(File.join(root, 'AIUsage/Views/ProviderCard.swift')).split(/^#P
 File.write(File.join(output, 'PreviewProviderCard.swift'), card)
 subscription = File.read(File.join(root, 'AIUsage/Views/CodexProxyManagementView.swift')).split('struct CodexSubscriptionSection', 2).last.split('// MARK: - Codex Global Config Section', 2).first
 File.write(File.join(output, 'PreviewCodexSubscriptionSection.swift'), "import SwiftUI\nimport Combine\nstruct CodexSubscriptionSection" + subscription)
-toggle = File.read(File.join(root, 'AIUsage/Views/ProxyManagementView+Card.swift')).split('// MARK: - Proxy Activation Toggle Style', 2).last.split('// MARK: - Instant Tooltip Modifier', 2).first
+toggle = File.read(File.join(root, 'AIUsage/Views/ProxyManagementView+Card.swift')).split('// MARK: - Proxy Activation Toggle Style', 2).last
 File.write(File.join(output, 'PreviewProxyToggle.swift'), "import SwiftUI\n" + toggle)
 utilities = File.read(File.join(root, 'AIUsage/Views/Utilities.swift')).split('// MARK: - Refreshable Time Views', 2).last
 File.write(File.join(output, 'PreviewUtilities.swift'), "import SwiftUI\nimport Combine\nimport QuotaBackend\n" + utilities)
@@ -83,6 +83,8 @@ RUBY
   UI_SOURCES+=(
     "$PROJECT_DIR/AIUsage/Models/ProxyTraffic.swift"
     "$PROJECT_DIR/AIUsage/Views/ProxyTrafficBoard.swift"
+    "$PROJECT_DIR/AIUsage/Views/ProxyNodeKit.swift"
+    "$PROJECT_DIR/AIUsage/Views/NodeReorderList.swift"
     "$REGRESSION_DIR/PreviewProviderCard.swift"
     "$REGRESSION_DIR/PreviewUtilities.swift"
     "$PROJECT_DIR/AIUsage/Views/ProviderIconView.swift"

@@ -10,7 +10,7 @@ enum ClaudeHubTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .node: return "Node"
+        case .node: return L("Nodes", "节点")
         case .code: return "Code"
         case .desktop: return "Desktop"
         case .science: return "Science"
@@ -59,7 +59,7 @@ struct ClaudeHubView: View {
             Group {
                 switch selectedTab {
                 case .node:
-                    ProxyManagementView(showsClaudeProductConfiguration: false)
+                    ProxyManagementView(showsActivationControl: false)
                 case .code:
                     ClaudeCodeRoutingView()
                 case .desktop:
@@ -81,54 +81,56 @@ struct ClaudeHubView: View {
         }
     }
 
+    /// 四个页签等价于同一窗口内的二级导航：整宽工具条 + 紧凑分段，不再与页面主操作争夺视觉重心。
     private var header: some View {
-        HStack(spacing: 8) {
-            ForEach(ClaudeHubTab.allCases) { tab in
-                productButton(tab)
+        HStack(spacing: 12) {
+            ProviderIconView("claude", size: 26).accessibilityHidden(true)
+            Text("Claude").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            HStack(spacing: 2) {
+                ForEach(Array(ClaudeHubTab.allCases.enumerated()), id: \.element) { index, tab in
+                    productButton(tab)
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
+                        .help("\(tab.title)  ⌘\(index + 1)")
+                }
             }
+            .padding(3)
+            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .frame(maxWidth: 720, alignment: .leading)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .frame(maxWidth: 1080)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
         .background(AppSurface.toolbar(colorScheme))
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(AppStroke.subtle(colorScheme))
-                .frame(height: 1)
+            Rectangle().fill(AppStroke.subtle(colorScheme)).frame(height: 1)
         }
     }
 
     private func productButton(_ tab: ClaudeHubTab) -> some View {
         let selected = selectedTab == tab
         return Button {
-            if reduceMotion {
-                selectedTabRawValue = tab.rawValue
-            } else {
-                withAnimation(.easeOut(duration: 0.18)) { selectedTabRawValue = tab.rawValue }
-            }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { selectedTabRawValue = tab.rawValue }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: tab.symbol)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(selected ? tab.tint : AppContent.secondary(colorScheme))
-                    .frame(width: 20, height: 22)
                 Text(tab.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppContent.primary(colorScheme))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? AppContent.primary(colorScheme) : AppContent.secondary(colorScheme))
             }
-            .frame(maxWidth: .infinity, minHeight: 40)
-            .padding(.horizontal, 12)
+            .fixedSize()
+            .padding(.horizontal, 14)
+            .frame(height: 28)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.14) : .white)
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.10), radius: 2, y: 1)
+                }
+            }
             .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(selected ? tab.tint.opacity(0.14) : AppSurface.chip(colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(selected ? tab.tint.opacity(0.38) : Color.primary.opacity(0.055), lineWidth: 1)
-            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Claude \(tab.title)")
@@ -173,6 +175,7 @@ private struct ClaudeCodeRoutingView: View {
                 ClaudeGlobalProxySection(selectedNodeId: $selectedNodeID)
                 codeModelsCard
                 applicationConfigCard
+                GlobalConfigSection()
             }
             .frame(maxWidth: 960)
             .padding(20)

@@ -66,73 +66,23 @@ struct CodexSubscriptionSection: View {
     @ObservedObject private var orderStore = CodexSubscriptionOrderStore.shared
     @Environment(\.colorScheme) private var colorScheme
 
-    // 手势驱动的实时重排状态：仅记录被拖行 id 与跟手位移，行高由 PreferenceKey 测量。
-    @State private var draggingId: String?
-    @State private var dragTranslation: CGFloat = 0
-    @State private var rowHeights: [String: CGFloat] = [:]
     @State private var editingNoteEntry: ProviderAccountEntry?
-
-    private let rowSpacing: CGFloat = 8
-    private let fallbackRowHeight: CGFloat = 64
-    // 与节点列表的 codexProxy 品牌色一致。
-    private static let codexBrand = Color(red: 0.40, green: 0.52, blue: 0.92)
+    @State private var activationError: String?
 
     /// 代理占用 config.toml（每节点代理 或 全局统一代理）时即为生效身份，订阅一律视为未激活
     /// （与菜单栏一致，杜绝双高亮）。全局代理启用时还会禁用激活开关（单独激活被互斥拦截）。
     private var proxyActive: Bool { proxyVM.activatedId(isCodex: true) != nil || globalProxy.isEnabled }
 
     var body: some View {
-        let ordered = orderStore.ordered(entries)
-        let ids = ordered.map(\.id)
-        let srcIdx = draggingId.flatMap { ids.firstIndex(of: $0) }
-        let target = srcIdx.map { computeTarget(ids: ids, srcIdx: $0, translation: dragTranslation) }
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                ProviderIconView("codex", size: 16)
-                Text(L("Account List", "账号列表"))
-                    .font(.headline.weight(.bold))
-                Spacer()
-                Text("~/.codex/auth.json")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
-            }
-
-            LazyVStack(spacing: rowSpacing) {
-                ForEach(Array(ordered.enumerated()), id: \.element.id) { index, entry in
-                    let isDragging = draggingId == entry.id
-                    subscriptionRow(entry)
-                        .background {
-                            if draggingId != nil {
-                                rowHeightReader(for: entry.id)
-                            }
-                        }
-                        .offset(y: rowOffset(index: index, id: entry.id, srcIdx: srcIdx, target: target))
-                        .scaleEffect(isDragging ? 1.02 : 1, anchor: .center)
-                        .shadow(color: .black.opacity(isDragging ? 0.22 : 0),
-                                radius: isDragging ? 9 : 0, y: isDragging ? 5 : 0)
-                        .zIndex(isDragging ? 1 : 0)
-                        .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.82), value: target)
-                        .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.85), value: draggingId)
+        VStack(alignment: .leading, spacing: 8) {
+            ProxySectionHeader(title: L("Subscription accounts", "订阅账号"), count: entries.count) {
+                if globalProxy.isEnabled {
+                    Text(L("Turn off the global proxy to use an account", "停用全局代理后可切换到账号"))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
-        }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
-        )
-        .onPreferenceChange(SubscriptionRowHeightKey.self) { heights in
-            guard draggingId != nil, rowHeights != heights else { return }
-            rowHeights = heights
-        }
-        .onChange(of: draggingId) { _, id in
-            if id == nil, !rowHeights.isEmpty {
-                rowHeights.removeAll()
+            NodeReorderList(items: orderStore.ordered(entries), onReorder: { ids, _ in orderStore.reorder(ids) }) { entry, handle in
+                subscriptionRow(entry, handle: handle)
             }
         }
         .sheet(item: $editingNoteEntry) { entry in
@@ -145,80 +95,18 @@ struct CodexSubscriptionSection: View {
             }
             .environmentObject(appState)
         }
-    }
-
-    private func rowHeightReader(for id: String) -> some View {
-        GeometryReader { geo in
-            Color.clear.preference(key: SubscriptionRowHeightKey.self, value: [id: geo.size.height])
+        .alert(L("Could not switch account", "无法切换账号"), isPresented: Binding(
+            get: { activationError != nil }, set: { if !$0 { activationError = nil } }
+        )) {
+            Button(L("OK", "确定"), role: .cancel) { activationError = nil }
+        } message: {
+            Text(activationError ?? "")
         }
     }
 
-    // MARK: - Reorder geometry
-
-    private func stride(of id: String) -> CGFloat {
-        (rowHeights[id] ?? fallbackRowHeight) + rowSpacing
-    }
-
-    /// 各行在基础布局中的中心 Y（被拖行仍按原槽位计入），用于阈值判断。
-    private func baseCenters(ids: [String]) -> [CGFloat] {
-        var centers: [CGFloat] = []
-        var top: CGFloat = 0
-        for id in ids {
-            let h = (rowHeights[id] ?? fallbackRowHeight)
-            centers.append(top + h / 2)
-            top += h + rowSpacing
-        }
-        return centers
-    }
-
-    /// 由跟手位移推出被拖行应落入的目标整表索引（与相邻行中心比较，支持变高行）。
-    private func computeTarget(ids: [String], srcIdx: Int, translation: CGFloat) -> Int {
-        guard !ids.isEmpty else { return srcIdx }
-        let centers = baseCenters(ids: ids)
-        let draggedCenter = centers[srcIdx] + translation
-        var t = srcIdx
-        while t < ids.count - 1 && draggedCenter > centers[t + 1] { t += 1 }
-        while t > 0 && draggedCenter < centers[t - 1] { t -= 1 }
-        return t
-    }
-
-    /// 单行的 y 位移：被拖行跟手；其余行按「让位」规则平移一个被拖行步幅。
-    private func rowOffset(index: Int, id: String, srcIdx: Int?, target: Int?) -> CGFloat {
-        if id == draggingId { return dragTranslation }
-        guard let srcIdx, let target, let dragId = draggingId else { return 0 }
-        let step = stride(of: dragId)
-        if target > srcIdx, index > srcIdx, index <= target { return -step }
-        if target < srcIdx, index >= target, index < srcIdx { return step }
-        return 0
-    }
-
-    private func dragGesture(for entry: ProviderAccountEntry) -> some Gesture {
-        // 用 .global 坐标系测位移：被拖行自身在做 offset，若用 .local 会随行移动产生反馈抖动。
-        DragGesture(minimumDistance: 3, coordinateSpace: .global)
-            .onChanged { value in
-                if draggingId != entry.id { draggingId = entry.id }
-                dragTranslation = value.translation.height
-            }
-            .onEnded { _ in commitDrag() }
-    }
-
-    private func commitDrag() {
-        defer {
-            // onEnded 一定触发，故拖拽态必被复位 —— 杜绝旧实现「松手卡黑」。
-            draggingId = nil
-            dragTranslation = 0
-        }
-        guard let id = draggingId else { return }
-        let ids = orderStore.ordered(entries).map(\.id)
-        guard let srcIdx = ids.firstIndex(of: id) else { return }
-        let target = computeTarget(ids: ids, srcIdx: srcIdx, translation: dragTranslation)
-        guard target != srcIdx else { return }
-        var newOrder = ids
-        newOrder.remove(at: srcIdx)
-        newOrder.insert(id, at: min(max(target, 0), newOrder.count))
-        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.85)) {
-            orderStore.reorder(newOrder)
-        }
+    private func toggle(_ entry: ProviderAccountEntry, on: Bool) {
+        guard on else { return activation.deactivateAccount(entry: entry) }
+        do { try activation.activateAccount(entry: entry) } catch { activationError = error.localizedDescription }
     }
 
     // 色彩 plan 标签（对齐服务商卡片样式）：Free/Plus/Pro/Business/Enterprise 用统一色板。
@@ -234,153 +122,74 @@ struct CodexSubscriptionSection: View {
             .overlay(Capsule().stroke(tint.opacity(0.30), lineWidth: 1))
     }
 
-    // 可编辑备注栏：标题已展示邮箱、徽标展示 plan，这里只放用户自定义备注（点击编辑）。
-    private func noteRow(_ entry: ProviderAccountEntry) -> some View {
-        Button {
-            editingNoteEntry = entry
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "pencil")
-                    .font(.system(size: 9))
-                if let note = entry.accountNote?.nilIfBlank {
-                    Text(note)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else {
-                    Text(L("Add note", "添加备注"))
-                        .italic()
-                }
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(L("Edit note", "编辑备注"))
-    }
-
-    // 订阅账号的配额/用量监控（与「服务商」页同源）：订阅走 OAuth 直连，拿不到代理请求日志，
-    // 故改用 ChatGPT 用量窗口（5h / Weekly / Code Review 的剩余百分比 + 重置信息）作为监控指标。
-    @ViewBuilder
-    private func usageWindowPills(_ entry: ProviderAccountEntry) -> some View {
-        let windows = entry.liveProvider?.windows ?? []
-        if !windows.isEmpty {
-            HStack(spacing: 6) {
-                ForEach(windows.prefix(3)) { usagePill($0) }
-            }
-            .padding(.top, 1)
-        }
-    }
-
-    private func usagePill(_ window: QuotaWindow) -> some View {
-        let shortLabel = window.label.replacingOccurrences(of: " Window", with: "")
+    // 订阅走 OAuth 直连，没有代理请求日志，改用 ChatGPT 用量窗口作为监控指标。
+    private func windowColumn(_ window: QuotaWindow) -> some View {
         let remaining = window.remainingPercent
-        let tint: Color = {
-            guard let remaining else { return .secondary }
-            if remaining > 50 { return .green }
-            if remaining > 20 { return .orange }
-            return .red
-        }()
-        return HStack(spacing: 3) {
-            Text(shortLabel)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(.secondary)
-            if let remaining {
-                Text("\(Int(remaining.rounded()))%")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(tint)
-            } else {
-                Image(systemName: "infinity")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.secondary)
-            }
+        let tint: Color = remaining.map { $0 > 50 ? .primary : ($0 > 20 ? .orange : .red) } ?? .secondary
+        return VStack(alignment: .trailing, spacing: 2) {
+            Text(remaining.map { "\(Int($0.rounded()))%" } ?? "∞")
+                .font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(tint)
+            Text(window.label.replacingOccurrences(of: " Window", with: ""))
+                .font(.system(size: 10)).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(tint.opacity(0.12)))
+        .lineLimit(1)
+        .frame(width: 58, alignment: .trailing)
         .help("\(window.label): \(window.value) · \(window.note)")
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private func subscriptionRow(_ entry: ProviderAccountEntry) -> some View {
+    private func subscriptionRow(_ entry: ProviderAccountEntry, handle: NodeDragHandle) -> some View {
         let isActive = !proxyActive && activation.isActiveAccount(entry)
-        HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(draggingId == entry.id ? .primary : .tertiary)
-                .frame(width: 22, height: 30)
-                .contentShape(Rectangle())
-                .help(L("Drag to reorder", "拖动可排序"))
-                .onHover { hovering in
-                    if hovering { NSCursor.openHand.push() } else { NSCursor.pop() }
-                }
-                .gesture(dragGesture(for: entry))
-
-            ProviderIconView("codex", size: 22)
-
-            VStack(alignment: .leading, spacing: 3) {
+        let remoteOnly = activation.isRemoteViewOnly(entry)
+        return HStack(spacing: 10) {
+            handle
+            ProviderIconView("codex", size: 24).frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(entry.accountPrimaryLabel)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                    if let plan = entry.liveProvider?.membershipLabel?.nilIfBlank {
-                        planBadge(plan)
+                    Text(entry.accountPrimaryLabel).font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1).truncationMode(.middle).help(entry.accountPrimaryLabel)
+                    if let plan = entry.liveProvider?.membershipLabel?.nilIfBlank { planBadge(plan) }
+                    if let note = entry.accountNote?.nilIfBlank {
+                        Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(note)
                     }
                 }
-                noteRow(entry)
-                usageWindowPills(entry)
                 if let provider = entry.liveProvider {
                     CodexSubscriptionBalanceControl(provider: provider, accountLabel: entry.accountPrimaryLabel)
                 }
             }
-
-            Spacer(minLength: 8)
-
-            // 与节点列表统一的激活开关：开=激活该账号（互斥切换），关=停用（清除激活标记）。
-            // 全局代理启用时单独激活被互斥拦截，开关禁用并提示去全局代理面板切换。
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                ForEach((entry.liveProvider?.windows ?? []).prefix(3)) { windowColumn($0) }
+            }
+            Button { editingNoteEntry = entry } label: {
+                Image(systemName: "square.and.pencil").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L("Edit note", "编辑备注")).accessibilityLabel(L("Edit note", "编辑备注"))
             // 远程模式下本机没有凭据的账号只读展示，不给开关。
-            if activation.isRemoteViewOnly(entry) {
+            if remoteOnly {
                 GatewayQuietBadge(text: ProviderActivationManager.remoteViewOnlyLabel)
             } else {
-                Toggle("", isOn: Binding(
-                    get: { isActive },
-                    set: { newValue in
-                        if newValue {
-                            try? activation.activateAccount(entry: entry)
-                        } else {
-                            activation.deactivateAccount(entry: entry)
-                        }
-                    }
-                ))
-                .labelsHidden()
-                .toggleStyle(ProxyActivationToggleStyle(brandColor: Self.codexBrand, isBusy: false))
-                .disabled(globalProxy.isEnabled)
-                .help(globalProxy.isEnabled
-                      ? L("Global proxy is enabled; switch the active node in the global proxy card.",
-                          "全局代理已启用，请在全局代理卡片切换激活节点。")
-                      : "")
+                Toggle(L("Use this account", "使用此账号"), isOn: Binding(get: { isActive }, set: { toggle(entry, on: $0) }))
+                    .labelsHidden()
+                    .toggleStyle(ProxyActivationToggleStyle(brandColor: ProxyTint.codex, isBusy: false))
+                    .disabled(globalProxy.isEnabled)
+                    .opacity(globalProxy.isEnabled ? 0.45 : 1)
+                    .help(isActive ? L("Stop using this account", "停用此账号") : L("Use this account in Codex", "在 Codex 中使用此账号"))
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(isActive ? Self.codexBrand.opacity(0.12) : Color.primary.opacity(0.03))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isActive ? Self.codexBrand.opacity(0.50) : Color.primary.opacity(0.06), lineWidth: 1)
-        )
-    }
-}
-
-// MARK: - Subscription Row Height Key
-// 测量每个订阅行真实高度（含可选用量 pill 行），供变高行的拖拽阈值/让位步幅计算。
-
-private struct SubscriptionRowHeightKey: PreferenceKey {
-    static let defaultValue: [String: CGFloat] = [:]
-    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
-        value.merge(nextValue()) { _, new in new }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(AppSurface.card(colorScheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(isActive ? ProxyTint.codex.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isActive ? ProxyTint.codex.opacity(0.55) : AppStroke.card(colorScheme), lineWidth: isActive ? 1.5 : 1)
+                .allowsHitTesting(false)
+        }
+        .contextMenu {
+            Button(L("Edit note…", "编辑备注…"), systemImage: "square.and.pencil") { editingNoteEntry = entry }
+        }
     }
 }
 
@@ -390,7 +199,6 @@ private struct SubscriptionRowHeightKey: PreferenceKey {
 // 实时 ~/.codex/config.toml 文件入口统一放在 ProxyManagementView 顶部工具栏。
 
 struct CodexGlobalConfigSection: View {
-    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var store = NodeProfileStore.shared
     @State private var showingFragmentEditor = false
 
@@ -412,64 +220,19 @@ struct CodexGlobalConfigSection: View {
         }
     }
 
-    // 通用配置基底片段卡片（Merge 开关 + 编辑原文 TOML）
     private var fragmentCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "gearshape.2.fill")
-                .font(.system(size: 14))
-                .foregroundStyle(.indigo)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Common Config", "通用配置"))
-                    .font(.subheadline.weight(.semibold))
-                Text(keyCount > 0
-                     ? L("\(keyCount) top-level entries · live updates when active", "\(keyCount) 个顶层条目 · 激活期间即时更新")
-                     : L("Not configured", "未配置"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button {
-                showingFragmentEditor = true
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "pencil.line")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(L("Edit", "编辑"))
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.06)))
-            }
-            .buttonStyle(.plain)
-
-            Toggle(isOn: Binding(
+        ProxyCommonConfigRow(
+            summary: keyCount > 0
+                ? L("\(keyCount) shared settings merged into every node", "\(keyCount) 项共享设置，接入时合并到每个节点")
+                : L("Settings shared by every node", "所有节点共享的客户端设置"),
+            isOn: Binding(
                 get: { store.codexGlobalConfig.enabled },
                 set: { newValue in
                     store.codexGlobalConfig.enabled = newValue
                     store.saveCodexGlobalConfig()
                 }
-            )) {
-                Text(L("Merge", "合并"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
+            ),
+            edit: { showingFragmentEditor = true }
         )
     }
 }

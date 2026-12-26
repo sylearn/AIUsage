@@ -66,7 +66,7 @@ struct TrafficMetric: View {
     }
 }
 
-/// 顶部单行概览和可收起的明细。成功率只在有请求样本时显示。
+/// 单行概览，窄窗口自动折成两行。成功率只在有请求样本时显示。
 struct ProxyOverviewBand: View {
     let nodeCount: Int
     let active: Int
@@ -79,41 +79,65 @@ struct ProxyOverviewBand: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 14) {
-                TrafficRing(percent: success)
-                TrafficMetric(label: L("Success", "成功率"), value: success.map { String(format: "%.1f%%", $0) } ?? "—")
-                TrafficMetric(label: activeLabel + L(" / nodes", " / 节点"), value: "\(active) / \(nodeCount)")
-                TrafficMetric(label: L("Requests", "总请求"), value: formatCompactNumber(Double(requests)))
-                TrafficMetric(label: "Tokens", value: formatCompactNumber(Double(tokens)))
-                TrafficMetric(label: L("Cost", "费用"), value: formatCurrency(cost))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) {
+                totals
+                Spacer(minLength: 12)
+                if let latest { TrafficPath(item: latest, showTime: true, compact: true).fixedSize() }
             }
-            if let latest {
-                Divider()
-                TrafficPath(item: latest, showTime: true)
+            VStack(alignment: .leading, spacing: 10) {
+                totals
+                if let latest { TrafficPath(item: latest, showTime: true, compact: true) }
             }
         }
-        .padding(16)
-        .background(AppSurface.card(scheme), in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(AppStroke.card(scheme)))
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppSurface.card(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(AppStroke.card(scheme)))
+    }
+
+    private var totals: some View {
+        HStack(spacing: 18) {
+            total("\(active)/\(nodeCount)", activeLabel)
+            total(formatCompactNumber(Double(requests)), L("requests", "请求"))
+            if let success {
+                total(String(format: success >= 99.95 ? "%.0f%%" : "%.1f%%", success), L("success", "成功率"),
+                      tint: success >= 90 ? .primary : (success >= 50 ? .orange : .red))
+            }
+            total(formatCompactNumber(Double(tokens)), "tokens")
+            total(formatCurrency(cost), L("cost", "费用"))
+        }
+        .fixedSize()
+    }
+
+    private func total(_ value: String, _ label: String, tint: Color = .primary) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(value).font(.system(size: 14, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(tint)
+            Text(label).font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct TrafficPath: View {
     let item: ProxyTraffic
     var showTime = false
+    /// 概览条里客户端已由页面标题说明，不再重复。
+    var compact = false
 
     var body: some View {
         HStack(spacing: 8) {
             if showTime {
-                Text(L("Latest", "最近完成")).font(.caption).foregroundStyle(.secondary)
+                Text(L("Latest", "最近")).font(.caption).foregroundStyle(.secondary)
                 Text(item.date, style: .time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             Image(systemName: item.success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .foregroundStyle(item.success ? Color.green : Color.red)
-            Text(item.client).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            Text(item.model).font(.callout.weight(.semibold)).truncationMode(.middle)
+            if !compact {
+                Text(item.client).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            Text(item.model).font(compact ? .caption.weight(.semibold) : .callout.weight(.semibold)).truncationMode(.middle)
                 .layoutPriority(1).help(item.model)
             Image(systemName: "arrow.right").foregroundStyle(.tertiary)
             Text(item.route).font(.caption.weight(.medium)).truncationMode(.middle)
@@ -121,8 +145,8 @@ struct TrafficPath: View {
                 .background(Color.teal.opacity(0.11), in: Capsule()).help(item.route)
             Spacer(minLength: 0)
             if item.rate.value != nil {
-                Text(item.rate.text + " tok/s").font(.system(.callout, design: .rounded).bold())
-                    .monospacedDigit().foregroundStyle(.teal).fixedSize()
+                Text(item.rate.text + " tok/s").font(.system(compact ? .caption : .callout, design: .rounded).bold())
+                    .monospacedDigit().foregroundStyle(ProxyTint.speed).fixedSize()
             } else if !item.success {
                 Text(item.status.map { "HTTP \($0)" } ?? L("Failed", "失败")).foregroundStyle(.red)
             }
@@ -432,25 +456,6 @@ struct ProxyTrafficBoard: View {
     }
 }
 
-
-struct TrafficBadge: View {
-    let rate: OutputRate?
-    let expanded: Bool
-    var body: some View {
-        HStack(spacing: 7) {
-            if let rate, rate.value != nil {
-                Label(rate.text + " tok/s", systemImage: "waveform.path.ecg")
-                    .font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.teal)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.teal.opacity(0.10), in: Capsule())
-                    .help(L("Last request · output speed", "最近一次请求的输出速率"))
-            }
-            Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                .accessibilityLabel(expanded ? L("Collapse", "收起") : L("Details", "详情"))
-        }
-    }
-}
 
 struct ProxyLedger: View {
     let requests: Int

@@ -228,7 +228,7 @@ Codex requires Responses. Claude, OpenCode, and CPA also support Anthropic Messa
 
 | Capability | What it does |
 |------------|-------------|
-| **Configure once, distribute** | Select Codex, Claude, OpenCode, or CPA. The editor explains why a target is unavailable |
+| **Configure once, distribute** | Select Codex, Claude, OpenCode, DeepSeek Harness, or CPA, or click a client icon in the list. Unavailable targets explain why |
 | **Local overrides** | Edit a field on one node to keep that value when the provider changes |
 | **Updates and removal** | Distributing again does not duplicate nodes. When removing a provider, delete its nodes or unlink them to keep them |
 

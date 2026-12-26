@@ -1,7 +1,7 @@
 import SwiftUI
 
 // MARK: - API Provider List
-// 「服务商 → API 提供商」分类下的列表：新增/编辑统一上游配置，并分发到 Codex / Claude / OpenCode / CPA。
+// 「服务商 → API 提供商」分类下的列表：新增/编辑统一上游配置，并在行上直接分发到各客户端。
 // 操作反馈：行内按钮即时态 + 顶部轻横幅。
 
 struct APIProviderListView: View {
@@ -15,6 +15,7 @@ struct APIProviderListView: View {
     @ObservedObject private var profileStore = NodeProfileStore.shared
     @ObservedObject private var openCodeStore = OpenCodeNodeStore.shared
     @ObservedObject private var cpaLinks = APIProviderCPALinkStore.shared
+    @ObservedObject private var harnessLinks = HarnessLinkStore.shared
     @ObservedObject private var gatewayNavigation = CLIProxyGatewayNavigation.shared
 
     @State private var editorContext: EditorContext?
@@ -23,10 +24,13 @@ struct APIProviderListView: View {
     @State private var syncPhases: [String: APIProviderCard.SyncPhase] = [:]
     @State private var listFilter: APIProviderListFilter = .all
 
-    // 手势驱动的「拖拽实时让位」重排状态（与三套代理节点列表同一套手感）。
-    @State private var draggingId: String?
-    @State private var dragTranslation: CGFloat = 0
-    @State private var rowHeights: [String: CGFloat] = [:]
+    private struct TargetChange: Equatable {
+        let providerID: String
+        let target: ProxyTarget
+    }
+    /// 正在写入的分发目标；完成前禁止同一行的其他分发操作。
+    @State private var pendingChange: TargetChange?
+    @State private var removal: (provider: APIProvider, target: ProxyTarget)?
 
     private var distributor: APIProviderDistributor { APIProviderDistributor.shared }
 
@@ -83,6 +87,20 @@ struct APIProviderListView: View {
         content
         .appFlashOverlay(flash)
         .modelSyncFlashOverlay()
+        .onAppear { harnessLinks.refresh() }
+        .alert(
+            L("Stop distributing to \(removal?.target.displayName ?? "")?", "取消分发到 \(removal?.target.displayName ?? "")？"),
+            isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })
+        ) {
+            Button(L("Remove linked node", "移除链接节点"), role: .destructive) {
+                if let removal { setTarget(removal.target, enabled: false, for: removal.provider) }
+                removal = nil
+            }
+            Button(L("Cancel", "取消"), role: .cancel) { removal = nil }
+        } message: {
+            Text(L("The node created from “\(removal?.provider.displayName ?? "")” is deleted there. The provider itself stays.",
+                   "由「\(removal?.provider.displayName ?? "")」生成的节点会被删除，提供商本身保留。"))
+        }
         .onChange(of: requestNew) { _, newValue in
             guard newValue else { return }
             editorContext = EditorContext(id: "new", provider: APIProvider(), initialTargets: [])
@@ -137,12 +155,22 @@ struct APIProviderListView: View {
                     overviewRow
                     providerList
                 }
+                .frame(maxWidth: 1080)
                 .padding(18)
+                .frame(maxWidth: .infinity)
             }
         }
     }
 
     private var overviewRow: some View {
+        HStack(spacing: 12) {
+            filterCapsules
+            Text(L("Click a client icon to distribute", "点击客户端图标即可分发"))
+                .font(.caption).foregroundStyle(.secondary).fixedSize()
+        }
+    }
+
+    private var filterCapsules: some View {
         GatewayStatCapsuleRow(
             items: [
                 .init(
@@ -215,147 +243,43 @@ struct APIProviderListView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// 条目列表 + 跟手让位拖拽重排。搜索过滤时禁用拖拽（避免对部分列表整表重写顺序）。
+    /// 搜索或筛选时只显示部分条目，此时禁止拖拽，避免用部分列表重写整表顺序。
     private var providerList: some View {
-        let reorderEnabled = searchText.isEmpty
-        let ids = filteredProviders.map(\.id)
-        let srcIdx = draggingId.flatMap { id in ids.firstIndex(of: id) }
-        let target = srcIdx.map { dragTarget(ids: ids, srcIdx: $0) }
-        return LazyVStack(spacing: 0) {
-            ForEach(Array(filteredProviders.enumerated()), id: \.element.id) { index, provider in
-                let isDragging = draggingId == provider.id
-                providerRow(provider, reorderEnabled: reorderEnabled)
-                    .offset(y: reorderEnabled ? rowOffset(index: index, id: provider.id, srcIdx: srcIdx, target: target) : 0)
-                    .scaleEffect(isDragging ? 1.02 : 1, anchor: .center)
-                    .shadow(color: .black.opacity(isDragging ? 0.22 : 0),
-                            radius: isDragging ? 9 : 0, y: isDragging ? 5 : 0)
-                    .zIndex(isDragging ? 1 : 0)
-                    .animation(.interactiveSpring(response: 0.28, dampingFraction: 0.82), value: target)
-                    .animation(.interactiveSpring(response: 0.30, dampingFraction: 0.85), value: draggingId)
-            }
-        }
-        .onPreferenceChange(APIProviderRowHeightKey.self) { heights in
-            guard draggingId != nil, rowHeights != heights else { return }
-            rowHeights = heights
-        }
-        .onChange(of: draggingId) { _, id in
-            if id == nil, !rowHeights.isEmpty { rowHeights.removeAll() }
+        NodeReorderList(
+            items: filteredProviders,
+            isEnabled: searchText.isEmpty && listFilter == .all,
+            onReorder: { ids, _ in store.applyOrder(ids: ids) }
+        ) { provider, handle in
+            providerRow(provider, handle: handle)
         }
     }
 
-    @ViewBuilder
-    private func providerRow(_ provider: APIProvider, reorderEnabled: Bool) -> some View {
-        APIProviderCard(
+    private func providerRow(_ provider: APIProvider, handle: NodeDragHandle) -> some View {
+        let targets = distributor.currentTargets(for: provider.id)
+        return APIProviderCard(
             provider: provider,
-            distributedTargets: distributor.currentTargets(for: provider.id),
+            distributedTargets: targets,
             syncPhase: syncPhases[provider.id] ?? .idle,
-            onDragChanged: { translation in
-                guard reorderEnabled else { return }
-                if draggingId != provider.id { draggingId = provider.id }
-                dragTranslation = translation
+            busyTarget: pendingChange?.providerID == provider.id ? pendingChange?.target : nil,
+            handle: handle,
+            blockReason: { distributor.blockReason(for: provider, target: $0) },
+            onSetTarget: { target, enabled in
+                if enabled { setTarget(target, enabled: true, for: provider) } else { removal = (provider, target) }
             },
-            onDragEnded: {
-                if reorderEnabled {
-                    commitDrag()
-                } else {
-                    draggingId = nil
-                    dragTranslation = 0
-                }
-            },
-            onEdit: {
-                editorContext = EditorContext(
-                    id: provider.id,
-                    provider: provider,
-                    initialTargets: distributor.currentTargets(for: provider.id)
-                )
-            },
-            onSync: {
-                syncProvider(provider)
-            },
-            onDuplicate: {
-                duplicateProvider(provider)
-            },
+            onEdit: { editorContext = EditorContext(id: provider.id, provider: provider, initialTargets: targets) },
+            onSync: { syncProvider(provider) },
+            onDuplicate: { duplicateProvider(provider) },
             onDelete: {
-                if distributor.currentTargets(for: provider.id).isEmpty {
+                if targets.isEmpty {
                     store.delete(id: provider.id)
                     showFlash(.success(L("Provider deleted", "已删除提供商")))
                 } else {
                     deletingProvider = provider
                 }
             },
-            onCopied: { message in
-                showFlash(.info(message))
-            },
-            onOpenTarget: { target in
-                openDistributedTarget(target)
-            }
+            onCopied: { showFlash(.info($0)) },
+            onOpenTarget: openDistributedTarget
         )
-        .background {
-            if draggingId != nil { rowHeightReader(for: provider.id) }
-        }
-        .padding(.vertical, 4)
-    }
-
-    // MARK: - Drag Reorder Helpers
-
-    private static let rowSpacing: CGFloat = 8
-    private static let fallbackHeight: CGFloat = 84
-
-    private func rowHeightReader(for id: String) -> some View {
-        GeometryReader { geo in
-            Color.clear.preference(key: APIProviderRowHeightKey.self, value: [id: geo.size.height])
-        }
-    }
-
-    private func rowStride(_ id: String) -> CGFloat {
-        (rowHeights[id] ?? Self.fallbackHeight) + Self.rowSpacing
-    }
-
-    private func rowBaseCenters(_ ids: [String]) -> [CGFloat] {
-        var centers: [CGFloat] = []
-        var top: CGFloat = 0
-        for id in ids {
-            let height = rowHeights[id] ?? Self.fallbackHeight
-            centers.append(top + height / 2)
-            top += height + Self.rowSpacing
-        }
-        return centers
-    }
-
-    private func dragTarget(ids: [String], srcIdx: Int) -> Int {
-        guard !ids.isEmpty, srcIdx < ids.count else { return srcIdx }
-        let centers = rowBaseCenters(ids)
-        let draggedCenter = centers[srcIdx] + dragTranslation
-        var target = srcIdx
-        while target < ids.count - 1 && draggedCenter > centers[target + 1] { target += 1 }
-        while target > 0 && draggedCenter < centers[target - 1] { target -= 1 }
-        return target
-    }
-
-    private func rowOffset(index: Int, id: String, srcIdx: Int?, target: Int?) -> CGFloat {
-        if id == draggingId { return dragTranslation }
-        guard let srcIdx, let target, let dragId = draggingId else { return 0 }
-        let step = rowStride(dragId)
-        if target > srcIdx, index > srcIdx, index <= target { return -step }
-        if target < srcIdx, index >= target, index < srcIdx { return step }
-        return 0
-    }
-
-    private func commitDrag() {
-        let ids = store.providers.map(\.id)
-        defer {
-            draggingId = nil
-            dragTranslation = 0
-        }
-        guard let id = draggingId, let srcIdx = ids.firstIndex(of: id) else { return }
-        let target = dragTarget(ids: ids, srcIdx: srcIdx)
-        guard target != srcIdx else { return }
-        var reordered = ids
-        reordered.remove(at: srcIdx)
-        reordered.insert(id, at: target)
-        withAnimation(.interactiveSpring(response: 0.32, dampingFraction: 0.85)) {
-            store.applyOrder(ids: reordered)
-        }
     }
 
     private var emptyState: some View {
@@ -366,8 +290,8 @@ struct APIProviderListView: View {
             Text(L("No API providers yet", "还没有 API 提供商"))
                 .font(.title3.weight(.semibold))
             Text(L(
-                "Create one unified upstream config and distribute it to Codex / Claude / OpenCode / CPA at once.",
-                "创建一份统一的上游配置，一键分发到 Codex / Claude / OpenCode / CPA。"
+                "Create one unified upstream config and distribute it to Codex, Claude, OpenCode, Harness and CPA with one click each.",
+                "创建一份统一的上游配置，点一下即可分发到 Codex、Claude、OpenCode、Harness 与 CPA。"
             ))
             .font(.body)
             .foregroundStyle(.secondary)
@@ -390,6 +314,22 @@ struct APIProviderListView: View {
     }
 
     // MARK: - Actions
+
+    private func setTarget(_ target: ProxyTarget, enabled: Bool, for provider: APIProvider) {
+        guard pendingChange == nil else { return }
+        pendingChange = TargetChange(providerID: provider.id, target: target)
+        Task {
+            let error = await distributor.setTarget(target, enabled: enabled, for: provider)
+            pendingChange = nil
+            if let error {
+                showFlash(.error(error))
+            } else {
+                showFlash(.success(enabled
+                    ? L("Distributed to \(target.displayName)", "已分发到 \(target.displayName)")
+                    : L("Removed from \(target.displayName)", "已从 \(target.displayName) 移除")))
+            }
+        }
+    }
 
     private func syncProvider(_ provider: APIProvider) {
         guard syncPhases[provider.id] != .syncing else { return }
@@ -428,7 +368,11 @@ struct APIProviderListView: View {
 
     private func deleteProvider(_ provider: APIProvider, deleteChildren: Bool) {
         Task {
-            await distributor.handleProviderDeletion(provider, deleteChildren: deleteChildren)
+            // 链接节点没删干净时保留提供商，否则残留节点会失去来源。
+            if let error = await distributor.handleProviderDeletion(provider, deleteChildren: deleteChildren) {
+                showFlash(.error(error))
+                return
+            }
             store.delete(id: provider.id)
             syncPhases[provider.id] = nil
             showFlash(.success(
@@ -447,6 +391,8 @@ struct APIProviderListView: View {
             appState.selectedSection = .proxyManagement
         case .openCode:
             appState.selectedSection = .opencodeManagement
+        case .harness:
+            appState.selectedSection = .harnessManagement
         case .cpa:
             appState.selectedSection = .subscriptionGateway
             gatewayNavigation.showAccounts()

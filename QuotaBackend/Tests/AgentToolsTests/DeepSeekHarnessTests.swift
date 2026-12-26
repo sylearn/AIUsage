@@ -49,6 +49,49 @@ final class DeepSeekHarnessTests: XCTestCase {
         XCTAssertFalse(try String(contentsOf: vault).contains("private: example"))
     }
 
+    func testAnthropicEndpointDropsVersionSuffix() throws {
+        XCTAssertEqual(HarnessNode(api: .messages, baseURL: "https://example.com/v1/").endpoint, "https://example.com")
+        XCTAssertEqual(HarnessNode(api: .messages, baseURL: "https://example.com/api").endpoint, "https://example.com/api")
+        XCTAssertEqual(HarnessNode(api: .chat, baseURL: "https://example.com/v1").endpoint, "https://example.com/v1")
+        func profile() throws -> HarnessProfile { try HarnessProfile(home: home, name: "web") }
+        let node = HarnessNode(name: "Test", api: .messages, baseURL: "https://example.com/v1", models: ["one"])
+        try profile().save(node, key: "secret", select: nil)
+        XCTAssertEqual(try profile().nodes.first?.baseURL, "https://example.com")
+        // 仅规范化后缀不算更换地址，不应要求重新填写密钥。
+        try profile().save(node, key: nil, select: "one")
+        XCTAssertEqual(try profile().key(for: node), "secret")
+    }
+
+    func testLinkedNodeSharesKeyAcrossProfiles() throws {
+        let provider = UUID().uuidString
+        let id = try XCTUnwrap(HarnessNode.linkedID(for: provider))
+        XCTAssertNil(HarnessNode.linkedID(for: "not-a-uuid"))
+        func profile(_ name: String) throws -> HarnessProfile { try HarnessProfile(home: home, name: name) }
+        let node = HarnessNode(id: id, name: "Linked", baseURL: "https://example.com/v1", models: ["one", "two"])
+        try profile("web").save(node, key: "first", select: "one")
+        try profile("desktop").save(node, key: "second", select: nil)
+        XCTAssertEqual(HarnessProfile.installedNames(home: home), ["desktop", "web"])
+        XCTAssertEqual(try profile("web").key(for: node), "second")
+        try profile("web").remove(node)
+        XCTAssertEqual(try profile("desktop").key(for: node), "second")
+        try profile("desktop").remove(node)
+        XCTAssertNil(try profile("desktop").key(for: node))
+    }
+
+    func testClearSelectionKeepsNodesAndOriginalComments() throws {
+        func profile() throws -> HarnessProfile { try HarnessProfile(home: home, name: "web") }
+        let file = try profile().patch
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let text = "# keep me\n- id: unrelated\n  disabled: true\n"
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        let node = HarnessNode(name: "Test", baseURL: "https://example.com/v1", models: ["one"])
+        try profile().save(node, key: "secret", select: "one")
+        try profile().clearSelection()
+        XCTAssertNil(try profile().defaultModel)
+        XCTAssertEqual(try profile().nodes, [node])
+        XCTAssertEqual(try String(contentsOf: file.appendingPathExtension("aiusage-original")), text)
+    }
+
     func testRejectsBrokenConfigAndSymlink() throws {
         let node = HarnessNode(name: "Test", baseURL: "http://127.0.0.1:14420/v1", models: ["model"])
         let profile = try HarnessProfile(home: home, name: "web")

@@ -2,10 +2,10 @@ import SwiftUI
 
 // MARK: - Global Proxy Section Scaffold
 // 三轨（Codex / Claude / OpenCode）「全局统一代理」配置卡片的统一外壳：
-//   头部：图标 + 标题/状态 + 按需配置按钮 + 主开关；
-//   Codex / OpenCode 可把「激活节点 → 真实模型」提升为独立路由条；Claude 保持紧凑头部布局。
-//   摘要行：展示端口 / 接口 / 客户端单一模型等连接信息；
-//   配置区：默认收起，仅停用态由用户显式展开编辑，避免低频参数长期占据首屏。
+//   头部：图标 + 标题/状态 + 按需配置按钮 + 主开关；停用时整张卡只有这一行；
+//   路由条：「节点 → 真实模型」，启用后可热切换，停用时展开配置也能预先选好；
+//   摘要行：可点击复制的入口地址，以及接口、客户端模型等连接信息；
+//   配置区：默认收起，仅停用态由用户显式展开编辑。
 //   错误行：操作失败提示。
 // 各轨通过 nodeControl / config / runningSummary 三个 @ViewBuilder 注入差异内容；通用控件样式见下方
 // GlobalProxyChipMenu / GlobalProxySummaryChip / GlobalProxyField / GlobalProxyInlineLabel / GlobalProxyTip。
@@ -35,14 +35,28 @@ struct GlobalProxySectionScaffold<NodeControl: View, Config: View, Summary: View
     @ViewBuilder let runningSummary: () -> Summary
 
     @State private var isConfigurationExpanded = false
+    @State private var copiedEndpoint = false
+
+    private var showsRoute: Bool { isEnabled || isRuntimeOwnedByAnotherConsumer || isConfigurationExpanded }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if hasNodes, showsDedicatedRoute {
-                routeLine
+            if showsRoute {
+                Divider().opacity(0.6).padding(.top, 11)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        if hasNodes, showsDedicatedRoute { nodeControl().fixedSize() }
+                        Spacer(minLength: 12)
+                        summaryLine.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 9) {
+                        if hasNodes, showsDedicatedRoute { nodeControl() }
+                        summaryLine
+                    }
+                }
+                .padding(.top, 10)
             }
-            summaryLine
 
             if !hasNodes {
                 emptyStateHint
@@ -61,15 +75,14 @@ struct GlobalProxySectionScaffold<NodeControl: View, Config: View, Summary: View
                 errorLine(errorText)
             }
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke((isEnabled || isRuntimeOwnedByAnotherConsumer) ? brand.opacity(0.45) : AppStroke.card(colorScheme), lineWidth: 1)
-        )
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(AppSurface.card(colorScheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            let active = isEnabled || isRuntimeOwnedByAnotherConsumer
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(active ? brand.opacity(0.55) : AppStroke.card(colorScheme), lineWidth: active ? 1.5 : 1)
+                .allowsHitTesting(false)
+        }
         .animation(.easeInOut(duration: 0.2), value: isEnabled)
         .animation(.easeInOut(duration: 0.18), value: isConfigurationExpanded)
         .onChange(of: isEnabled) { _, enabled in
@@ -84,23 +97,20 @@ struct GlobalProxySectionScaffold<NodeControl: View, Config: View, Summary: View
 
     private var header: some View {
         HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(brand.opacity(0.14))
-                    .frame(width: 30, height: 30)
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(brand)
-            }
+            Image(systemName: "arrow.triangle.branch")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(brand)
+                .frame(width: 34, height: 34)
+                .background(brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     Text(title)
-                        .font(.headline.weight(.bold))
+                        .font(.system(size: 14, weight: .semibold))
                     statusBadge
                 }
                 Text(subtitle)
-                    .font(.caption2)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -126,30 +136,6 @@ struct GlobalProxySectionScaffold<NodeControl: View, Config: View, Summary: View
                                     ? L("Turn off global proxy", "停用全局代理")
                                     : L("Turn on global proxy", "启用全局代理"))
         }
-    }
-
-    /// 全局代理最重要的操作被提升为独立路由条，明确表达客户端固定入口背后的实时去向。
-    private var routeLine: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(brand)
-                .frame(width: 20, height: 20)
-                .background(Circle().fill(brand.opacity(0.12)))
-            nodeControl()
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(brand.opacity(isEnabled ? 0.095 : 0.05))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(brand.opacity(isEnabled ? 0.24 : 0.12), lineWidth: 1)
-        )
-        .padding(.top, 11)
     }
 
     private var statusBadge: some View {
@@ -225,23 +211,31 @@ struct GlobalProxySectionScaffold<NodeControl: View, Config: View, Summary: View
     // MARK: - Always-visible summary / on-demand editor
 
     private var summaryLine: some View {
-        HStack(alignment: .center, spacing: 8) {
-            GlobalProxyFlowLayout(spacing: 6) {
+        HStack(spacing: 6) {
+            Button(action: copyEndpoint) {
                 GlobalProxySummaryChip(
-                    label: L("Endpoint", "入口"),
-                    value: "\(bindHost):\(port)"
+                    label: copiedEndpoint ? L("Copied", "已复制") : L("Endpoint", "入口"),
+                    value: "\(bindHost):\(port)",
+                    systemImage: copiedEndpoint ? "checkmark" : "doc.on.doc"
                 )
-                if allowLAN.wrappedValue {
-                    GlobalProxySummaryChip(
-                        label: L("LAN", "局域网"),
-                        value: L("On", "已开放")
-                    )
-                }
-                runningSummary()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .help(L("Copy endpoint", "复制入口地址"))
+            if allowLAN.wrappedValue {
+                GlobalProxySummaryChip(label: L("LAN", "局域网"), value: L("On", "已开放"))
+            }
+            runningSummary()
         }
-        .padding(.top, 10)
+    }
+
+    private func copyEndpoint() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("http://\(bindHost):\(String(port))", forType: .string)
+        copiedEndpoint = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copiedEndpoint = false
+        }
     }
 
     private var configBlock: some View {
@@ -361,7 +355,8 @@ struct ClaudeProductGatewayCard<
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            effectLine
+            Divider().opacity(0.6).padding(.top, 11)
+            routeRow.padding(.top, 10)
 
             if !hasNodes {
                 HStack(spacing: 7) {
@@ -387,20 +382,12 @@ struct ClaudeProductGatewayCard<
             message()
                 .padding(.top, 10)
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .stroke(isEnabled ? brand.opacity(0.42) : AppStroke.card(colorScheme), lineWidth: 1)
-        )
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(isEnabled ? brand : Color.clear)
-                .frame(width: 3, height: 42)
-                .padding(.leading, 1)
+        .padding(.horizontal, 14).padding(.vertical, 11)
+        .background(AppSurface.card(colorScheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(isEnabled ? brand.opacity(0.55) : AppStroke.card(colorScheme), lineWidth: isEnabled ? 1.5 : 1)
+                .allowsHitTesting(false)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: isEnabled)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: isConfigurationExpanded)
@@ -412,42 +399,22 @@ struct ClaudeProductGatewayCard<
     private var header: some View {
         HStack(spacing: 10) {
             Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(brand)
-                .frame(width: 32, height: 32)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(brand.opacity(0.13))
-                )
+                .frame(width: 34, height: 34)
+                .background(brand.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
-                    Text(title)
-                        .font(.headline.weight(.bold))
+                    Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     statusBadge
                 }
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(minWidth: 170, maxWidth: 220, alignment: .leading)
 
             Spacer(minLength: 12)
 
-            if hasNodes {
-                nodeControl()
-                    .frame(maxWidth: 230)
-            }
-            ClaudeModelModeSelector(
-                selection: mode,
-                brand: brand,
-                isDisabled: isBusy,
-                onSelect: onModeSelect
-            )
-            if isBusy {
-                ProgressView().controlSize(.small)
-            }
+            if isBusy { ProgressView().controlSize(.small) }
             extraAction()
             configurationButton
             Toggle("", isOn: toggle)
@@ -459,22 +426,19 @@ struct ClaudeProductGatewayCard<
         }
     }
 
-    private var effectLine: some View {
-        HStack(spacing: 6) {
-            Image(systemName: effectSymbol)
-                .font(.system(size: 9, weight: .bold))
-            Text(effectText)
-                .font(.system(size: 10.5, weight: .semibold))
-            Text("·")
-                .foregroundStyle(.tertiary)
-            Text(L("Local gateway", "仅本机网关"))
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+    /// 节点与切换方式并排；生效时机紧跟切换方式，说明这次选择何时起作用。
+    private var routeRow: some View {
+        HStack(spacing: 10) {
+            if hasNodes {
+                GlobalProxyInlineLabel(text: L("Node", "节点"))
+                nodeControl().layoutPriority(1)
+            }
+            Spacer(minLength: 8)
+            Label(effectText, systemImage: effectSymbol)
+                .font(.caption.weight(.medium)).foregroundStyle(effectColor).fixedSize()
+                .help(L("Local gateway · \(endpoint)", "仅本机网关 · \(endpoint)"))
+            ClaudeModelModeSelector(selection: mode, brand: brand, isDisabled: isBusy, onSelect: onModeSelect)
         }
-        .foregroundStyle(effectColor)
-        .padding(.leading, 42)
-        .padding(.top, 7)
     }
 
     private var statusBadge: some View {
@@ -543,9 +507,16 @@ struct GlobalProxyChipMenu: View {
     var emptyMessage: String = L("No nodes available", "暂无可用节点")
 
     @State private var isOpen = false
+    @State private var query = ""
+
+    private var visibleItems: [GlobalProxyPickerItem] {
+        guard let text = query.nilIfBlank else { return items }
+        return items.filter { $0.name.localizedCaseInsensitiveContains(text) }
+    }
 
     var body: some View {
         Button {
+            query = ""
             isOpen.toggle()
         } label: {
             HStack(spacing: 5) {
@@ -570,17 +541,34 @@ struct GlobalProxyChipMenu: View {
     }
 
     private var panel: some View {
+        VStack(spacing: 0) {
+            if items.count > 8 {
+                TextField(L("Search", "搜索"), text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit {
+                        guard let first = visibleItems.first else { return }
+                        onSelect(first.id)
+                        isOpen = false
+                    }
+                    .padding([.horizontal, .top], 10)
+            }
+            options
+        }
+        .frame(width: 280)
+    }
+
+    private var options: some View {
         ScrollView {
-            VStack(spacing: 2) {
-                if items.isEmpty {
-                    Text(emptyMessage)
+            LazyVStack(spacing: 2) {
+                if visibleItems.isEmpty {
+                    Text(items.isEmpty ? emptyMessage : L("No matches", "没有匹配项"))
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                 } else {
-                    ForEach(items) { item in
+                    ForEach(visibleItems) { item in
                         GlobalProxyPickerRow(
                             brand: brand,
                             name: item.name,
@@ -609,7 +597,6 @@ struct GlobalProxyChipMenu: View {
             }
             .padding(6)
         }
-        .frame(width: 260)
         .frame(maxHeight: 360)
     }
 }
@@ -719,66 +706,25 @@ private struct GlobalProxyChipButtonStyle: ButtonStyle {
 struct GlobalProxySummaryChip: View {
     let label: String
     let value: String
+    var systemImage: String?
 
     var body: some View {
         HStack(spacing: 5) {
             Text(label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
             Text(value)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            if let systemImage {
+                Image(systemName: systemImage).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background(Capsule().fill(Color.primary.opacity(0.05)))
         .overlay(Capsule().stroke(Color.primary.opacity(0.06), lineWidth: 1))
-    }
-}
-
-// MARK: - Flow layout (wrapping row of chips)
-
-struct GlobalProxyFlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var rowWidth: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var totalWidth: CGFloat = 0
-        var totalHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if rowWidth > 0, rowWidth + spacing + size.width > maxWidth {
-                totalWidth = max(totalWidth, rowWidth)
-                totalHeight += rowHeight + spacing
-                rowWidth = 0
-                rowHeight = 0
-            }
-            rowWidth = rowWidth == 0 ? size.width : rowWidth + spacing + size.width
-            rowHeight = max(rowHeight, size.height)
-        }
-        totalWidth = max(totalWidth, rowWidth)
-        totalHeight += rowHeight
-        return CGSize(width: min(totalWidth, maxWidth), height: totalHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
-        var y = bounds.minY
-        var rowHeight: CGFloat = 0
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
     }
 }
 
@@ -921,7 +867,7 @@ struct ClaudeModelModeSelector: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled || selected)
+        .disabled(isDisabled)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(mode == .smartRoutes
             ? L("Keep four stable model names and switch routes live", "保留四个固定模型名称并实时切换路由")
@@ -1166,7 +1112,7 @@ struct ClaudeModelRouteBoard: View {
             }
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 275, maximum: 460), spacing: 9)],
+                columns: [GridItem(.flexible(), spacing: 9), GridItem(.flexible(), spacing: 9)],
                 alignment: .leading,
                 spacing: 9
             ) {
@@ -1201,7 +1147,7 @@ struct ClaudeModelRouteBoard: View {
                     .font(.system(size: 8.5, weight: .semibold))
                     .foregroundStyle(overridden ? color : Color.secondary)
             }
-            .frame(width: 72, alignment: .leading)
+            .frame(width: 62, alignment: .leading)
 
             Image(systemName: "arrow.right")
                 .font(.system(size: 8, weight: .bold))
@@ -1285,9 +1231,6 @@ private struct ClaudeRouteModelPicker: View {
             isOpen.toggle()
         } label: {
             HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(brand)
                 Text(selectedModel)
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(.primary)

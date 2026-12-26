@@ -493,7 +493,8 @@ extension ProxyTarget {
         case .codex: "codex"
         case .claude: "claude"
         case .openCode: "opencode"
-        case .cpa: "cpa"
+        case .harness: "dsh"
+        case .cpa: "cliproxyapi"
         }
     }
 
@@ -502,6 +503,7 @@ extension ProxyTarget {
         case .codex: "Codex"
         case .claude: "Claude"
         case .openCode: "OpenCode"
+        case .harness: "Harness"
         case .cpa: "CPA"
         }
     }
@@ -511,7 +513,7 @@ extension ProxyTarget {
         case .codex: "Responses"
         case .claude: "Code · Desktop · Science"
         case .openCode: "Responses"
-        case .cpa: "Chat · Responses · Anthropic"
+        case .harness, .cpa: "Chat · Responses · Anthropic"
         }
     }
 }

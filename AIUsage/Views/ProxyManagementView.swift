@@ -9,7 +9,8 @@ import QuotaBackend
 struct ProxyManagementView: View {
     /// 节点家族过滤：Claude 菜单只列 Claude 家族节点，Codex 菜单只列 Codex 节点。
     var family: ProxyNodeFamily = .claude
-    var showsClaudeProductConfiguration = true
+    /// Claude 节点由 Code / Desktop / Science 各自接入，节点页只管理运行时，不提供接入开关。
+    var showsActivationControl = true
 
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var viewModel: ProxyViewModel
@@ -27,9 +28,7 @@ struct ProxyManagementView: View {
     @State var editingProfile: NodeProfile?
     @State var selectedConfigId: String?
     @State var pendingDeletionConfig: ProxyConfiguration?
-    @State var draggingConfigId: String?
-    @State var dragTranslation: CGFloat = 0
-    @State var nodeRowHeights: [String: CGFloat] = [:]
+    @State var nodeSearch = ""
     @State var showingImporter = false
     @State var showingExporter = false
     @State var importResult: NodeProfileStore.ImportResult?
@@ -46,7 +45,7 @@ struct ProxyManagementView: View {
     }
 
     /// Codex 订阅账号（OAuth，~/.codex/auth.json）。仅 Codex 家族用于统一切换器的「订阅账号」区。
-    private var codexSubscriptionEntries: [ProviderAccountEntry] {
+    var codexSubscriptionEntries: [ProviderAccountEntry] {
         guard family.isCodex else { return [] }
         return appState.providerAccountGroups.first { $0.providerId == "codex" }?.accounts ?? []
     }
@@ -69,20 +68,6 @@ struct ProxyManagementView: View {
         return familyActivatedId != nil
     }
 
-    /// 把过滤后列表的插入槽位换算为全局 `configurations` 数组下标，保证拖拽重排正确。
-    func globalSlotIndex(forDisplayedIndex i: Int) -> Int {
-        let displayed = displayConfigs
-        if i < displayed.count {
-            return viewModel.configurations.firstIndex(where: { $0.id == displayed[i].id })
-                ?? viewModel.configurations.count
-        }
-        if let last = displayed.last,
-           let gi = viewModel.configurations.firstIndex(where: { $0.id == last.id }) {
-            return gi + 1
-        }
-        return viewModel.configurations.count
-    }
-
     var body: some View {
         bodyContent
             .modelSyncFlashOverlay()
@@ -97,32 +82,18 @@ struct ProxyManagementView: View {
             if !hasAnyContent {
                 emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 16) {
-                        proxyRuntimeDownBanner
-                        actionBar
-                        summaryStrip
-                        if family.isCodex {
-                            // Codex 通用配置只管理激活时合并进 config.toml 的片段；实时文件入口统一放在顶部工具栏。
-                            CodexGlobalConfigSection()
-                            // 全局统一代理：固定入口 + 热切换激活节点（启用时接管 config.toml）。
-                            CodexGlobalProxySection()
-                            // 统一切换器（订阅账号 + API 节点，单一互斥激活）。
-                            if !codexSubscriptionEntries.isEmpty {
-                                CodexSubscriptionSection(entries: codexSubscriptionEntries)
-                            }
-                            // 订阅制不按 token 计费 → 不再设订阅定价，订阅用量仅在统计页按 token 呈现。
-                        } else if showsClaudeProductConfiguration {
-                            // 通用配置仅作用于 Claude 的 ~/.claude/settings.json。
-                            GlobalConfigSection()
-                            // 全局统一代理：固定入口 + 热切换激活节点（启用时接管 settings.json）。
-                            ClaudeGlobalProxySection()
-                        }
-                        if !displayConfigs.isEmpty {
-                            configurationsList
-                        }
+                ProxyPageScroll {
+                    pageHeader
+                    proxyRuntimeDownBanner
+                    // 全局代理：固定入口 + 热切换节点（启用时接管 config.toml）。
+                    if family.isCodex { CodexGlobalProxySection() }
+                    summaryStrip
+                    // 订阅账号与 API 节点互斥，Codex 同一时间只使用其中一个。
+                    if !codexSubscriptionEntries.isEmpty {
+                        CodexSubscriptionSection(entries: codexSubscriptionEntries)
                     }
-                    .padding(20)
+                    if !displayConfigs.isEmpty { configurationsList }
+                    if family.isCodex { CodexGlobalConfigSection() }
                 }
             }
         }
@@ -250,60 +221,21 @@ struct ProxyManagementView: View {
     // MARK: - Empty State
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text(L("No Nodes", "暂无节点"))
-                .font(.title3.weight(.bold))
-            Text(family.isCodex
-                 ? L("Add a Codex proxy node to route Codex through an OpenAI-compatible upstream.",
-                     "添加 Codex 代理节点，把 Codex 接入 OpenAI 兼容上游。")
-                 : L("Add an Anthropic or OpenAI-compatible node to manage Claude Code endpoints.",
-                     "添加 Anthropic 或 OpenAI 兼容节点来管理 Claude Code 端点。"))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button(action: { showingNewConfigEditor = true }) {
-                HStack {
-                    Image(systemName: "plus.circle.fill")
-                    Text(L("Add Node", "添加节点"))
-                }
-                .font(.headline)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .background(Color.accentColor)
-                .foregroundStyle(.white)
-                .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-
-            Button(action: { syncCCSwitch() }) {
-                HStack {
-                    if isSyncingCCSwitch {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "tray.and.arrow.down.fill")
-                    }
-                    Text(isSyncingCCSwitch ? L("Importing cc-switch", "正在导入 cc-switch") : L("Import cc-switch", "导入 cc-switch"))
-                }
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-                .background(Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.05))
-                .foregroundStyle(.primary)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(isSyncingCCSwitch)
-            .help(L("Import nodes and common config from cc-switch.", "从 cc-switch 导入节点和通用配置。"))
+        ProxyEmptyState(
+            icon: family.isCodex ? "codex" : "claude",
+            title: family.isCodex ? L("Connect Codex to your first model", "为 Codex 接入第一个模型")
+                : L("Add your first Claude node", "添加第一个 Claude 节点"),
+            message: family.isCodex
+                ? L("Route Codex through any upstream that supports the Responses API.",
+                    "把 Codex 接到任意支持 Responses 接口的上游。")
+                : L("Add an Anthropic or OpenAI-compatible upstream, then use it in Code, Desktop and Science.",
+                    "添加 Anthropic 或 OpenAI 兼容上游，供 Code、Desktop 与 Science 使用。")
+        ) {
+            ProxyNewNodeButton { showingNewConfigEditor = true }
+            Button(isSyncingCCSwitch ? L("Importing…", "正在导入…") : L("Import from cc-switch", "从 cc-switch 导入"),
+                   action: syncCCSwitch)
+                .disabled(isSyncingCCSwitch)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Actions
@@ -374,15 +306,6 @@ struct ProxyManagementView: View {
         return head + notes
     }
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .short
-        return f
-    }()
-
-    func formatRelativeTime(_ date: Date) -> String {
-        Self.relativeFormatter.localizedString(for: date, relativeTo: Date())
-    }
 }
 
 // MARK: - Format Helpers

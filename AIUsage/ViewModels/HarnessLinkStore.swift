@@ -1,0 +1,80 @@
+import AgentTools
+import Combine
+import Foundation
+
+// MARK: - Harness Link Store
+// 「API 提供商 → DeepSeek Harness」分发。节点 id 由提供商 UUID 推出，Harness 配置文件本身就是链接关系，
+// 不另存映射；这里只缓存已链接的 id，避免列表渲染时反复解析 YAML。
+
+@MainActor
+final class HarnessLinkStore: ObservableObject {
+    static let shared = HarnessLinkStore()
+
+    @Published private(set) var linkedIDs: Set<String> = []
+
+    private init() { refresh() }
+
+    /// 分发写入的配置档：已安装的 Web / Desktop；都没有时先建 Web。
+    private var targetNames: [String] {
+        let names = HarnessProfile.installedNames().filter { ["web", "desktop"].contains($0) }
+        return names.isEmpty ? ["web"] : names
+    }
+
+    private func profiles(_ names: [String]) throws -> [HarnessProfile] {
+        try names.map { try HarnessProfile(name: $0) }
+    }
+
+    func refresh() {
+        let ids = Set(HarnessProfile.installedNames()
+            .compactMap { try? HarnessProfile(name: $0) }
+            .flatMap { $0.nodes.map(\.id) })
+        if ids != linkedIDs { linkedIDs = ids }
+    }
+
+    func isLinked(_ providerID: String) -> Bool {
+        HarnessNode.linkedID(for: providerID).map(linkedIDs.contains) ?? false
+    }
+
+    /// 写入或更新链接节点。各配置档自己的默认模型保持不变，只有原默认模型已下架时才换成提供商默认模型。
+    func upsert(_ provider: APIProvider) throws {
+        defer { refresh() }
+        guard let id = HarnessNode.linkedID(for: provider.id) else { throw HarnessProfile.Problem.invalid }
+        let node = HarnessNode(id: id, name: provider.displayName, api: provider.format.harnessAPI,
+                               baseURL: provider.baseURL, models: provider.models.map(\.name))
+        for profile in try profiles(targetNames) {
+            let lostDefault = profile.defaultProvider == id && !node.models.contains(profile.defaultModel ?? "")
+            // 本地无鉴权上游没有密钥，但 Harness 要求凭据引用必须能解析。
+            try profile.save(node, key: provider.apiKey.nilIfBlank ?? "none", select: lostDefault ? provider.effectiveDefaultModel : nil)
+        }
+    }
+
+    func remove(_ providerID: String) throws {
+        defer { refresh() }
+        guard let id = HarnessNode.linkedID(for: providerID) else { return }
+        for profile in try profiles(HarnessProfile.installedNames()) {
+            if let node = profile.nodes.first(where: { $0.id == id }) { try profile.remove(node) }
+        }
+    }
+}
+
+extension APIFormat {
+    var harnessAPI: HarnessNode.API {
+        switch self {
+        case .openAIChatCompletions: .chat
+        case .openAIResponses: .responses
+        case .anthropic: .messages
+        }
+    }
+}
+
+func harnessMessage(_ error: Error) -> String {
+    switch error as? HarnessProfile.Problem {
+    case .conflict: L("Harness configuration changed or contains conflicting entries. Reload before editing.",
+                      "Harness 配置已变更或存在冲突，请刷新后再编辑。")
+    case .credentials: L("Check the Harness key. A new address requires a new key.",
+                         "请检查 Harness 密钥。新增节点或更换地址时需要填写密钥。")
+    case .unsafePath: L("Unsupported Harness profile path or symbolic link.", "Harness 配置路径无效或包含符号链接。")
+    case .invalid: L("Check the Harness profile format, endpoint and model IDs.", "请检查 Harness 配置格式、接口地址和模型 ID。")
+    default: L("Unable to access Harness configuration.", "无法读写 Harness 配置。")
+    }
+}

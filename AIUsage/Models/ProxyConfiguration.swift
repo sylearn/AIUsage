@@ -12,15 +12,6 @@ enum NodeType: String, Codable, CaseIterable {
     /// Codex 节点：把 OpenAI 兼容上游接入 Codex（写 ~/.codex/config.toml，本地起 QuotaServer）。
     var isCodex: Bool { self == .codexProxy }
 
-    /// 列表卡片徽章里的协议短名（比接口类型名更紧凑）。
-    var badgeProtocolName: String {
-        switch self {
-        case .anthropicDirect: return "Anthropic"
-        case .openaiProxy: return "OpenAI"
-        case .codexProxy: return "Codex"
-        }
-    }
-
     /// 接口类型图标（编辑器卡片 / 列表徽章共用）。
     var iconName: String {
         switch self {

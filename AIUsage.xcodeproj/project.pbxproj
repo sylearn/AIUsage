@@ -124,6 +124,7 @@
 		D2PP00B12FC0003000C33333 /* ProviderPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2PP00A12FC0003000C33333 /* ProviderPreset.swift */; };
 		B1AP00112FA1000100A15674 /* APIProviderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00102FA1000100A15674 /* APIProviderStore.swift */; };
 		B1AP00212FA1000100A15674 /* APIProviderDistributor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00202FA1000100A15674 /* APIProviderDistributor.swift */; };
+		A15F58191AC544195D81C4BD /* HarnessLinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15E58191AC544195D81C4BD /* HarnessLinkStore.swift */; };
 		B1AP00312FA1000200A15674 /* APIProviderCPALinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00302FA1000200A15674 /* APIProviderCPALinkStore.swift */; };
 		B1AP00312FA1000100A15674 /* APIProviderListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00302FA1000100A15674 /* APIProviderListView.swift */; };
 		B1AP00412FA1000100A15674 /* APIProviderCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00402FA1000100A15674 /* APIProviderCard.swift */; };
@@ -177,6 +178,9 @@
 		C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */; };
 		C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */; };
 		A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15ED0422FD0027000B26789 /* HarnessManagementView.swift */; };
+		A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */; };
+		A15FE3C841C25E3517C990B5 /* ProxyNodeKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15EE3C841C25E3517C990B5 /* ProxyNodeKit.swift */; };
+		A15F34B07E60EF33598FE674 /* NodeReorderList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15E34B07E60EF33598FE674 /* NodeReorderList.swift */; };
 		C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0442FD0028000B26789 /* GatewayChrome.swift */; };
 		C1CPA0412FD0026000B26789 /* GatewayAccountListModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */; };
 		C1CPA01F2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01E2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift */; };
@@ -378,6 +382,7 @@
 		D2PP00A12FC0003000C33333 /* ProviderPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderPreset.swift; sourceTree = "<group>"; };
 		B1AP00102FA1000100A15674 /* APIProviderStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderStore.swift; sourceTree = "<group>"; };
 		B1AP00202FA1000100A15674 /* APIProviderDistributor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderDistributor.swift; sourceTree = "<group>"; };
+		A15E58191AC544195D81C4BD /* HarnessLinkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessLinkStore.swift; sourceTree = "<group>"; };
 		B1AP00302FA1000200A15674 /* APIProviderCPALinkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderCPALinkStore.swift; sourceTree = "<group>"; };
 		B1AP00302FA1000100A15674 /* APIProviderListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderListView.swift; sourceTree = "<group>"; };
 		B1AP00402FA1000100A15674 /* APIProviderCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderCard.swift; sourceTree = "<group>"; };
@@ -430,6 +435,9 @@
 		C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountRow.swift; sourceTree = "<group>"; };
 		C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayStreamTestSheet.swift; sourceTree = "<group>"; };
 		A15ED0422FD0027000B26789 /* HarnessManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessManagementView.swift; sourceTree = "<group>"; };
+		A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyNodeRow.swift; sourceTree = "<group>"; };
+		A15EE3C841C25E3517C990B5 /* ProxyNodeKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyNodeKit.swift; sourceTree = "<group>"; };
+		A15E34B07E60EF33598FE674 /* NodeReorderList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeReorderList.swift; sourceTree = "<group>"; };
 		C1CPA0442FD0028000B26789 /* GatewayChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayChrome.swift; sourceTree = "<group>"; };
 		C1CPA0302FD0020000B26789 /* CLIProxyUpstreamCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyUpstreamCapability.swift; sourceTree = "<group>"; };
 		C1CPA0322FD0021000B26789 /* CLIProxyAuthImportPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyAuthImportPlanner.swift; sourceTree = "<group>"; };
@@ -559,6 +567,7 @@
 				C1CDI0022FD1000200B26789 /* ClaudeDesktopIntegrationManager.swift */,
 				B1AP00102FA1000100A15674 /* APIProviderStore.swift */,
 				B1AP00202FA1000100A15674 /* APIProviderDistributor.swift */,
+				A15E58191AC544195D81C4BD /* HarnessLinkStore.swift */,
 				B1AP00302FA1000200A15674 /* APIProviderCPALinkStore.swift */,
 				5EFREF002F93000100A15674 /* ProviderRefreshCoordinator.swift */,
 				C0DECA000000000000000002 /* CodexResetCreditsCoordinator.swift */,
@@ -694,6 +703,9 @@
 				C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */,
 				C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */,
 				A15ED0422FD0027000B26789 /* HarnessManagementView.swift */,
+				A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */,
+				A15EE3C841C25E3517C990B5 /* ProxyNodeKit.swift */,
+				A15E34B07E60EF33598FE674 /* NodeReorderList.swift */,
 				C1CPA0442FD0028000B26789 /* GatewayChrome.swift */,
 				C1CPA0362FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift */,
 				C1CPA0382FD0024000B26789 /* SubscriptionGatewayImportSheet.swift */,
@@ -992,6 +1004,9 @@
 				C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */,
 				C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */,
 				A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */,
+				A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */,
+				A15FE3C841C25E3517C990B5 /* ProxyNodeKit.swift in Sources */,
+				A15F34B07E60EF33598FE674 /* NodeReorderList.swift in Sources */,
 				C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */,
 				C1CPA01F2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift in Sources */,
 				C1CPA0212FD0011000B26789 /* SubscriptionGatewaySettingsView.swift in Sources */,
@@ -1045,6 +1060,7 @@
 				D2PP00B12FC0003000C33333 /* ProviderPreset.swift in Sources */,
 				B1AP00112FA1000100A15674 /* APIProviderStore.swift in Sources */,
 				B1AP00212FA1000100A15674 /* APIProviderDistributor.swift in Sources */,
+				A15F58191AC544195D81C4BD /* HarnessLinkStore.swift in Sources */,
 				B1AP00312FA1000200A15674 /* APIProviderCPALinkStore.swift in Sources */,
 				B1AP00312FA1000100A15674 /* APIProviderListView.swift in Sources */,
 				B1AP00412FA1000100A15674 /* APIProviderCard.swift in Sources */,

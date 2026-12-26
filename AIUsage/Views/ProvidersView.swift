@@ -396,6 +396,7 @@ struct ProvidersView: View {
             )
         }
         .buttonStyle(.plain)
+        .keyboardShortcut("n", modifiers: .command)
     }
 
     private var accountToolbarActions: some View {
@@ -542,13 +543,21 @@ struct ProviderSearchControl: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    @FocusState private var focused: Bool
+
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
+            Button { focused = true } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f", modifiers: .command)
+            .accessibilityLabel(placeholder)
 
             TextField(placeholder, text: $text)
+                .focused($focused)
                 .textFieldStyle(.plain)
                 .lineLimit(1)
 

@@ -187,217 +187,59 @@ extension OpenCodeManagementView {
     }
 
     private func banner(icon: String, tint: Color, title: String, message: String, trailing: AnyView? = nil) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 16))
-                .foregroundStyle(tint)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        ProxyNotice(icon: icon, tint: tint, title: title, message: message) { trailing }
+    }
+
+    // MARK: - Page Header
+
+    private var routeStatus: ProxyRouteStatus {
+        let gateway = GlobalProxyManager.opencode
+        if gateway.isEnabled {
+            let id = gateway.activeNodeId ?? ""
+            let node = store.nodes.first { $0.id == id }?.displayName
+            let route = [node, gateway.routedModel(for: id)].compactMap { $0 }.joined(separator: "  ›  ")
+            return .init(phase: GlobalProxyRuntime.opencode.isRunning ? .live : .pending,
+                         text: L("Global proxy  ›  \(route)", "全局代理  ›  \(route)"))
+        }
+        let active = store.activeNodes
+        if active.count > 1 {
+            return .init(phase: .live, text: L("\(active.count) nodes connected", "已接入 \(active.count) 个节点"))
+        }
+        if let node = active.first {
+            return .init(phase: .live, text: [node.displayName, node.effectiveDefaultModel].compactMap { $0 }.joined(separator: "  ›  "))
+        }
+        return .init(phase: .idle, text: L("Using OpenCode's own configuration", "使用 OpenCode 自身的配置"))
+    }
+
+    var pageHeader: some View {
+        ProxyPageHeader(icon: "opencode", title: "OpenCode", status: routeStatus) {
+            Button { showConfigFileEditor = true } label: {
+                Label(store.configFileName, systemImage: "doc.text")
             }
-            Spacer(minLength: 8)
-            if let trailing { trailing }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(tint.opacity(colorScheme == .dark ? 0.12 : 0.08))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(tint.opacity(0.22), lineWidth: 1)
-        )
-    }
-
-    // MARK: - Action Bar (Claude/Codex 页同款容器按钮组)
-
-    var actionBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                ccSwitchSyncButton
-                configFileButton
-                Spacer(minLength: 16)
-                importNodesButton
-                exportNodesButton
-                newNodeButton
+            .buttonStyle(ProxyToolbarButtonStyle())
+            .help(configFileHelp)
+            ProxyMoreMenu(isBusy: isSyncingCCSwitch) {
+                Button(L("Import from cc-switch", "从 cc-switch 导入"), systemImage: "arrow.triangle.2.circlepath", action: syncCCSwitch)
+                    .disabled(isSyncingCCSwitch)
+                Divider()
+                Button(L("Import nodes…", "导入节点…"), systemImage: "square.and.arrow.down", action: importNodesFromFile)
+                Button(L("Export nodes (includes keys)…", "导出节点（含密钥）…"), systemImage: "square.and.arrow.up", action: exportNodesToFile)
             }
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    ccSwitchSyncButton
-                    configFileButton
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: 10) {
-                    importNodesButton
-                    exportNodesButton
-                    Spacer(minLength: 8)
-                    newNodeButton
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(AppSurface.card(colorScheme).opacity(colorScheme == .dark ? 0.78 : 1))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
-        )
-    }
-
-    private var configFileButton: some View {
-        // This names AIUsage's concrete management layer. OpenCode itself merges
-        // several global/project/environment layers, so no single file is "live".
-        let fileName = (store.configPath as NSString).lastPathComponent
-        let lowerHint = store.lowerPriorityConfigFileNames.isEmpty
-            ? ""
-            : L(
-                " Lower-priority global layers are merged first: \(store.lowerPriorityConfigFileNames.joined(separator: ", ")).",
-                " OpenCode 会先合并这些低优先级全局层：\(store.lowerPriorityConfigFileNames.joined(separator: "、"))。"
-            )
-        let customHint = store.customConfigPath.map {
-            L(" OPENCODE_CONFIG adds \($0) afterward for launches that set it.", " 设置 OPENCODE_CONFIG 的启动还会在之后合并 \($0)。")
-        } ?? ""
-        let directoryHint = store.customConfigDirectory.map {
-            L(" OPENCODE_CONFIG_DIR adds config from \($0) later in the load order.", " OPENCODE_CONFIG_DIR 还会在后续加载 \($0) 中的配置。")
-        } ?? ""
-        let inlineHint = !store.hasInlineConfigContent
-            ? ""
-            : L(" OPENCODE_CONFIG_CONTENT adds an inline layer last.", " OPENCODE_CONFIG_CONTENT 还会在最后追加内联配置。")
-        return actionBarButton(
-            title: fileName,
-            icon: "doc.text.magnifyingglass",
-            role: .file,
-            help: L(
-                "View and edit the global layer managed by AIUsage.\(lowerHint)\(customHint)\(directoryHint)\(inlineHint)",
-                "查看并编辑 AIUsage 管理的全局配置层。\(lowerHint)\(customHint)\(directoryHint)\(inlineHint)"
-            )
-        ) {
-            showConfigFileEditor = true
+            ProxyNewNodeButton { editingNode = OpenCodeNode() }
         }
     }
 
-    private var ccSwitchSyncButton: some View {
-        actionBarButton(
-            title: isSyncingCCSwitch ? L("Importing", "导入中") : L("Import cc-switch", "导入 cc-switch"),
-            icon: "tray.and.arrow.down.fill",
-            role: .secondary,
-            help: L(
-                "Mirror-sync OpenCode providers from cc-switch (repeat syncs update the same nodes).",
-                "从 cc-switch 镜像同步 OpenCode 供应商（重复同步更新同一批节点，不产生重复）。"
-            )
-        ) {
-            syncCCSwitch()
+    /// OpenCode 会合并多层配置，没有哪个文件独自生效，因此说明 AIUsage 管理的是哪一层。
+    private var configFileHelp: String {
+        var parts = [L("View and edit the global layer managed by AIUsage.", "查看并编辑 AIUsage 管理的全局配置层。")]
+        if !store.lowerPriorityConfigFileNames.isEmpty {
+            let names = store.lowerPriorityConfigFileNames.joined(separator: ", ")
+            parts.append(L("Merged first: \(names).", "先合并：\(names)。"))
         }
-        .disabled(isSyncingCCSwitch)
-    }
-
-    private var importNodesButton: some View {
-        actionBarButton(
-            title: L("Import Nodes", "导入节点"),
-            icon: "square.and.arrow.down",
-            role: .secondary,
-            help: L("Import node profiles from a JSON file.", "从 JSON 文件导入节点配置。")
-        ) {
-            importNodesFromFile()
-        }
-    }
-
-    private var exportNodesButton: some View {
-        actionBarButton(
-            title: L("Export Nodes", "导出节点"),
-            icon: "square.and.arrow.up",
-            role: .secondary,
-            help: L("Export all nodes to a JSON file (includes API keys).", "把全部节点导出为 JSON 文件（含 API Key）。")
-        ) {
-            exportNodesToFile()
-        }
-        .disabled(store.nodes.isEmpty)
-    }
-
-    private var newNodeButton: some View {
-        actionBarButton(
-            title: L("New Node", "新建节点"),
-            icon: "plus.circle.fill",
-            role: .primary,
-            help: L("Create a new OpenCode node.", "新建一个 OpenCode 节点。")
-        ) {
-            editingNode = OpenCodeNode()
-        }
-        .keyboardShortcut("n", modifiers: [.command])
-    }
-
-    private enum ActionBarButtonRole {
-        case secondary
-        case file
-        case primary
-    }
-
-    private func actionBarButton(
-        title: String,
-        icon: String,
-        role: ActionBarButtonRole,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 12, weight: .semibold))
-                    .frame(width: 14)
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(actionButtonForeground(role))
-            .padding(.horizontal, 11)
-            .frame(minHeight: 32)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(actionButtonBackground(role))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(actionButtonBorder(role), lineWidth: 0.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-
-    private func actionButtonForeground(_ role: ActionBarButtonRole) -> Color {
-        switch role {
-        case .primary: return .white
-        case .file: return .blue
-        case .secondary: return .primary
-        }
-    }
-
-    private func actionButtonBackground(_ role: ActionBarButtonRole) -> Color {
-        switch role {
-        case .primary: return Color.accentColor
-        case .file: return Color.blue.opacity(colorScheme == .dark ? 0.18 : 0.10)
-        case .secondary: return colorScheme == .dark ? Color.white.opacity(0.075) : Color.primary.opacity(0.045)
-        }
-    }
-
-    private func actionButtonBorder(_ role: ActionBarButtonRole) -> Color {
-        switch role {
-        case .primary: return Color.white.opacity(colorScheme == .dark ? 0.18 : 0.12)
-        case .file: return Color.blue.opacity(colorScheme == .dark ? 0.30 : 0.18)
-        case .secondary: return Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08)
-        }
+        if let path = store.customConfigPath { parts.append(L("OPENCODE_CONFIG adds \(path).", "OPENCODE_CONFIG 追加 \(path)。")) }
+        if let path = store.customConfigDirectory { parts.append(L("OPENCODE_CONFIG_DIR adds \(path).", "OPENCODE_CONFIG_DIR 追加 \(path)。")) }
+        if store.hasInlineConfigContent { parts.append(L("OPENCODE_CONFIG_CONTENT is applied last.", "OPENCODE_CONFIG_CONTENT 最后生效。")) }
+        return parts.joined(separator: "\n")
     }
 
     // MARK: - cc-switch Sync

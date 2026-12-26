@@ -21,6 +21,8 @@ final class NodeBalanceStore: ObservableObject {
 /// 不支持、尚未查询及失败均不保留空行；失败原因收进右键菜单。
 struct NodeBalanceLine: View {
     let target: APIKeyBalanceTarget?
+    /// 只在有内容时占用的上间距，没有余额时不影响所在行的居中。
+    var topPadding: CGFloat = 0
     @ObservedObject private var store = NodeBalanceStore.shared
 
     var body: some View {
@@ -36,6 +38,7 @@ struct NodeBalanceLine: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .lineLimit(1)
+                .padding(.top, topPadding)
                 .help(L("Balance checked: ", "额度查询时间：") + result.checkedAt.formatted(date: .abbreviated, time: .shortened)
                       + L(". Key limits are separate from account balance.", "。Key 限额不代表账号余额。"))
             }

@@ -2,197 +2,60 @@ import SwiftUI
 import QuotaBackend
 
 // MARK: - ProxyManagementView Toolbar & Summary
-// 顶部工具栏（cc-switch 导入/实时配置文件/节点导入导出/新建）与节点汇总条。
+// 页头（当前去向、配置文件、导入导出、新建）、告警与节点汇总条。
 // 与主视图分离以控制单文件规模；依赖主视图的 @State 与过滤属性（family-scoped）。
 
 extension ProxyManagementView {
 
-    // MARK: - Action Bar
+    // MARK: - Page Header
 
-    var actionBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                ccSwitchImportButton
-                if showsClaudeProductConfiguration || family.isCodex { liveConfigFileButton }
+    private var routeStatus: ProxyRouteStatus {
+        guard family.isCodex else {
+            let running = displayConfigs.filter { viewModel.isNodeRuntimeRunning($0.id) }.count
+            return .init(phase: running > 0 ? .live : .idle,
+                         text: L("\(running) of \(displayConfigs.count) running · shared by Code, Desktop and Science",
+                                 "\(running) / \(displayConfigs.count) 个运行中 · 供 Code、Desktop 与 Science 共用"))
+        }
+        if codexGateway.isEnabled {
+            let id = codexGateway.activeNodeId ?? ""
+            let name = displayConfigs.first { $0.id == id }?.name
+            let route = [name, codexGateway.routedModel(for: id)].compactMap { $0 }.joined(separator: "  ›  ")
+            return .init(phase: codexGatewayRuntime.isRunning ? .live : .pending,
+                         text: L("Global proxy  ›  \(route)", "全局代理  ›  \(route)"))
+        }
+        if let id = familyActivatedId, let node = displayConfigs.first(where: { $0.id == id }) {
+            let live = !node.needsProxyProcess || viewModel.isProxyRunning(id)
+            return .init(phase: live ? .live : .pending,
+                         text: [node.name, node.codexModel.nilIfBlank].compactMap { $0 }.joined(separator: "  ›  "))
+        }
+        if let account = codexSubscriptionEntries.first(where: ProviderActivationManager.shared.isActiveAccount) {
+            let plan = account.liveProvider?.membershipLabel?.nilIfBlank
+            return .init(phase: .live, text: L("Subscription  ›  ", "订阅账号  ›  ")
+                         + [account.accountPrimaryLabel, plan].compactMap { $0 }.joined(separator: " · "))
+        }
+        return .init(phase: .idle, text: L("Using Codex's own configuration", "使用 Codex 自身的配置"))
+    }
 
-                Spacer(minLength: 16)
-
-                importNodesButton
-                exportNodesButton
-                newNodeButton
+    var pageHeader: some View {
+        ProxyPageHeader(icon: family.isCodex ? "codex" : nil, title: family.isCodex ? "Codex" : L("Nodes", "节点"),
+                        status: routeStatus) {
+            if family.isCodex {
+                Button { showingSettingsEditor = true } label: { Label("config.toml", systemImage: "doc.text") }
+                    .buttonStyle(ProxyToolbarButtonStyle())
+                    .help(L("Open the live Codex config.toml", "打开 Codex 当前生效的 config.toml"))
             }
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    ccSwitchImportButton
-                    if showsClaudeProductConfiguration || family.isCodex { liveConfigFileButton }
-                    Spacer(minLength: 0)
+            ProxyMoreMenu(isBusy: isSyncingCCSwitch) {
+                Button(L("Import from cc-switch", "从 cc-switch 导入"), systemImage: "arrow.triangle.2.circlepath", action: syncCCSwitch)
+                    .disabled(isSyncingCCSwitch)
+                Divider()
+                Button(L("Import nodes…", "导入节点…"), systemImage: "square.and.arrow.down") { showingImporter = true }
+                Button(L("Export nodes…", "导出节点…"), systemImage: "square.and.arrow.up") {
+                    exportSelectedIds = Set(displayConfigs.map(\.id))
+                    showingExporter = true
                 }
-
-                HStack(spacing: 10) {
-                    importNodesButton
-                    exportNodesButton
-                    Spacer(minLength: 8)
-                    newNodeButton
-                }
+                .disabled(displayConfigs.isEmpty)
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .background(actionBarBackground)
-        .overlay(actionBarBorder)
-    }
-
-    private var ccSwitchImportButton: some View {
-        actionBarButton(
-            title: isSyncingCCSwitch ? L("Importing", "导入中") : L("Import cc-switch", "导入 cc-switch"),
-            icon: isSyncingCCSwitch ? nil : "tray.and.arrow.down.fill",
-            role: .secondary,
-            help: L(
-                "Import nodes and common config from cc-switch.",
-                "从 cc-switch 导入节点和通用配置。"
-            )
-        ) {
-            syncCCSwitch()
-        }
-        .disabled(isSyncingCCSwitch)
-    }
-
-    private var liveConfigFileButton: some View {
-        actionBarButton(
-            title: family.isCodex ? "config.toml" : "settings.json",
-            icon: "doc.text.magnifyingglass",
-            role: .file,
-            help: family.isCodex
-                ? L("Open the live Codex config.toml file.", "打开 Codex 当前生效的 config.toml 文件。")
-                : L("Open the live Claude settings.json file.", "打开 Claude Code 当前生效的 settings.json 文件。")
-        ) {
-            showingSettingsEditor = true
-        }
-    }
-
-    private var importNodesButton: some View {
-        actionBarButton(
-            title: L("Import Nodes", "导入节点"),
-            icon: "square.and.arrow.down",
-            role: .secondary,
-            help: L("Import node profiles from JSON or a folder.", "从 JSON 或文件夹导入节点配置。")
-        ) {
-            showingImporter = true
-        }
-    }
-
-    private var exportNodesButton: some View {
-        actionBarButton(
-            title: L("Export Nodes", "导出节点"),
-            icon: "square.and.arrow.up",
-            role: .secondary,
-            help: L("Export the nodes shown in this view.", "导出当前视图中的节点。")
-        ) {
-            exportSelectedIds = Set(displayConfigs.map(\.id))
-            showingExporter = true
-        }
-        .disabled(displayConfigs.isEmpty)
-    }
-
-    private var newNodeButton: some View {
-        actionBarButton(
-            title: L("New Node", "新建节点"),
-            icon: "plus.circle.fill",
-            role: .primary,
-            help: L("Create a new proxy node.", "新建一个代理节点。")
-        ) {
-            showingNewConfigEditor = true
-        }
-    }
-
-    private enum ActionBarButtonRole {
-        case secondary
-        case file
-        case primary
-    }
-
-    private func actionBarButton(
-        title: String,
-        icon: String?,
-        role: ActionBarButtonRole,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon {
-                    Image(systemName: icon)
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 14)
-                } else {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 14)
-                }
-
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(actionButtonForeground(role))
-            .padding(.horizontal, 11)
-            .frame(minHeight: 32)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(actionButtonBackground(role))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(actionButtonBorder(role), lineWidth: 0.5)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-
-    private var actionBarBackground: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(AppSurface.card(colorScheme).opacity(colorScheme == .dark ? 0.78 : 1))
-    }
-
-    private var actionBarBorder: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .stroke(AppStroke.card(colorScheme), lineWidth: 1)
-    }
-
-    private func actionButtonForeground(_ role: ActionBarButtonRole) -> Color {
-        switch role {
-        case .primary:
-            return .white
-        case .file:
-            return family.isCodex ? Color.indigo : Color.blue
-        case .secondary:
-            return .primary
-        }
-    }
-
-    private func actionButtonBackground(_ role: ActionBarButtonRole) -> Color {
-        switch role {
-        case .primary:
-            return Color.accentColor
-        case .file:
-            return (family.isCodex ? Color.indigo : Color.blue).opacity(colorScheme == .dark ? 0.18 : 0.10)
-        case .secondary:
-            return colorScheme == .dark ? Color.white.opacity(0.075) : Color.primary.opacity(0.045)
-        }
-    }
-
-    private func actionButtonBorder(_ role: ActionBarButtonRole) -> Color {
-        switch role {
-        case .primary:
-            return Color.white.opacity(colorScheme == .dark ? 0.18 : 0.12)
-        case .file:
-            return (family.isCodex ? Color.indigo : Color.blue).opacity(colorScheme == .dark ? 0.30 : 0.18)
-        case .secondary:
-            return Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.08)
+            ProxyNewNodeButton { showingNewConfigEditor = true }
         }
     }
 
@@ -218,7 +81,7 @@ extension ProxyManagementView {
         let latest = displayConfigs.compactMap { config -> ProxyTraffic? in
             viewModel.recentLogs[config.id]?.last?.traffic(route: config.name, fallbackClient: family.isCodex ? "Codex" : "Claude")
         }.max { $0.date < $1.date }
-        let showsActive = showsClaudeProductConfiguration || family.isCodex
+        let showsActive = showsActivationControl
         let count = showsActive ? (familyHasActiveRoute ? 1 : 0) : displayConfigs.filter { viewModel.isNodeRuntimeRunning($0.id) }.count
         return ProxyOverviewBand(nodeCount: displayConfigs.count, active: count, requests: agg.requests,
             success: agg.requests > 0 ? agg.successRate : nil, tokens: agg.tokens, cost: agg.cost, latest: latest,
@@ -263,41 +126,18 @@ extension ProxyManagementView {
     var proxyRuntimeDownBanner: some View {
         let down = familyDownNodes
         if !down.isEmpty {
-            let ports = down.map { "127.0.0.1:\($0.port)" }.joined(separator: ", ")
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "bolt.trianglebadge.exclamationmark.fill")
-                    .font(.system(size: 16))
-                    .foregroundStyle(.orange)
-                    .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L("Local proxy is not running", "本地代理未在运行"))
-                        .font(.subheadline.weight(.semibold))
-                    Text(L(
-                        "Requests via \(ports) will fail until the proxy is restarted.",
-                        "重启代理前，经 \(ports) 的请求将失败。"
-                    ))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
+            let ports = down.map { "127.0.0.1:\(String($0.port))" }.joined(separator: ", ")
+            ProxyNotice(
+                icon: "bolt.trianglebadge.exclamationmark.fill",
+                tint: .orange,
+                title: L("Local proxy is not running", "本地代理未在运行"),
+                message: L("Requests via \(ports) will fail until the proxy is restarted.", "重启代理前，经 \(ports) 的请求将失败。")
+            ) {
                 Button(L("Restart Proxy", "重启代理")) {
                     let ids = Set(down.map(\.id))
                     Task { await viewModel.restartDownProxyRuntime(ids: ids) }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.orange.opacity(colorScheme == .dark ? 0.12 : 0.08))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.orange.opacity(0.22), lineWidth: 1)
-            )
         }
     }
 }

@@ -1,9 +1,10 @@
+import AgentTools
 import Foundation
 import SwiftUI
 import QuotaBackend
 
 // MARK: - API Provider Distributor
-// 把「API 提供商」主配置分发到 Codex / Claude / OpenCode 本地代理，以及 CPA 的原生上游：
+// 把「API 提供商」主配置分发到 Codex / Claude / OpenCode 本地代理、DeepSeek Harness，以及 CPA 的原生上游：
 //   - 分发即生成各代理的「链接节点」（携带 linkedProviderId），按目标去重 upsert。
 //   - CPA：按接口格式写入 openai-compatibility / codex-api-key / claude-api-key，
 //     并用 APIProviderCPALinkStore 记录 providerId→条目的映射。
@@ -19,6 +20,7 @@ final class APIProviderDistributor {
     private var profileStore: NodeProfileStore { NodeProfileStore.shared }
     private var openCodeStore: OpenCodeNodeStore { OpenCodeNodeStore.shared }
     private var cpaLinks: APIProviderCPALinkStore { APIProviderCPALinkStore.shared }
+    private var harness: HarnessLinkStore { HarnessLinkStore.shared }
     private var gateway: CLIProxyGatewayManager { CLIProxyGatewayManager.shared }
 
     // MARK: - Distribution State
@@ -29,6 +31,7 @@ final class APIProviderDistributor {
         if codexChild(for: providerId) != nil { result.insert(.codex) }
         if claudeChild(for: providerId) != nil { result.insert(.claude) }
         if openCodeChild(for: providerId) != nil { result.insert(.openCode) }
+        if harness.isLinked(providerId) { result.insert(.harness) }
         if cpaLinks.hasLink(for: providerId) { result.insert(.cpa) }
         return result
     }
@@ -68,13 +71,39 @@ final class APIProviderDistributor {
         return gateway.lastError
     }
 
+    /// 某个提供商不能分发到该目标的原因；可以分发时为 nil。
+    func blockReason(for provider: APIProvider, target: ProxyTarget) -> String? {
+        if let reason = target.incompatibilityReason(for: provider.format) { return reason }
+        switch target {
+        case .cpa: return APIProviderCPALoopGuard.blockReason(for: provider)
+        case .harness where HarnessNode.linkedID(for: provider.id) == nil:
+            return AppSettings.shared.t("Import CPA from the DeepSeek Harness page instead.", "请在 DeepSeek Harness 页面导入本机 CPA。")
+        default: return nil
+        }
+    }
+
+    /// 只增减一个目标，不触碰其余链接；返回失败原因（成功为 nil）。
+    func setTarget(_ target: ProxyTarget, enabled: Bool, for provider: APIProvider) async -> String? {
+        gateway.lastError = nil
+        guard enabled else {
+            await removeChild(for: provider.id, target: target)
+            return gateway.lastError
+        }
+        if let reason = blockReason(for: provider, target: target) { return reason }
+        guard provider.isComplete else {
+            return AppSettings.shared.t("Add an address and at least one model first.", "请先填写地址和至少一个模型。")
+        }
+        await upsertChild(provider, target: target)
+        return gateway.lastError
+    }
+
     /// 对齐分发集合；返回失败原因（成功为 nil）。
     @discardableResult
     func setDistribution(_ provider: APIProvider, targets: Set<ProxyTarget>) async -> String? {
         gateway.lastError = nil
         for target in ProxyTarget.allCases {
             var want = targets.contains(target) && target.supports(provider.format)
-            if want, target == .cpa, let reason = APIProviderCPALoopGuard.blockReason(for: provider) {
+            if want, let reason = blockReason(for: provider, target: target) {
                 gateway.lastError = reason
                 want = false
             }
@@ -88,7 +117,10 @@ final class APIProviderDistributor {
     }
 
     /// 删除主配置：要么级联删除所有链接节点，要么解除链接（保留为独立节点）。
-    func handleProviderDeletion(_ provider: APIProvider, deleteChildren: Bool) async {
+    /// 返回失败原因（成功为 nil）。
+    @discardableResult
+    func handleProviderDeletion(_ provider: APIProvider, deleteChildren: Bool) async -> String? {
+        gateway.lastError = nil
         for target in ProxyTarget.allCases {
             if deleteChildren {
                 await removeChild(for: provider.id, target: target)
@@ -96,6 +128,7 @@ final class APIProviderDistributor {
                 unlinkChild(for: provider.id, target: target)
             }
         }
+        return gateway.lastError
     }
 
     // MARK: - Background catalog propagation
@@ -141,6 +174,10 @@ final class APIProviderDistributor {
             }
         }
 
+        if modelNamesChanged, harness.isLinked(provider.id) {
+            do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
+        }
+
         if modelNamesChanged, cpaLinks.hasLink(for: provider.id),
            APIProviderCPALoopGuard.blockReason(for: provider) == nil {
             await upsertCPAChild(provider)
@@ -171,6 +208,8 @@ final class APIProviderDistributor {
             if provider.id == CLIProxyGatewayManager.managedProviderID {
                 await reapplyRunningOpenCodeTrack(for: node.id)
             }
+        case .harness:
+            do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
         case .cpa:
             if let reason = APIProviderCPALoopGuard.blockReason(for: provider) {
                 gateway.lastError = reason
@@ -225,6 +264,8 @@ final class APIProviderDistributor {
                     gateway.lastError = error.localizedDescription
                 }
             }
+        case .harness:
+            do { try harness.remove(providerId) } catch { gateway.lastError = harnessMessage(error) }
         case .cpa:
             if let link = cpaLinks.link(for: providerId) {
                 do {
@@ -256,6 +297,9 @@ final class APIProviderDistributor {
             child.linkedProviderId = nil
             child.overriddenKeys = nil
             openCodeStore.upsert(child)
+        case .harness:
+            // 链接由提供商 id 推出，提供商删除后节点自然成为普通节点。
+            break
         case .cpa:
             // 解除链接：保留 CPA 上游条目，仅丢掉本地映射。
             cpaLinks.removeLink(providerId: providerId)
@@ -549,7 +593,7 @@ final class APIProviderDistributor {
             guard var child = openCodeChild(for: providerId) else { return }
             child.overriddenKeys = nil
             openCodeStore.upsert(child)
-        case .cpa:
+        case .harness, .cpa:
             break
         }
         guard let master = APIProviderStore.shared.provider(id: providerId) else { return }

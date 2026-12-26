@@ -16,8 +16,24 @@ public struct HarnessNode: Identifiable, Equatable, Sendable {
     public var models: [String]
     public var keyRef: String { id.uppercased().replacingOccurrences(of: "-", with: "_") + "_KEY" }
 
-    public init(name: String = "", api: API = .chat, baseURL: String = "", models: [String] = []) {
-        self.id = "aiusage-" + UUID().uuidString.lowercased()
+    /// API 提供商分发出的节点直接沿用提供商的 UUID，链接关系不必另存一份映射。
+    public static func linkedID(for providerID: String) -> String? {
+        UUID(uuidString: providerID).map { "aiusage-" + $0.uuidString.lowercased() }
+    }
+
+    /// Harness 把地址原样交给 Anthropic SDK，SDK 会再拼 `/v1/messages`，所以这里只能留到根路径。
+    public var endpoint: String {
+        var value = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard api == .messages else { return value }
+        while value.hasSuffix("/") { value.removeLast() }
+        guard value.lowercased().hasSuffix("/v1") else { return value }
+        value.removeLast(3)
+        while value.hasSuffix("/") { value.removeLast() }
+        return value
+    }
+
+    public init(id: String? = nil, name: String = "", api: API = .chat, baseURL: String = "", models: [String] = []) {
+        self.id = id ?? "aiusage-" + UUID().uuidString.lowercased()
         self.name = name
         self.api = api
         self.baseURL = baseURL
@@ -90,6 +106,31 @@ public struct HarnessProfile: Sendable {
         defaultModel = selection?["model"]?.string
     }
 
+    /// 磁盘上已有、且支持模型设置的配置档。headless 禁用本地凭据插件，精简 SDK 与 CUA 不提供这组设置。
+    public static func installedNames(home: URL = Self.defaultHome) -> [String] {
+        let root = home.appendingPathComponent("profiles")
+        let items = (try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)) ?? []
+        return items.filter(\.hasDirectoryPath).map(\.lastPathComponent)
+            .filter { !["headless", "sdk-minimal", "cua-mcp"].contains($0) }.sorted()
+    }
+
+    /// 节点当前的密钥，仅供连通性测试使用。
+    public func key(for node: HarnessNode) -> String? {
+        guard let data = try? read(vault),
+              let root = try? Yams.compose(yaml: String(decoding: data, as: UTF8.self)) else { return nil }
+        return root["refs"]?[node.keyRef]?.string
+    }
+
+    /// 凭据是全局的，同一节点可能同时注册在 Web 与 Desktop。读不出的配置档按仍在使用处理。
+    private func isShared(_ id: String) -> Bool {
+        Self.installedNames(home: home).contains { other in
+            guard other != name else { return false }
+            guard let profile = try? HarnessProfile(home: home, name: other) else { return true }
+            return profile.nodes.contains { $0.id == id }
+        }
+    }
+
     private func entries() throws -> [Node] {
         guard let original, !original.isEmpty else { return [] }
         guard let root = try? Yams.compose(yaml: String(decoding: original, as: UTF8.self)),
@@ -102,10 +143,12 @@ public struct HarnessProfile: Sendable {
         return Array(rows)
     }
 
-    public func save(_ node: HarnessNode, key: String?, select model: String?) throws {
+    public func save(_ draft: HarnessNode, key: String?, select model: String?) throws {
+        var node = draft
+        node.baseURL = draft.endpoint
         let old = nodes.first { $0.id == node.id }
         if let model, !node.models.contains(model) { throw Problem.invalid }
-        if key == nil && old?.baseURL != node.baseURL { throw Problem.credentials }
+        if key == nil && old?.endpoint != node.endpoint { throw Problem.credentials }
         if let key, key.isEmpty || key.contains("\n") || key.contains("\r") { throw Problem.credentials }
         if defaultProvider == node.id, model == nil, !node.models.contains(defaultModel ?? "") { throw Problem.invalid }
         try update(node, key: key, selection: model, remove: false)
@@ -114,6 +157,25 @@ public struct HarnessProfile: Sendable {
     public func remove(_ node: HarnessNode) throws {
         guard nodes.contains(node) else { throw Problem.conflict }
         try update(node, key: nil, selection: nil, remove: true)
+    }
+
+    /// 取消默认模型，新会话恢复配置档预设。
+    public func clearSelection() throws {
+        var rows = try entries()
+        guard let active = rows.firstIndex(where: { $0["id"]?.string == "agent-default-model" }) else { return }
+        rows.remove(at: active)
+        let data = try encode(Node(rows))
+        guard try read(patch) == original else { throw Problem.conflict }
+        try keepOriginal()
+        try write(data, to: patch)
+    }
+
+    /// YAML 重新序列化会丢掉注释，首次改写带注释的文件前留一份原文。
+    private func keepOriginal() throws {
+        let copy = patch.appendingPathExtension("aiusage-original")
+        guard let original, original.contains(UInt8(ascii: "#")),
+              !FileManager.default.fileExists(atPath: copy.path) else { return }
+        try write(original, to: copy)
     }
 
     private func update(_ node: HarnessNode, key: String?, selection: String?, remove: Bool) throws {
@@ -150,13 +212,15 @@ public struct HarnessProfile: Sendable {
             credentials = root
         }
         var refs = credentials["refs"]?.mapping ?? [:]
-        if previous == nil && refs[node.keyRef] != nil { throw Problem.conflict }
-        if remove { refs[node.keyRef] = nil }
+        let shared = isShared(node.id)
+        if previous == nil && refs[node.keyRef] != nil && !shared { throw Problem.conflict }
+        if remove && !shared { refs[node.keyRef] = nil }
         if let key { refs[node.keyRef] = Node(key, .implicit, .doubleQuoted) }
         credentials["refs"] = .mapping(refs)
         let vaultData = try encode(credentials)
         guard try read(patch) == original, try read(vault) == oldVault else { throw Problem.conflict }
-        let changeKey = key != nil || (remove && oldVault != nil)
+        try keepOriginal()
+        let changeKey = key != nil || (remove && !shared && oldVault != nil)
         if changeKey { try write(vaultData, to: vault) }
         do {
             try write(patchData, to: patch)

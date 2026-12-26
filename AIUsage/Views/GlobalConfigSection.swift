@@ -10,68 +10,23 @@ private let globalConfigLog = Logger(subsystem: "com.aiusage.desktop", category:
 struct GlobalConfigSection: View {
     @EnvironmentObject var viewModel: ProxyViewModel
     @ObservedObject private var store = NodeProfileStore.shared
-    @Environment(\.colorScheme) private var colorScheme
     @State private var showingEditor = false
 
     private var keyCount: Int { store.globalConfig.settings.count }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "gearshape.2.fill")
-                .font(.system(size: 14))
-                .foregroundStyle(.orange)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("Common Config", "通用配置"))
-                    .font(.subheadline.weight(.semibold))
-                Text(keyCount > 0
-                     ? L("\(keyCount) top-level keys", "\(keyCount) 个顶层字段")
-                     : L("Not configured", "未配置"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button {
-                showingEditor = true
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "pencil.line")
-                        .font(.system(size: 10, weight: .semibold))
-                    Text(L("Edit", "编辑"))
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color.primary.opacity(0.06)))
-            }
-            .buttonStyle(.plain)
-
-            Toggle(isOn: Binding(
+        ProxyCommonConfigRow(
+            summary: keyCount > 0
+                ? L("\(keyCount) shared settings merged into every node", "\(keyCount) 项共享设置，接入时合并到每个节点")
+                : L("Settings shared by every node", "所有节点共享的客户端设置"),
+            isOn: Binding(
                 get: { store.globalConfig.enabled },
                 set: { newValue in
                     store.globalConfig.enabled = newValue
                     store.saveGlobalConfig()
                 }
-            )) {
-                Text(L("Merge", "合并"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppSurface.card(colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppStroke.card(colorScheme), lineWidth: 1)
+            ),
+            edit: { showingEditor = true }
         )
         .sheet(isPresented: $showingEditor) {
             GlobalConfigEditorView(store: store)

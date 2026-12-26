@@ -115,12 +115,14 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
     case codex
     case claude
     case openCode
+    /// DeepSeek Harness 的 Web / Desktop 配置档。
+    case harness
     /// CPA 网关的 API 上游池（非本地代理节点）。
     case cpa
 
     var id: String { rawValue }
 
-    /// Codex / Claude / OpenCode 本地代理（不含 CPA）。CPA 接入页只用这三项。
+    /// Codex / Claude / OpenCode 本地代理。CPA 接入页只用这三项。
     static var localProxyTargets: [ProxyTarget] { [.codex, .claude, .openCode] }
 
     var displayName: String {
@@ -128,6 +130,7 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
         case .codex: return "Codex"
         case .claude: return "Claude Code"
         case .openCode: return "OpenCode"
+        case .harness: return "DeepSeek Harness"
         case .cpa: return "CPA"
         }
     }
@@ -137,7 +140,7 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
     func supports(_ format: APIFormat) -> Bool {
         switch self {
         case .codex: return format == .openAIResponses
-        case .claude, .openCode, .cpa: return true
+        case .claude, .openCode, .harness, .cpa: return true
         }
     }
 
