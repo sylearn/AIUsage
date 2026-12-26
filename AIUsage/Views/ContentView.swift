@@ -267,7 +267,6 @@ private struct SidebarFooterView: View {
     @EnvironmentObject var sparkle: SparkleController
     @ObservedObject private var settings = AppSettings.shared
     @Environment(\.colorScheme) private var colorScheme
-    @State private var pulse = false
 
     private var appVersion: String {
         let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
@@ -307,6 +306,7 @@ private struct SidebarFooterView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: sparkle.availableUpdateVersion)
     }
 
+    /// 常驻按钮不做循环动画：更新待安装期间，它会让整个窗口持续重绘，空闲 CPU 占用可达 40%。
     private func updateButton(version: String) -> some View {
         Button {
             sparkle.checkForUpdates()
@@ -340,15 +340,10 @@ private struct SidebarFooterView: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(.white.opacity(0.18), lineWidth: 0.5)
             )
-            .shadow(color: Color.blue.opacity(pulse ? 0.45 : 0.2), radius: pulse ? 8 : 4, y: 2)
+            .shadow(color: Color.blue.opacity(0.25), radius: 5, y: 2)
         }
         .buttonStyle(.plain)
         .help(L("A new version is ready. Click to view release notes and install.", "已检测到新版本，点击查看更新内容并安装。", key: "update.available.help"))
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
-                pulse = true
-            }
-        }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

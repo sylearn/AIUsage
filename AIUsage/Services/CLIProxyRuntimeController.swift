@@ -464,7 +464,9 @@ final class CLIProxyRuntimeController: ObservableObject {
     private func attachLogReader(_ handle: FileHandle, secrets: CLIProxySecrets) {
         handle.readabilityHandler = { [weak self] file in
             let data = file.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
+            // 空数据即 EOF：CPA 退出后不注销的话，系统会无限回调，每条管道占满一个核心。
+            guard !data.isEmpty else { file.readabilityHandler = nil; return }
+            guard let text = String(data: data, encoding: .utf8) else { return }
             let redacted = Self.redactLog(text, secrets: secrets)
             let lines = redacted.split(whereSeparator: \.isNewline).map(String.init)
             guard !lines.isEmpty else { return }

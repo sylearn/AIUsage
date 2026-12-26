@@ -89,7 +89,8 @@ final class ClaudeLoginCoordinator: ObservableObject {
         let box = WeakClaudeLoginBox(self)
         output.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            // 空数据即 EOF，必须注销，否则会被无限回调。
+            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
             let text = String(decoding: data, as: UTF8.self)
             DispatchQueue.main.async { box.value?.consume(text, attempt: attempt) }
         }

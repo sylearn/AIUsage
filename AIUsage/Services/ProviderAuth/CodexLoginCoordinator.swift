@@ -102,7 +102,8 @@ final class CodexLoginCoordinator: ObservableObject {
 
         pipe.fileHandleForReading.readabilityHandler = { [weak weakBox] handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            // 空数据即 EOF，必须注销，否则会被无限回调。
+            guard !data.isEmpty else { handle.readabilityHandler = nil; return }
             let text = String(decoding: data, as: UTF8.self)
             DispatchQueue.main.async {
                 weakBox?.value?.consumeOutput(text)
