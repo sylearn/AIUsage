@@ -5,8 +5,8 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REGRESSION_DIR="$(mktemp -d "${TMPDIR:-/tmp}/aiusage-account-identity.XXXXXX")"
 trap 'rm -rf "$REGRESSION_DIR"' EXIT
 
-swift build --package-path "$PROJECT_DIR/QuotaBackend" --target QuotaBackend >/dev/null
-BACKEND_BIN="$(swift build --package-path "$PROJECT_DIR/QuotaBackend" --show-bin-path)"
+swift build --build-system native --package-path "$PROJECT_DIR/QuotaBackend" --target QuotaBackend >/dev/null
+BACKEND_BIN="$(swift build --build-system native --package-path "$PROJECT_DIR/QuotaBackend" --show-bin-path)"
 # 使用 SwiftPM 当前编译的对象清单，避免捡到历史重复 .o 文件。
 jq -r '.swiftCommands[] | select(.moduleName == "QuotaBackend") | .objects[]' \
   "$BACKEND_BIN/description.json" > "$REGRESSION_DIR/backend-objects.txt"
