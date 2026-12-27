@@ -1,6 +1,6 @@
 # 用量与计费统计说明
 
-本文说明 AIUsage 里 Claude Code 与 Codex 两类本地用量统计的真实数据源、token 口径、计费口径、归档规则和已知限制。
+本文说明 AIUsage 里 Codex、Claude Code、OpenCode、DeepSeek Harness 和 Antigravity 的用量从哪里来、token 和费用怎么算、怎样归档，以及已知限制。
 
 ## 总原则
 
@@ -11,13 +11,21 @@
 
 ## Claude Code
 
-Claude Code 用量统计只读取 AIUsage 代理用量归档：
+Claude Code 统计也是双轨合并。
+
+代理轨读取 AIUsage 的代理归档，费用在请求发生时冻结，包括 OpenAI Proxy 和 Anthropic Passthrough 两种模式：
 
 ```text
 ~/.config/aiusage/usage-archive/proxy-usage-claude-v1.json
 ```
 
-Claude Provider 不再扫描 Claude Code JSONL。本项目只统计经过 AIUsage Claude 代理的请求，包括 OpenAI Proxy 模式和 Anthropic Passthrough 模式。
+非代理轨读取 Claude Code 的本机会话日志，按响应标识去重，扣除代理轨已经记过的请求，只统计 token，不估算订阅费用。账本只保存响应标识、日期、模型和 token，不保存会话正文：
+
+```text
+~/.config/aiusage/usage-archive/claude-token-ledger-v1.json
+```
+
+早期日期无法确认来自代理还是直连的 token 不计入合计，页面上会单独注明数量。
 
 字段含义：
 
@@ -113,15 +121,34 @@ OpenCode 受管节点的模型键带内部归因前缀 `aiusage-<slug>/<model>`�
 - 同节点同模型已按 `aiusage-<slug>/<model>` 合并；不同节点（不同 slug）的同名模型仍按节点分行，保留归因。
 - 未计价节点（节点编辑器未填单价）的全局代理请求成本记 0，提示用户补单价后新请求才有金额。
 
+## DeepSeek Harness
+
+数据来自本机会话日志。同一份账本同时记录 token 和工具调用，供用量统计和调用分析使用：
+
+```text
+~/.config/aiusage/usage-archive/harness-ledger-v1.json   # 每个会话每天的 token 与调用
+~/.config/aiusage/usage-archive/harness-prices-v1.json   # 按日期保存的单价
+```
+
+- Harness 的日志只有 token，没有金额。费用按 [models.dev](https://models.dev) 的公开单价估算，不是账单金额。
+- 单价带生效日期，调价不影响之前的日期。用过 Harness 时每天核对一次；没有用过就不联网。
+- 分叉会话会带上父会话的历史，这部分只在父会话里计一次。
+- 会话被删除后，已经记下的用量仍然保留。
+- 找不到单价的模型只显示 token。
+
+## Antigravity
+
+读取本机的会话记录，只统计 token，不估算费用。
+
 ## UI 口径
 
-统计页和热力图使用 `UsageTrack`：
+用量统计里的 Codex 和 Claude 使用 `UsageTrack`：
 
 - `Combined`: 合计。Codex token = Proxy + Non-Proxy，成本 = Proxy 成本。
 - `Proxy`: 只看代理轨，展示费用和 token。
 - `Non-Proxy`: 只看非代理轨，只展示 token，费用相关 UI 隐藏。
 
-模型 breakdown、timeline、热力图 tooltip 都保留 input/output/cacheRead/cacheCreate。单轨展示时会剥离 ` (Proxy)` / ` (Non-Proxy)` 后缀，只在需要区分来源时保留轨道标签。
+模型表、每日图表和热力图都保留 input/output/cacheRead/cacheCreate。单轨展示时会剥离 ` (Proxy)` / ` (Non-Proxy)` 后缀，只在需要区分来源时保留轨道标签。
 
 ## 未定价提示
 
