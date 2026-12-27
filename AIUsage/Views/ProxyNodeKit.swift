@@ -12,6 +12,7 @@ enum ProxyTint {
     static let anthropic = dynamic(light: (0.70, 0.31, 0.18), dark: (0.91, 0.55, 0.42))
     static let openAI = dynamic(light: (0.05, 0.45, 0.32), dark: (0.36, 0.80, 0.62))
     static let openCode = dynamic(light: (0.02, 0.47, 0.43), dark: (0.25, 0.85, 0.77))
+    static let antigravity = dynamic(light: (0.06, 0.48, 0.70), dark: (0.36, 0.76, 0.96))
     static let gemini = dynamic(light: (0.50, 0.22, 0.68), dark: (0.84, 0.61, 1.00))
     static let speed = dynamic(light: (0.00, 0.44, 0.48), dark: (0.28, 0.82, 0.86))
     static let harness = dynamic(light: (0.20, 0.36, 0.86), dark: (0.46, 0.60, 1.00))

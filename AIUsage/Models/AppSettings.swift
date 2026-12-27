@@ -253,6 +253,9 @@ final class AppSettings: ObservableObject {
     var hiddenStatisticsSections: Set<String> { statsFollowSidebar ? hiddenSidebarSections : [] }
     @Published var menuBarQuotaLayout = MenuBarQuotaLayout(rawValue: UserDefaults.standard.string(forKey: "menuBarQuotaLayout") ?? "") ?? .individual
     @Published var menuBarQuotaOrder = UserDefaults.standard.stringArray(forKey: "menuBarQuotaOrder") ?? []
+    /// 手动排好的账号与应用顺序，订阅账号页和菜单栏共用；没排过的按原来的字母顺序接在后面。
+    @Published var accountOrder = UserDefaults.standard.stringArray(forKey: "accountOrder") ?? []
+    @Published var accountGroupOrder = UserDefaults.standard.stringArray(forKey: "accountGroupOrder") ?? []
 
     @Published var menuBarDisplayMode: MenuBarDisplayMode = MenuBarDisplayMode(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.menuBarDisplayMode) ?? "") ?? .iconAndMetric
     @Published var menuBarMetricType: MenuBarMetricType = MenuBarMetricType(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.menuBarMetricType) ?? "") ?? .both
@@ -425,6 +428,8 @@ final class AppSettings: ObservableObject {
         $statsFollowSidebar.dropFirst().sink { defaults.set($0, forKey: "statsFollowSidebar") }.store(in: &cancellables)
         $menuBarQuotaLayout.dropFirst().sink { defaults.set($0.rawValue, forKey: "menuBarQuotaLayout") }.store(in: &cancellables)
         $menuBarQuotaOrder.dropFirst().sink { defaults.set($0, forKey: "menuBarQuotaOrder") }.store(in: &cancellables)
+        $accountOrder.dropFirst().sink { defaults.set($0, forKey: "accountOrder") }.store(in: &cancellables)
+        $accountGroupOrder.dropFirst().sink { defaults.set($0, forKey: "accountGroupOrder") }.store(in: &cancellables)
         $menuBarDisplayMode.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.menuBarDisplayMode) }.store(in: &cancellables)
         $menuBarMetricType.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.menuBarMetricType) }.store(in: &cancellables)
         $menuBarPinnedQuotaAccountIds.dropFirst().sink { defaults.set(Array($0), forKey: DefaultsKey.menuBarPinnedQuotaAccountIds) }.store(in: &cancellables)

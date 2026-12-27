@@ -1,140 +1,106 @@
-import SwiftUI
 import QuotaBackend
+import SwiftUI
 
-// MARK: - MenuBarView Cost Tracking Section
-// 各本地 cost 账本（Claude / Codex / OpenCode）的「费用 + 用量」汇总（今日 / 本月 / 总计）。
-// 数据源统一为对应本地 cost provider 的 costSummary（refreshCoordinator 已聚合）：
-//   · Claude：来自代理用量永久归档（费用与 token 同源）。
-//   · Codex：费用 = 代理轨（代理归档）；token = 代理 + 非代理合计，
-//     这样非代理用量在费用看不出时也能从 token 列直接看到。
-//   · OpenCode：来自本地会话库归档（cost 为 models.dev 定价冻结值，订阅渠道为 0）。
-// 「总计」口径 = 归档全历史（比旧的代理保留窗求和更完整）。
+/// 今天和本月花了多少，加最近 14 天的走势。展开后按客户端列出。
+/// 数据是各客户端的本地账本（costSummary），口径与用量统计一致：订阅渠道没有单独费用，只计 Tokens。
+struct MenuBarCostSection: View {
+    let openStats: () -> Void
+    @ObservedObject private var refresh = ProviderRefreshCoordinator.shared
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var hovered = false
+    @Environment(\.colorScheme) private var scheme
 
-extension MenuBarView {
-
-    @ViewBuilder
-    var costTrackingSection: some View {
-        let rows = costSourceRows
-        if !rows.isEmpty {
-            let expanded = AppSettings.shared.menuBarCostExpanded
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                MenuBarCollapsibleHeader(
-                    title: L("Cost & Usage", "费用 · 用量"),
-                    isExpanded: Binding(
-                        get: { AppSettings.shared.menuBarCostExpanded },
-                        set: { AppSettings.shared.menuBarCostExpanded = $0 }
-                    ),
-                    collapsedSummary: costCollapsedSummary(rows),
-                    summaryColor: Color(red: 0.96, green: 0.55, blue: 0.18)
-                )
-
-                if expanded {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(rows) { row in
-                            costSourceRow(row)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
-                }
-            }
-        }
-    }
-
-    /// 收起时的摘要：各工具今日 / 本月费用合计。
-    private func costCollapsedSummary(_ rows: [CostSourceRow]) -> String {
-        let today = rows.reduce(0) { $0 + ($1.summary.today?.usd ?? 0) }
-        let month = rows.reduce(0) { $0 + ($1.summary.month?.usd ?? 0) }
-        return L(
-            "Today \(formatCostCompact(today)) · Month \(formatCostCompact(month))",
-            "今日 \(formatCostCompact(today)) · 本月 \(formatCostCompact(month))"
-        )
-    }
-
-    /// 一个本地 cost 工具的费用/用量行（数据驱动，新增工具时只需补 descriptor）。
-    struct CostSourceRow: Identifiable {
+    private struct Row: Identifiable {
         let id: String
-        let label: String
-        let iconAsset: String
-        let tint: Color
+        let title: String
+        let icon: String
         let summary: CostSummary
     }
 
-    /// 各工具的展示描述：provider id → 品牌名 / 图标 / 配色。
-    private static let costSourceDescriptors: [(providerId: String, label: String, iconAsset: String, tint: Color)] = [
-        ("claude", "Claude", "claude", Color(red: 0.85, green: 0.45, blue: 0.25)),
-        ("codex-cost", "Codex", "codex", Color(red: 0.40, green: 0.52, blue: 0.92)),
-        ("opencode", "OpenCode", "opencode", Color(red: 0.18, green: 0.83, blue: 0.75)),
-        ("antigravity-cost", "Antigravity", "antigravity", Color(red: 0.20, green: 0.75, blue: 0.95))
-    ]
+    private static let sources = [("claude", "Claude", "claude"), ("codex-cost", "Codex", "codex"),
+                                  ("opencode", "OpenCode", "opencode"), ("antigravity-cost", "Antigravity", "antigravity")]
 
-    /// 有费用/用量数据的本地 cost 工具及其 costSummary。
-    /// 用 cost provider 而非代理节点判定，故仅有非代理用量（无代理节点）也会展示。
-    var costSourceRows: [CostSourceRow] {
-        let providers = appState.localCostProviders(from: refreshCoordinator.providers)
-        let hiddenIds = AgentVisibility.hiddenCostProviderIds(hidden: AppSettings.shared.hiddenStatisticsSections)
-        return Self.costSourceDescriptors.compactMap { descriptor in
-            guard !hiddenIds.contains(descriptor.providerId) else { return nil }
-            guard let summary = providers.first(where: { $0.baseProviderId == descriptor.providerId })?.costSummary else {
-                return nil
+    var body: some View {
+        let rows = rows
+        if !rows.isEmpty {
+            VStack(spacing: 0) {
+                Button { withAnimation(.easeOut(duration: 0.16)) { settings.menuBarCostExpanded.toggle() } } label: { summary(rows) }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(settings.menuBarCostExpanded ? L("Expanded", "已展开") : L("Collapsed", "已收起"))
+                if settings.menuBarCostExpanded { table(rows) }
             }
-            return CostSourceRow(
-                id: descriptor.providerId,
-                label: descriptor.label,
-                iconAsset: descriptor.iconAsset,
-                tint: descriptor.tint,
-                summary: summary
-            )
+            .padding(.horizontal, 6)
+            .overlay(alignment: .top) { Divider().padding(.horizontal, 16) }
         }
     }
 
-    private func costSourceRow(_ row: CostSourceRow) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                ProviderIconView(row.iconAsset, size: 14)
-                Text(row.label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .lineLimit(1)
-            }
+    private func summary(_ rows: [Row]) -> some View {
+        HStack(spacing: 10) {
+            Text(L("Today", "今天")).font(AppFont.note).foregroundStyle(.secondary)
+            Text(formatCurrencyCompact(rows.reduce(0) { $0 + ($1.summary.today?.usd ?? 0) })).font(AppFont.number(14))
+            Text(L("Month ", "本月 ") + formatCurrencyCompact(rows.reduce(0) { $0 + ($1.summary.month?.usd ?? 0) }))
+                .font(AppFont.note).monospacedDigit().foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            MiniBars(values: recentDays(rows), highlight: AppAccent.control(scheme)).frame(width: 78, height: 20)
+        }
+        .lineLimit(1).padding(.horizontal, 10).frame(height: 44)
+        .background(Color.primary.opacity(hovered ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .contentShape(Rectangle()).onHover { hovered = $0 }
+    }
 
-            // 今日 / 本月 / 总计：三枚等宽胶囊卡片，各工具上下对齐。
-            HStack(spacing: 6) {
-                metricChip(L("Today", "今日"), cost: row.summary.today?.usd, tokens: row.summary.today?.tokens, tint: row.tint)
-                metricChip(L("Month", "本月"), cost: row.summary.month?.usd, tokens: row.summary.month?.tokens, tint: row.tint)
-                metricChip(L("Total", "总计"), cost: row.summary.overall?.usd, tokens: row.summary.overall?.tokens, tint: row.tint)
+    private func table(_ rows: [Row]) -> some View {
+        Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 7) {
+            GridRow {
+                Button(L("Open Usage Stats", "打开用量统计"), action: openStats).buttonStyle(.plain).foregroundStyle(AppAccent.control(scheme)).gridColumnAlignment(.leading)
+                Text(L("Today", "今天")); Text(L("Month", "本月")); Text(L("Month tokens", "本月 Tokens"))
             }
+            .font(AppFont.tick).foregroundStyle(.secondary)
+            ForEach(rows) { row in
+                GridRow {
+                    HStack(spacing: 7) { ProviderIconView(row.icon, size: 14); Text(row.title).font(AppFont.note).lineLimit(1) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(formatCurrencyCompact(row.summary.today?.usd ?? 0)).font(AppFont.number(12))
+                    Text(formatCurrencyCompact(row.summary.month?.usd ?? 0)).font(AppFont.number(12))
+                    Text(row.summary.month?.tokens.flatMap { $0 > 0 ? formatCompactNumber(Double($0)) : nil } ?? "—")
+                        .font(AppFont.number(12, weight: .medium)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 11)
+    }
+
+    private var rows: [Row] {
+        let hidden = AgentVisibility.hiddenCostProviderIds(hidden: settings.hiddenStatisticsSections)
+        let providers = AppState.shared.localCostProviders(from: refresh.providers)
+        return Self.sources.compactMap { id, title, icon in
+            guard !hidden.contains(id), let summary = providers.first(where: { $0.baseProviderId == id })?.costSummary else { return nil }
+            return Row(id: id, title: title, icon: icon, summary: summary)
         }
     }
 
-    /// 单个周期的指标胶囊：内联「标签 · 费用(橙) · 用量」，等宽自适应、不换行不裁切。
-    private func metricChip(_ label: String, cost: Double?, tokens: Int?, tint: Color) -> some View {
-        HStack(spacing: 4) {
-            Text(label)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-            Text(formatCostCompact(cost ?? 0))
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(tint)
-            Text("·")
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-            Text((tokens ?? 0) > 0 ? formatCompactNumber(Double(tokens ?? 0)) : "—")
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
+    private func recentDays(_ rows: [Row]) -> [Double] {
+        let days = (0..<14).reversed().map { DateFormat.string(from: Date().addingTimeInterval(-Double($0) * 86_400), format: "yyyy-MM-dd") }
+        var totals: [String: Double] = [:]
+        for point in rows.flatMap({ $0.summary.timeline?.daily.suffix(20) ?? [] }) { totals[String(point.bucket.prefix(10)), default: 0] += point.usd }
+        return days.map { totals[$0] ?? 0 }
+    }
+}
+
+/// 很小的柱状走势，最后一根是今天。一次画完，不为每根柱子建视图。
+struct MiniBars: View {
+    let values: [Double]
+    let highlight: Color
+
+    var body: some View {
+        Canvas { context, size in
+            guard let peak = values.max(), peak > 0 else { return }
+            let gap: CGFloat = 2, width = (size.width - gap * CGFloat(values.count - 1)) / CGFloat(values.count)
+            for (index, value) in values.enumerated() {
+                let height = max(1.5, size.height * value / peak)
+                let bar = Path(roundedRect: CGRect(x: CGFloat(index) * (width + gap), y: size.height - height, width: width, height: height), cornerRadius: 1)
+                context.fill(bar, with: .color(index == values.count - 1 ? highlight : .secondary.opacity(0.45)))
+            }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 5)
-        .padding(.horizontal, 7)
-        .background(
-            Capsule(style: .continuous)
-                .fill(tint.opacity(0.10))
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(tint.opacity(0.18), lineWidth: 0.5)
-        )
+        .accessibilityHidden(true)
     }
 }

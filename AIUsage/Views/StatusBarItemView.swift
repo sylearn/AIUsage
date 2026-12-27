@@ -61,7 +61,8 @@ private struct StatusBarMetrics {
                 all.append(StatusBarMetricItem(
                     id: entry.id,
                     providerId: group.providerId,
-                    kind: .quota(quota, stale: appState.refreshCoordinator.isQuotaStale(provider)),
+                    kind: .quota(quota, stale: appState.refreshCoordinator.isQuotaStale(provider),
+                                 level: AccountsModel.level(of: provider, observedAt: appState.refreshCoordinator.accountRefreshDate(for: provider))),
                     icon: nil
                 ))
             }
@@ -273,33 +274,28 @@ private struct StatusBarMetricItem: Equatable {
     var continuesGroup = false
 
     enum Kind: Equatable {
-        case quota(Double, stale: Bool)
+        case quota(Double, stale: Bool, level: QuotaPace.Level)
         case cost(String)
         case tokens(String)
         case speed(String)
 
         var sortQuota: Double {
-            guard case let .quota(value, stale) = self else { return .infinity }
+            guard case let .quota(value, stale, _) = self else { return .infinity }
             return stale ? 101 + value : value
         }
 
         var text: String {
             switch self {
-            case .quota(let percent, let stale): return (stale ? "≈" : "") + "\(Int(percent))%"
+            case .quota(let percent, let stale, _): return (stale ? "≈" : "") + "\(Int(percent))%"
             case .cost(let text), .tokens(let text), .speed(let text): return text
             }
         }
 
         var color: Color {
             switch self {
-            case .quota(let percent, let stale):
-                if stale { return .secondary }
-                if percent >= 70 { return Color(red: 0.15, green: 0.78, blue: 0.40) }
-                if percent >= 35 { return Color(red: 0.96, green: 0.64, blue: 0.18) }
-                return Color(red: 0.92, green: 0.25, blue: 0.28)
-            case .cost: return .orange
-            case .tokens: return .purple
-            case .speed: return .teal
+            // 平时和系统图标一个颜色，只有用得太快时才变色。
+            case .quota(_, let stale, let level): return stale ? .secondary : level.textColor
+            case .cost, .tokens, .speed: return .primary
             }
         }
     }

@@ -412,6 +412,8 @@ struct QuotaWindow: Identifiable, Codable, Sendable {
     let value: String
     let note: String
     let resetAt: String?
+    /// 窗口总时长（秒）。由英文窗口名推出，必须在本地化之前算好；不知道时为 nil。
+    var duration: Double? = nil
     
     var id: String { label }
     

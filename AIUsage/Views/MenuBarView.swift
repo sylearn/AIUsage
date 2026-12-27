@@ -1,387 +1,245 @@
-import SwiftUI
 import QuotaBackend
+import SwiftUI
 
-// MARK: - Menu Bar View (Main Container)
-// Redesigned popover inspired by Quotio: status header, summary stats, multi-window quota bars, cost card, action footer.
-// 轨道切换器 / 费用追踪 / 账号行 / 共享工具分别拆到 MenuBarView+*.swift、MenuBar*.swift。
+// MARK: - Menu Bar Panel
+// 菜单栏弹出面板。根视图只管开合，不订阅刷新和请求日志；各区块自己订阅需要的数据，
+// 这样来一条请求日志不会让整个面板重算。宿主是 transient NSPopover，不要在里面再弹系统 popover。
+
+nonisolated enum MenuBarClient: String, CaseIterable, Identifiable, Sendable {
+    case codex, claude, opencode, harness
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .codex: "Codex"
+        case .claude: "Claude"
+        case .opencode: "OpenCode"
+        case .harness: "Harness"
+        }
+    }
+    var icon: String { self == .harness ? "dsh" : rawValue }
+    var section: AppSection {
+        switch self {
+        case .codex: .codexProxyManagement
+        case .claude: .proxyManagement
+        case .opencode: .opencodeManagement
+        case .harness: .harnessManagement
+        }
+    }
+}
 
 struct MenuBarView: View {
-    @EnvironmentObject var appState: AppState
-    @EnvironmentObject var refreshCoordinator: ProviderRefreshCoordinator
-    @ObservedObject var proxyVM = ProxyViewModel.shared
-    @ObservedObject var openCodeStore = OpenCodeNodeStore.shared
-    // 三条全局代理轨道各自独立观察：菜单栏切换器、Codex 账号行托管态都需要按轨实时反映。
-    @ObservedObject var globalCodex = GlobalProxyManager.codex
-    @ObservedObject var globalClaude = GlobalProxyManager.claude
-    @ObservedObject var globalOpenCode = GlobalProxyManager.opencode
+    static let width: CGFloat = 372
     @ObservedObject private var settings = AppSettings.shared
-    @State private var activationMessage: String?
-    @State private var activationSuccess = true
-    // 当前展开的轨道面板（自定义内嵌覆盖层，取代原生 Menu 下拉）。nil = 全部收起。
-    @State var openPanelTrack: GlobalProxyTrack?
+    @State var client: MenuBarClient?
+    @State private var toast: MenuBarToast?
+
+    private var clients: [MenuBarClient] {
+        MenuBarClient.allCases.filter { client in
+            !settings.hiddenSidebarSections.contains(client.section.rawValue)
+                && (client != .harness || FileManager.default.fileExists(atPath: HarnessHome.path))
+        }
+    }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            VStack(spacing: 0) {
-                menuBarHeader
-                Divider()
-                if settings.privacyMode {
-                    ScrollView { PrivateQuotaList() }.frame(maxHeight: 440)
-                } else {
-                    controlDeck
-                    Divider()
-                    quotaSection
-                }
-                costTrackingSection
-                if !settings.privacyMode {
-                    MenuBarRecentSessionsSection { openMainWindow(section: .sessions) }
-                }
-                Divider()
-                menuBarFooter
-            }
-            if !settings.privacyMode, let track = openPanelTrack, isMenuBarTrackVisible(track) {
-                trackPanelOverlay(track: track)
-            }
-        }
-        .frame(width: 420)
-        .background(VisualEffectBlur())
-    }
-
-    // 轨道顺序与侧边栏一致：Codex → OpenCode → Claude Code。被侧边栏隐藏的 agent 同步隐藏其切换器。
-    private var controlDeck: some View {
-        let hidden = settings.hiddenSidebarSections
-        return HStack(spacing: 0) {
-            compactAccountsBadge
-                .frame(maxWidth: .infinity)
-            if AgentVisibility.isVisible(.codex, hidden: hidden) {
-                proxyTrackSwitcher(family: .codex)
-                    .frame(maxWidth: .infinity)
-            }
-            if AgentVisibility.isVisible(.opencode, hidden: hidden) {
-                openCodeTrackSwitcher()
-                    .frame(maxWidth: .infinity)
-            }
-            if AgentVisibility.isVisible(.claude, hidden: hidden) {
-                proxyTrackSwitcher(family: .claude)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-    }
-
-    // MARK: - Header
-
-    private var overallStatus: OverallHealthStatus {
-        let hidden = settings.hiddenSidebarSections
-        let groups = visibleQuotaProviderGroups
-        let providers = refreshCoordinator.providers.filter {
-            !AgentVisibility.isProviderHidden($0.baseProviderId, hidden: hidden)
-        }
-        let hasCritical = providers.contains { $0.status == .error }
-        let hasWarning = providers.contains {
-            ($0.remainingPercent ?? 100) < 35 ||
-                ($0.remainingPercent != nil && refreshCoordinator.isQuotaStale($0))
-        }
-        if hasCritical { return .critical }
-        if hasWarning { return .warning }
-        if groups.isEmpty && !refreshCoordinator.isLoading { return .idle }
-        return .healthy
-    }
-
-    private var menuBarHeader: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 24, height: 24)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
-
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text("AIUsage")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-
-                        Circle()
-                            .fill(overallStatus.color)
-                            .frame(width: 7, height: 7)
-                    }
-
-                    if let lastRefresh = refreshCoordinator.lastRefreshTime {
-                        RefreshableTimeView(
-                            date: lastRefresh,
-                            language: appState.language,
-                            font: .system(size: 10),
-                            foregroundStyle: .secondary
-                        )
-                    } else {
-                        Text(L("Not refreshed yet", "尚未刷新"))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            Spacer()
-
-            Button {
-                openPanelTrack = nil
-                activationMessage = nil
-                settings.privacyMode.toggle()
-            } label: {
-                Image(systemName: settings.privacyMode ? "eye.slash.fill" : "eye")
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain)
-            .help(settings.privacyMode ? L("Exit privacy mode", "退出隐私模式") : L("Privacy mode", "隐私模式"))
-
-            Button {
-                refreshCoordinator.refreshAllProviders()
-            } label: {
-                Group {
-                    if refreshCoordinator.isAnyRefreshInProgress {
-                        SmallProgressView().frame(width: 14, height: 14)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                }
-                .frame(width: 28, height: 28)
-                .background(Color.primary.opacity(0.06))
-                .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .disabled(refreshCoordinator.isAnyRefreshInProgress)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-    }
-
-    // MARK: - Compact Badges
-
-    private var compactAccountsBadge: some View {
-        let groups = visibleQuotaProviderGroups
-        let totalAccounts = groups.reduce(0) { $0 + $1.accounts.count }
-        let connectedAccounts = groups.reduce(0) { $0 + $1.connectedCount }
-
-        let iconColor: Color = connectedAccounts == totalAccounts && totalAccounts > 0
-            ? Color(red: 0.15, green: 0.78, blue: 0.40)
-            : connectedAccounts > 0 ? .orange : .secondary
-
-        return HStack(spacing: 4) {
-            Image(systemName: "person.2.fill")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(iconColor)
-            Text("\(connectedAccounts)/\(totalAccounts)")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(connectedAccounts > 0 ? .primary : .secondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05)))
-    }
-
-    private var quotaProviderGroups: [ProviderAccountGroup] { visibleQuotaProviderGroups }
-
-    private var visibleQuotaProviderGroups: [ProviderAccountGroup] {
-        let hidden = settings.hiddenSidebarSections
-        return appState.providerAccountGroups.filter { group in
-            !AgentVisibility.isProviderHidden(group.providerId, hidden: hidden)
-                && group.accounts.contains {
-                    AgentVisibility.isQuotaAccount(
-                        providerId: group.providerId,
-                        category: $0.liveProvider?.category
-                    )
-                }
-        }
-    }
-
-    private func isMenuBarTrackVisible(_ track: GlobalProxyTrack) -> Bool {
-        let hidden = settings.hiddenSidebarSections
-        switch track {
-        case .codex: return AgentVisibility.isVisible(.codex, hidden: hidden)
-        case .opencode: return AgentVisibility.isVisible(.opencode, hidden: hidden)
-        case .claude, .desktop, .science: return AgentVisibility.isVisible(.claude, hidden: hidden)
-        }
-    }
-
-    // MARK: - Content
-
-    /// 账号额度区（可折叠，状态记住）。收起时只留标题行与「最低剩余」摘要。
-    private var quotaSection: some View {
         VStack(spacing: 0) {
-            if !quotaProviderGroups.isEmpty {
-                MenuBarCollapsibleHeader(
-                    title: L("Account Quota", "账号额度"),
-                    isExpanded: $settings.menuBarUsageExpanded,
-                    collapsedSummary: quotaCollapsedSummary?.text,
-                    summaryColor: quotaCollapsedSummary?.color ?? .secondary
-                )
-            }
-            if settings.menuBarUsageExpanded || quotaProviderGroups.isEmpty {
-                menuBarContent
-            }
-        }
-    }
-
-    /// 收起时的摘要：可见服务里剩余额度最低的一项。
-    private var quotaCollapsedSummary: (text: String, color: Color)? {
-        let hidden = settings.hiddenSidebarSections
-        let lowest = refreshCoordinator.providers
-            .filter { !AgentVisibility.isProviderHidden($0.baseProviderId, hidden: hidden) }
-            .filter { !refreshCoordinator.isQuotaStale($0) }
-            .compactMap(\.remainingPercent)
-            .min()
-        guard let lowest else { return nil }
-        let percent = Int(lowest.rounded())
-        return (L("Lowest \(percent)% left", "最低剩余 \(percent)%"), MenuBarHelpers.quotaColor(lowest))
-    }
-
-    private var menuBarContent: some View {
-        Group {
-            if refreshCoordinator.isLoading && refreshCoordinator.providers.isEmpty {
-                VStack(spacing: 12) {
-                    SmallProgressView().frame(width: 20, height: 20)
-                    Text(L("Loading...", "加载中..."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 150)
-            } else if quotaProviderGroups.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "tray")
-                        .font(.system(size: 28))
-                        .foregroundStyle(.tertiary)
-                    Text(L("No providers", "暂无服务"))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 150)
+            if settings.privacyMode {
+                PrivateQuotaList().padding(.top, 8)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(quotaProviderGroups) { group in
-                            MenuBarProviderSection(
-                                group: group,
-                                codexProxyActive: proxyVM.activatedId(isCodex: true) != nil,
-                                codexGlobalProxyManaged: globalCodex.isEnabled,
-                                activationMessage: $activationMessage,
-                                activationSuccess: $activationSuccess
-                            )
-                            .environmentObject(appState)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                }
-                .frame(maxHeight: 600)
-                .overlay(alignment: .bottom) {
-                    if let message = activationMessage {
-                        activationToast(message: message, success: activationSuccess)
-                    }
+                if !clients.isEmpty { MenuBarClientBar(clients: clients, selection: $client) }
+                if let client, clients.contains(client) {
+                    MenuBarClientPanel(client: client) { withAnimation(.easeOut(duration: 0.15)) { self.client = nil } }
+                } else {
+                    MenuBarAccountsSection(toast: $toast, openMain: openMain, openAccount: { id in
+                        AccountsModel.shared.revealID = id
+                        openMain(.providerAccounts)
+                    })
+                    MenuBarCostSection { openMain(.costTracking) }
+                    MenuBarRecentSessionsSection { openMain(.sessions) }
                 }
             }
+            MenuBarFooter(openMain: { openMain(.dashboard) }, openSettings: { openMain(.settings) }) { client = nil }
         }
+        .frame(width: Self.width)
+        .overlay(alignment: .bottom) { if let toast { MenuBarToastView(toast: toast).padding(.bottom, 52) } }
+        .animation(.spring(response: 0.3, dampingFraction: 0.86), value: toast)
+        .background(VisualEffectBlur())
+        .onExitCommand { if client == nil { (NSApp.delegate as? AppDelegate)?.closePopover() } else { client = nil } }
     }
 
-    private func activationToast(message: String, success: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(success ? .green : .red)
-                .font(.system(size: 12))
-            Text(message)
-                .font(.system(size: 11))
-                .lineLimit(1)
+    private func openMain(_ section: AppSection) {
+        if let delegate = NSApp.delegate as? AppDelegate {
+            delegate.revealMainWindow(section: section)
+        } else {
+            AppState.shared.presentMainWindow(section: section)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
-        .padding(.bottom, 8)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                withAnimation(.easeOut(duration: 0.3)) {
-                    activationMessage = nil
+    }
+}
+
+/// 高度跟着内容走，超过上限才滚动。
+struct FittingScrollView<Content: View>: View {
+    let maxHeight: CGFloat
+    @ViewBuilder let content: () -> Content
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(max(height, 1), maxHeight))
+    }
+}
+
+// MARK: - Client bar
+
+/// 顶部一排客户端：各自正在用谁。点开当场换。
+private struct MenuBarClientBar: View {
+    let clients: [MenuBarClient]
+    @Binding var selection: MenuBarClient?
+    @ObservedObject private var proxyVM = ProxyViewModel.shared
+    @ObservedObject private var openCode = OpenCodeNodeStore.shared
+    @ObservedObject private var globalCodex = GlobalProxyManager.codex
+    @ObservedObject private var globalClaude = GlobalProxyManager.claude
+    @ObservedObject private var globalOpenCode = GlobalProxyManager.opencode
+    @ObservedObject private var accounts = AccountsModel.shared
+    @State private var harness = HarnessRoute()
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(clients.enumerated()), id: \.element) { index, client in button(client, index: index) }
+        }
+        .padding(3)
+        .background(Color.primary.opacity(scheme == .dark ? 0.06 : 0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
+        .onAppear { harness = HarnessRoute.current() }
+        .onChange(of: selection) { harness = HarnessRoute.current() }
+    }
+
+    private func button(_ client: MenuBarClient, index: Int) -> some View {
+        let route = route(client), selected = selection == client
+        return Button { withAnimation(.easeOut(duration: 0.15)) { selection = selected ? nil : client } } label: {
+            VStack(spacing: 3) {
+                ProviderIconView(client.icon, size: 18).opacity(route.name == nil ? 0.55 : 1)
+                Text(route.name ?? client.title)
+                    .font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(route.isShort ? AppSignal.short : route.name == nil ? .secondary : .primary)
+            }
+            .frame(maxWidth: .infinity).padding(.horizontal, 4).padding(.top, 8).padding(.bottom, 7)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.9))
+                        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.1), radius: 1.5, y: 1)
                 }
             }
-        }
-    }
-
-    // MARK: - Footer
-
-    private var menuBarFooter: some View {
-        HStack(spacing: 6) {
-            footerButton(L("Open AIUsage", "打开 AIUsage"), shortcut: "⌘O") {
-                openMainWindow(section: .dashboard)
-            }
-
-            Spacer()
-
-            footerButton(L("Refresh", "刷新"), shortcut: "⌘R") {
-                refreshCoordinator.refreshAllProviders()
-            }
-
-            footerButton(L("Quit", "退出"), shortcut: "⌘Q") {
-                NSApplication.shared.terminate(nil)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-    }
-
-    private func footerButton(_ title: String, shortcut: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                Text(shortcut)
-                    .font(.system(size: 9, weight: .regular, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering in
-            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
+        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+        .help("\(client.title) · \(route.name ?? L("not managed by AIUsage", "没有由 AIUsage 接管"))  ⌘\(index + 1)")
+        .accessibilityLabel(client.title).accessibilityValue(route.name ?? L("Off", "未启用"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func openMainWindow(section: AppSection) {
-        if let appDelegate = NSApp.delegate as? AppDelegate {
-            appDelegate.revealMainWindow(section: section)
-        } else {
-            appState.presentMainWindow(section: section)
-        }
-    }
-
-    func formatCostCompact(_ usd: Double) -> String { MenuBarHelpers.formatCostCompact(usd) }
-}
-
-// MARK: - Overall Health Status
-
-private enum OverallHealthStatus {
-    case healthy, warning, critical, idle
-
-    var color: Color {
-        switch self {
-        case .healthy: return .green
-        case .warning: return .orange
-        case .critical: return .red
-        case .idle: return .gray
+    private func route(_ client: MenuBarClient) -> (name: String?, isShort: Bool) {
+        switch client {
+        case .codex:
+            if globalCodex.isEnabled { return (globalCodex.node(for: globalCodex.activeNodeId)?.name ?? L("Global", "全局代理"), false) }
+            if let id = proxyVM.activatedId(isCodex: true) { return (proxyVM.configurations.first { $0.id == id }?.name, false) }
+            let active = accounts.groups.first { $0.providerId == "codex" }?.accounts.first(where: \.isActive)
+            return (active?.name, active?.health == .short)
+        case .claude:
+            if globalClaude.isEnabled { return (globalClaude.node(for: globalClaude.activeNodeId)?.name ?? L("Gateway", "网关"), false) }
+            return (nil, false)
+        case .opencode:
+            if globalOpenCode.isEnabled { return (globalOpenCode.node(for: globalOpenCode.activeNodeId)?.name ?? L("Global", "全局代理"), false) }
+            return (openCode.activeNode?.displayName, false)
+        case .harness:
+            return (harness.name, false)
         }
     }
 }
 
-#Preview {
-    MenuBarView()
-        .environmentObject(AppState.shared)
-        .environmentObject(ProviderRefreshCoordinator.shared)
-        .environmentObject(ProviderActivationManager.shared)
+// MARK: - Footer
+
+private struct MenuBarFooter: View {
+    let openMain: () -> Void
+    let openSettings: () -> Void
+    let resetPanel: () -> Void
+    @ObservedObject private var settings = AppSettings.shared
+    @ObservedObject private var refresh = ProviderRefreshCoordinator.shared
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Group {
+                Button { refresh.refreshAllProviders() } label: {
+                    if refresh.isAnyRefreshInProgress { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(refresh.isAnyRefreshInProgress)
+                .help(refreshHelp).accessibilityLabel(L("Refresh all", "全部刷新"))
+                Button { resetPanel(); settings.privacyMode.toggle() } label: { Image(systemName: settings.privacyMode ? "eye.slash.fill" : "eye") }
+                    .help(settings.privacyMode ? L("Exit privacy mode", "退出隐私模式") : L("Privacy mode", "隐私模式"))
+                    .accessibilityLabel(L("Privacy mode", "隐私模式"))
+                Button(action: openSettings) { Image(systemName: "gearshape") }
+                    .keyboardShortcut(",", modifiers: .command)
+                    .help(L("Settings", "设置") + "  ⌘,").accessibilityLabel(L("Settings", "设置"))
+                Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
+                    .keyboardShortcut("q", modifiers: .command)
+                    .help(L("Quit AIUsage", "退出 AIUsage") + "  ⌘Q").accessibilityLabel(L("Quit AIUsage", "退出 AIUsage"))
+            }
+            .buttonStyle(AppButtonStyle(kind: .quiet, isCompact: true))
+            Spacer(minLength: 8)
+            Button(L("Open AIUsage", "打开 AIUsage"), action: openMain)
+                .buttonStyle(AppButtonStyle(kind: .quiet, isCompact: true))
+                .keyboardShortcut("o", modifiers: .command)
+                .help(L("Open the main window", "打开主窗口") + "  ⌘O")
+        }
+        .padding(.horizontal, 8).frame(height: 42)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    private var refreshHelp: String {
+        let last = refresh.lastRefreshTime.map { formatRelativeRefreshTime($0, language: settings.language) }
+        return [L("Refresh all", "全部刷新") + "  ⌘R", last.map { L("Last refresh: \($0)", "上次刷新：\($0)") }].compactMap { $0 }.joined(separator: "\n")
+    }
+}
+
+// MARK: - Toast
+
+struct MenuBarToast: Equatable {
+    let id = UUID()
+    let message: String
+    let isError: Bool
+    /// 切换后可以撤销到的账号。
+    var undoID: String?
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
+private struct MenuBarToastView: View {
+    let toast: MenuBarToast
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(toast.isError ? AppSignal.short : AppSignal.good)
+            Text(toast.message).font(AppFont.note).lineLimit(2)
+            if let undo = toast.undoID {
+                Button(L("Undo", "撤销")) { NotificationCenter.default.post(name: .menuBarUndoSwitch, object: undo) }
+                    .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppAccent.control(scheme))
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(AppSurface.floatingPanel(scheme), in: RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous).strokeBorder(AppStroke.card(scheme)))
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
+        .padding(.horizontal, 14)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+extension Notification.Name {
+    static let menuBarUndoSwitch = Notification.Name("menuBarUndoSwitch")
 }

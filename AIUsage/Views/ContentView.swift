@@ -186,7 +186,7 @@ struct ContentView: View {
                     SessionCenterView()
                         .navigationTitle(L("Sessions", "会话", key: "nav.sessions"))
                 case .providerAccounts:
-                    ProvidersView(category: .accounts)
+                    SubscriptionsView()
                         .navigationTitle(L("Subscriptions", "订阅账号"))
                 case .subscriptionGateway:
                     SubscriptionGatewayView()

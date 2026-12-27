@@ -89,6 +89,17 @@ struct NodeBalanceMenu: View {
 
 @MainActor
 enum NodeBalancePresentation {
+    /// 只有金额，不带「账号余额」等说明。
+    static func money(_ amount: APIKeyBalanceAmount) -> String {
+        guard let value = amount.remaining else { return "—" }
+        let number = value.formatted(.number.precision(.fractionLength(0...2)))
+        switch amount.currency {
+        case "USD": return "$" + number
+        case "CNY": return "¥" + number
+        default: return number
+        }
+    }
+
     static func text(_ amount: APIKeyBalanceAmount) -> String {
         if amount.uncapped { return L("Key uncapped", "Key 未设限") }
         guard let value = amount.remaining else { return "" }

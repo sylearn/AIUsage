@@ -356,9 +356,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
+    func closePopover() { popover?.performClose(nil) }
+
     func showPopover() {
         let popover = NSPopover()
-        popover.contentSize = NSSize(width: 420, height: 700)
+        popover.contentSize = NSSize(width: MenuBarView.width, height: 620)
         popover.behavior = .transient
         popover.animates = true
         popover.delegate = self

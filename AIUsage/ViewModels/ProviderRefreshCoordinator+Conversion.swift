@@ -42,7 +42,7 @@ extension ProviderRefreshCoordinator {
             workspaceUserId: s.workspaceUserId,
             headline: Headline(eyebrow: s.headline.eyebrow, primary: s.headline.primary, secondary: s.headline.secondary, supporting: s.headline.supporting),
             metrics: s.metrics.map { Metric(label: $0.label, value: $0.value, note: $0.note) },
-            windows: s.windows.map { QuotaWindow(label: $0.label, remainingPercent: $0.remainingPercent, usedPercent: $0.usedPercent, value: $0.value, note: $0.note, resetAt: $0.resetAt) },
+            windows: s.windows.map { QuotaWindow(label: $0.label, remainingPercent: $0.remainingPercent, usedPercent: $0.usedPercent, value: $0.value, note: $0.note, resetAt: $0.resetAt, duration: QuotaPace.duration(windowLabel: $0.label)) },
             remainingPercent: s.remainingPercent,
             nextResetAt: s.nextResetAt,
             nextResetLabel: s.nextResetLabel,
@@ -149,7 +149,8 @@ extension ProviderRefreshCoordinator {
                     usedPercent: $0.usedPercent,
                     value: localizedDynamicText($0.value, language),
                     note: localizedDynamicText($0.note, language),
-                    resetAt: $0.resetAt
+                    resetAt: $0.resetAt,
+                    duration: $0.duration ?? QuotaPace.duration(windowLabel: $0.label)
                 )
             },
             remainingPercent: provider.remainingPercent,

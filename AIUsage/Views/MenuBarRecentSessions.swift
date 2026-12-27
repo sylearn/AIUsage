@@ -14,12 +14,12 @@ struct MenuBarRecentSessionsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Divider()
+            Divider().padding(.horizontal, 16)
             header
             if settings.menuBarRecentSessionsExpanded {
                 rows
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 6)
             }
         }
         .onAppear { store.beginObserving() }
@@ -32,13 +32,11 @@ struct MenuBarRecentSessionsSection: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) { settings.menuBarRecentSessionsExpanded.toggle() }
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .rotationEffect(.degrees(settings.menuBarRecentSessionsExpanded ? 90 : 0))
-                        .foregroundStyle(.tertiary)
+                HStack(spacing: 7) {
                     Text(L("Recent Sessions", "最近会话", key: "menubar.recent_sessions"))
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(settings.menuBarRecentSessionsExpanded ? 0 : -90))
                 }
                 .contentShape(Rectangle())
             }
@@ -46,8 +44,8 @@ struct MenuBarRecentSessionsSection: View {
             Spacer()
             if let flash = store.flash {
                 Text(flash.message)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(flash.kind == .error ? Color.orange : Color.green)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(flash.kind == .error ? AppSignal.fast : AppSignal.good)
                     .lineLimit(1)
                     .transition(.opacity)
             } else {
@@ -60,7 +58,7 @@ struct MenuBarRecentSessionsSection: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
+        .frame(height: 32)
     }
 
     @ViewBuilder
@@ -110,10 +108,10 @@ private struct MenuBarSessionRow: View {
         HStack(spacing: 6) {
             Button(action: open) {
                 HStack(spacing: 9) {
-                    ProviderIconView(session.tool.rawValue, size: 18)
+                    ProviderIconView(session.tool.rawValue, size: 14)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(session.title)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         HStack(spacing: 4) {
@@ -126,7 +124,7 @@ private struct MenuBarSessionRow: View {
                             Text([session.projectName, SessionDateText.short(session.updatedAt)]
                                 .compactMap { $0 }.joined(separator: " · "))
                         }
-                        .font(.system(size: 10.5))
+                        .font(AppFont.tick)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     }
@@ -153,9 +151,9 @@ private struct MenuBarSessionRow: View {
                   : SessionReaderView.blockerText(session.resumeBlocker))
             .accessibilityLabel(resumeLabel)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(hovering ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .padding(.horizontal, 10)
+        .frame(height: 42)
+        .background(hovering ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onHover { hovering = $0 }
     }
 }

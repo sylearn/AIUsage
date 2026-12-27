@@ -204,7 +204,7 @@ func formatCurrencyCompact(_ usd: Double) -> String {
     if value <= 0 { return "\(symbol)0" }
     if value < 1 { return String(format: "\(symbol)%.2f", value) }
     if value < 100 { return String(format: "\(symbol)%.1f", value) }
-    return String(format: "\(symbol)%.0f", value)
+    return symbol + Int(value.rounded()).formatted(.number.locale(Locale(identifier: "en_US")))
 }
 
 extension Int {

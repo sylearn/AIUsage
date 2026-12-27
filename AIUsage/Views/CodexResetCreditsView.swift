@@ -28,22 +28,16 @@ struct CodexCreditsBalanceView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "creditcard")
-                .font(.system(size: 11, weight: .medium))
-                .accessibilityHidden(true)
-            Text(L("Credit balance", "积分余额"))
-                .font(.caption)
+        HStack(spacing: 8) {
+            Text(L("Credit balance", "积分余额")).font(AppFont.body)
             Spacer(minLength: 8)
             Text(CodexCreditsText.full(value))
-                .font(.caption.weight(.semibold))
-                .monospacedDigit()
+                .font(AppFont.number())
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .foregroundStyle(AppContent.secondary(colorScheme))
-        .padding(.horizontal, 8)
-        .frame(height: 22)
+        .foregroundStyle(AppContent.primary(colorScheme))
+        .frame(height: 36)
         .accessibilityElement(children: .combine)
         .help(L("The provider may report only availability, without a numeric balance. Missing data is not zero. Credits are separate from reset cards.",
                 "上游可能只返回可用标记，不提供具体积分数；缺失数据不等于零。积分独立于重置卡。"))
@@ -85,28 +79,17 @@ struct CodexResetCreditsEntry: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: "ticket")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(hasCards ? Color.indigo : AppContent.secondary(colorScheme))
-                Text(L("Reset cards", "重置卡"))
-                    .font(.caption.weight(.medium))
+            HStack(spacing: 8) {
+                Text(L("Reset cards", "重置卡")).font(AppFont.body)
                 Spacer(minLength: 8)
-                Text(countText)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(hasCards ? Color.indigo.opacity(0.12) : AppSurface.chip(colorScheme), in: Capsule())
+                Text(countText).font(AppFont.number())
+                    .foregroundStyle(hasCards ? AppContent.primary(colorScheme) : AppContent.tertiary(colorScheme))
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 8, weight: .semibold))
-                    .foregroundStyle(AppContent.tertiary(colorScheme))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isHovered ? AppContent.primary(colorScheme) : AppContent.tertiary(colorScheme))
             }
-            .foregroundStyle(AppContent.secondary(colorScheme))
-            .padding(.horizontal, 8)
-            .frame(height: hasCards ? 26 : 22)
-            .background((hasCards ? Color.indigo : Color.primary).opacity(isHovered ? 0.10 : (hasCards ? 0.065 : 0)),
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .foregroundStyle(AppContent.primary(colorScheme))
+            .frame(height: 36)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -623,85 +606,6 @@ struct CodexSubscriptionBalanceControl: View {
                             fallbackTarget: activeTarget,
                             coordinator: coordinator,
                             refresh: { await refreshAccountUsage(for: activeTarget) }
-                        )
-                    }
-                }
-            } else {
-                Button(L("OK", "确定"), role: .cancel) {}
-            }
-        } message: {
-            Text(quickReset.message)
-        }
-    }
-}
-
-/// 菜单栏复用同一账号状态和消费流程，常规展示不读取重置卡明细。
-struct CodexMenuBarAccountControl<Content: View>: View {
-    let provider: ProviderData
-    let target: CodexResetCreditsCoordinator.Target
-    let pinned: Bool
-    let togglePin: () -> Void
-    let refreshUsage: () async -> Bool
-    @ViewBuilder let content: () -> Content
-    @ObservedObject private var coordinator = CodexResetCreditsCoordinator.shared
-    @StateObject private var quickReset = CodexQuickResetPresenter()
-
-    private var state: CodexResetCreditsCoordinator.State { coordinator.state(for: target) }
-    private var busy: Bool { state.isLoading || state.isConsuming || state.isRefreshing }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            content()
-            HStack(spacing: 10) {
-                CodexAccountBalanceSummary(
-                    provider: provider,
-                    target: target,
-                    onQuickReset: { Task { await quickReset.prepareReset(for: target, coordinator: coordinator) } }
-                )
-                if busy { ProgressView().controlSize(.mini) }
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: 9))
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-        }
-        // 菜单栏宿主是 transient NSPopover，嵌套系统 popover 不可靠；完整卡片明细留在订阅页。
-        .contentShape(Rectangle())
-        .contextMenu {
-            Button {
-                Task { await quickReset.prepareReset(for: target, coordinator: coordinator) }
-            } label: {
-                Label(L("Use earliest-expiring reset card…", "使用最早到期的重置卡…"), systemImage: "ticket")
-            }
-            .disabled(busy || !coordinator.canOperate(target))
-            Button {
-                Task {
-                    await coordinator.retryRefresh(target, refresh: refreshUsage)
-                    quickReset.cancelSelection()
-                    quickReset.message = state.refreshFailed || state.listFailed
-                        ? L("Some account data could not be refreshed. Try again.", "部分账号数据刷新失败，请重试。")
-                        : L("Account quota and reset cards refreshed.", "已刷新此账号的配额和重置卡。")
-                    quickReset.showingAlert = true
-                }
-            } label: {
-                Label(L("Refresh this account", "刷新此账号"), systemImage: "arrow.clockwise")
-            }
-            .disabled(busy || !coordinator.canOperate(target))
-            Divider()
-            Button(action: togglePin) {
-                Label(pinned ? L("Unpin from Menu Bar", "从菜单栏取消固定") : L("Pin to Menu Bar", "固定到菜单栏"),
-                      systemImage: pinned ? "pin.slash" : "pin")
-            }
-        }
-        .alert(quickReset.alertTitle, isPresented: $quickReset.showingAlert) {
-            if quickReset.selectedCard != nil {
-                Button(L("Cancel", "取消"), role: .cancel) { quickReset.cancelSelection() }
-                Button(L("Confirm use", "确认使用")) {
-                    let activeTarget = quickReset.confirmedTarget ?? target
-                    Task {
-                        await quickReset.confirmSelected(
-                            fallbackTarget: activeTarget,
-                            coordinator: coordinator,
-                            refresh: refreshUsage
                         )
                     }
                 }

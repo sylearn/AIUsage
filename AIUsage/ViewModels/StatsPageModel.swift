@@ -64,6 +64,8 @@ nonisolated struct StatsScopeData: Sendable {
     let dataRange: StatsDataAdapter.DataRange
     let allModels: [String]
     let heatmaps: [StatsHeatmapCard]
+    /// 从有记录的第一天到今天，按客户端拆分。
+    let daily: [UsageDay]
 
     static let empty = StatsScopeData(
         overall: StatsPerPeriod { _ in StatsDataAdapter.OverallStats() },
@@ -73,7 +75,8 @@ nonisolated struct StatsScopeData: Sendable {
         trendByTokens: .empty,
         dataRange: .empty,
         allModels: [],
-        heatmaps: []
+        heatmaps: [],
+        daily: []
     )
 }
 
@@ -179,7 +182,11 @@ nonisolated enum StatsPageBuilder {
                 let track = family.supportsTracks ? key.track : .combined
                 return StatsHeatmapCard(family: family, track: track, snapshot: heatmap(family, track))
             }
-            scopes[key] = makeScope(summary: summary, input: input, heatmaps: cards)
+            let timelines = cardFamilies.map { family in
+                let track = family.supportsTracks ? key.track : .combined
+                return (family: family, points: (providersByFamily[family] ?? []).flatMap { $0.costSummary?.filtered(by: track).timeline?.daily ?? [] })
+            }
+            scopes[key] = makeScope(summary: summary, input: input, heatmaps: cards, daily: UsageDays.build(timelines, now: input.now))
         }
 
         let claudeUnverified = (providersByFamily[.claude] ?? [])
@@ -202,7 +209,8 @@ nonisolated enum StatsPageBuilder {
     private static func makeScope(
         summary: CostSummary?,
         input: StatsPageInput,
-        heatmaps: [StatsHeatmapCard]
+        heatmaps: [StatsHeatmapCard],
+        daily: [UsageDay]
     ) -> StatsScopeData {
         let aggregates = StatsPerPeriod { StatsDataAdapter.modelAggregates(from: summary, period: $0) }
         let calendar = Calendar.current
@@ -223,7 +231,8 @@ nonisolated enum StatsPageBuilder {
             trendByTokens: ranking(seriesByModel, byCost: false),
             dataRange: StatsDataAdapter.dataDateRange(from: summary),
             allModels: StatsDataAdapter.allModels(from: summary),
-            heatmaps: heatmaps
+            heatmaps: heatmaps,
+            daily: daily
         )
     }
 

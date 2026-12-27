@@ -36,6 +36,7 @@ RUBY
 MAIN_SOURCE="$PROJECT_DIR/scripts/CodexResetCardsRegression.swift"
 UI_SOURCES=(
   "$PROJECT_DIR/AIUsage/Views/AppSurfaceTokens.swift"
+  "$PROJECT_DIR/AIUsage/Views/AppDesign.swift"
   "$PROJECT_DIR/AIUsage/Views/GatewayChrome.swift"
   "$PROJECT_DIR/AIUsage/Views/CodexResetCreditsView.swift"
 )
