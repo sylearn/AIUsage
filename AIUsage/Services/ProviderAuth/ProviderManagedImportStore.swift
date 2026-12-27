@@ -29,6 +29,9 @@ enum ProviderManagedImportStore {
         return canonicalManagedPath(path) != nil
     }
 
+    /// 当前进程可以改写的托管副本；Debug 能读到正式版的，但不能写。
+    static func isWritableImportPath(_ path: String?) -> Bool { writableManagedPath(path) != nil }
+
     static func primaryManagedImportPath(for credential: AccountCredential) -> String? {
         if credential.authMethod == .authFile,
            let credentialPath = canonicalManagedPath(credential.credential) {
@@ -101,15 +104,17 @@ enum ProviderManagedImportStore {
 
         guard let enumerator = FileManager.default.enumerator(
             at: rootDirectory,
-            includingPropertiesForKeys: [.isRegularFileKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey],
             options: [.skipsHiddenFiles]
         ) else {
             return
         }
 
+        // 刚复制进来的登录要等联网验证通过才会登记，这段时间里没人引用它，不能当成残留删掉。
+        let settled = Date().addingTimeInterval(-600)
         for case let fileURL as URL in enumerator {
-            let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey])
-            guard values?.isRegularFile == true else { continue }
+            let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
+            guard values?.isRegularFile == true, (values?.contentModificationDate ?? .distantPast) < settled else { continue }
             let path = fileURL.standardizedFileURL.path
             if !referencedPaths.contains(path) {
                 try? FileManager.default.removeItem(at: fileURL)

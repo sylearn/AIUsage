@@ -274,44 +274,39 @@ enum ProviderAuthManager {
     }
 
     static func authenticateCandidate(_ candidate: ProviderAuthCandidate) async throws -> (AccountCredential, ProviderUsage) {
-        var copiedPath: String?
+        let imported = try importCandidate(candidate)
         do {
-            let credentialValue: String
-            if candidate.authMethod == .authFile, candidate.shouldCopyFile, let sourcePath = candidate.sourcePath {
-                copiedPath = try copyImportedAuthFile(
-                    providerId: candidate.providerId,
-                    sourcePath: sourcePath,
-                    suggestedName: candidate.title
-                )
-                credentialValue = copiedPath ?? sourcePath
-            } else {
-                credentialValue = candidate.credentialValue
-            }
-
-            let storedSourcePath = candidate.sourcePath ?? ""
-
-            let credential = AccountCredential(
-                providerId: candidate.providerId,
-                accountLabel: candidate.title.nilIfBlank,
-                authMethod: candidate.authMethod,
-                credential: credentialValue,
-                metadata: [
-                    "sourceIdentifier": candidate.sourceIdentifier,
-                    "sourcePath": storedSourcePath,
-                    "importedAt": SharedFormatters.iso8601String(from: Date()),
-                    "sessionFingerprint": candidate.sessionFingerprint ?? "",
-                    "identityScope": candidate.identityScope.rawValue
-                ]
-            )
-
-            let usage = try await validate(credential: credential)
-            return (credential, usage)
+            return (imported.credential, try await validate(credential: imported.credential))
         } catch {
-            if let copiedPath {
-                try? FileManager.default.removeItem(atPath: copiedPath)
-            }
+            if let copiedPath = imported.copiedPath { try? FileManager.default.removeItem(atPath: copiedPath) }
             throw error
         }
+    }
+
+    /// 复制成托管副本，得到对应的凭据；不联网验证。
+    static func importCandidate(_ candidate: ProviderAuthCandidate) throws -> (credential: AccountCredential, copiedPath: String?) {
+        var copiedPath: String?
+        if candidate.authMethod == .authFile, candidate.shouldCopyFile, let sourcePath = candidate.sourcePath {
+            copiedPath = try copyImportedAuthFile(
+                providerId: candidate.providerId,
+                sourcePath: sourcePath,
+                suggestedName: candidate.title
+            )
+        }
+        let credential = AccountCredential(
+            providerId: candidate.providerId,
+            accountLabel: candidate.title.nilIfBlank,
+            authMethod: candidate.authMethod,
+            credential: copiedPath ?? candidate.credentialValue,
+            metadata: [
+                "sourceIdentifier": candidate.sourceIdentifier,
+                "sourcePath": candidate.sourcePath ?? "",
+                "importedAt": SharedFormatters.iso8601String(from: Date()),
+                "sessionFingerprint": candidate.sessionFingerprint ?? "",
+                "identityScope": candidate.identityScope.rawValue
+            ]
+        )
+        return (credential, copiedPath)
     }
 
     static func authenticateManualCredential(
@@ -375,8 +370,11 @@ enum ProviderAuthManager {
         let sourceURL = URL(fileURLWithPath: sourcePath)
         let directory = try managedImportDirectory(for: providerId)
         let stem = sanitizedFilenameStem(suggestedName)
-        let filename = "\(stem)-\(DateFormat.string(from: Date(), format: "yyyyMMdd-HHmmss")).json"
-        let destinationURL = directory.appendingPathComponent(filename)
+        let base = "\(stem)-\(DateFormat.string(from: Date(), format: "yyyyMMdd-HHmmss"))"
+        // 同一个邮箱的两个工作区可能在同一秒导入，重名会让后一个盖掉前一个的登录。
+        let destinationURL = (0...).lazy
+            .map { directory.appendingPathComponent($0 == 0 ? "\(base).json" : "\(base)-\($0 + 1).json") }
+            .first { !FileManager.default.fileExists(atPath: $0.path) }!
 
         let data: Data
         let normalizedProviderID = CLIProxyCredentialAdapter.normalizedProviderID(providerId)
@@ -391,6 +389,7 @@ enum ProviderAuthManager {
             data = try Data(contentsOf: sourceURL)
         }
         try data.write(to: destinationURL, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destinationURL.path)
         return destinationURL.path
     }
 

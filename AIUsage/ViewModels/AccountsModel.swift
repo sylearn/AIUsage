@@ -221,7 +221,7 @@ final class AccountsModel: ObservableObject {
         do {
             try activation.activateAccount(entry: entry)
         } catch where activation.activationResult == nil {
-            return .error(SensitiveDataRedactor.redactedMessage(for: error))
+            return .error(ProviderActivationManager.reason(for: error))
         } catch {}
         switch activation.activationResult {
         case .success(let message): return .success(message)

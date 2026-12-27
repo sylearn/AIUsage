@@ -83,6 +83,15 @@ struct AccountIdentityRegression {
         check(store.accountRegistry.count == 4, "某成员失败不丢失账号")
         check(store.matchingCredentials(for: entry(liveA, store: store)).map(\.id) == ["a"], "凭据查找只命中当前成员")
         check(store.matchingStoredAccountIndices(for: entry(liveA, store: store)).count == 1, "隐藏删除只能选中当前成员")
+        // 刷新失败的卡片缺少身份，登记里的凭据编号也已经换过：仍要找到自己的凭据，不能切换时说没有登录。
+        var bareJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(failedA)) as! [String: Any]
+        for key in ["accountId", "workspaceUserId", "accountLabel"] { bareJSON.removeValue(forKey: key) }
+        let bareLive = try JSONDecoder().decode(ProviderData.self, from: JSONSerialization.data(withJSONObject: bareJSON))
+        var storedA = store.accountRegistry.first { $0.credentialId == "a" }!
+        storedA.credentialId = "retired-id"
+        let bareEntry = ProviderAccountEntry(id: storedA.id, providerId: "codex", providerTitle: "Codex", providerSubtitle: nil,
+                                             liveProvider: bareLive, storedAccount: storedA)
+        check(store.matchingCredentials(for: bareEntry).map(\.id) == ["a"], "身份不全的失败卡片仍能找到自己的凭据")
 
         store.hideAccount(entry(liveA, store: store), onPostRegistryChange: {})
         check(store.hiddenAccounts().count == 1, "只隐藏指定成员")

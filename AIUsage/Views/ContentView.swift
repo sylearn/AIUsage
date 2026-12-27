@@ -115,7 +115,7 @@ struct ContentView: View {
     var body: some View {
         Group {
             if preferences.privacyMode {
-                DashboardView()
+                DashboardView().coversTitleBar(AppSurface.page(colorScheme))
             } else {
                 navigation
             }
@@ -182,6 +182,7 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom) {
                 SidebarFooterView()
             }
+            .coversTitleBar(AppSurface.sidebar(colorScheme))
         } detail: {
             ZStack {
                 switch appState.selectedSection {
@@ -239,6 +240,7 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .coversTitleBar(AppSurface.page(colorScheme))
             .background(AppSurface.page(colorScheme).ignoresSafeArea())
         }
         .tint(AppAccent.control(colorScheme))

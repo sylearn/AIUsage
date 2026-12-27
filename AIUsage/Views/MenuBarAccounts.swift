@@ -161,7 +161,7 @@ struct MenuBarAccountsSection: View {
                                 isError: isError, undoID: isError || undoing ? nil : previous)
         toast = next
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(next.undoID == nil ? 2.5 : 6))
+            try? await Task.sleep(for: .seconds(next.undoID == nil && !isError ? 2.5 : 6))
             if toast == next { toast = nil }
         }
     }

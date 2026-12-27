@@ -63,6 +63,11 @@ enum DefaultsKey { static let displayCurrency = "fixture-unused-currency" }
     func isActiveAccount(_ entry: ProviderAccountEntry) -> Bool { false }
     func deactivateAccount(entry: ProviderAccountEntry) { preconditionFailure("Fixture activation disabled") }
     func activateAccount(entry: ProviderAccountEntry) throws { preconditionFailure("Fixture activation disabled") }
+    static func reason(for error: Error) -> String { error.localizedDescription }
+}
+@MainActor final class AccountsModel {
+    static let shared = AccountsModel()
+    func reveal(_ id: String) { preconditionFailure("Fixture navigation disabled") }
 }
 
 struct CLIProxyAccountSyncCandidate {

@@ -900,6 +900,9 @@ class ProxyViewModel: ObservableObject {
             throw error
         }
 
+        // 代理停用后 Codex 又回到自己的登录，「在用」随之恢复。
+        if isCodex { ProviderActivationManager.shared.detectActiveAccounts(for: ["codex"]) }
+
         proxyRuntimeLog.info("Node deactivated: \(config.name, privacy: .public)")
         proxyRuntimeRestartAttempts.removeValue(forKey: config.id)
         proxyRuntimeDownConfigIds.remove(config.id)

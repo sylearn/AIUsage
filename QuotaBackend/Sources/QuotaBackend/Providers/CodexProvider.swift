@@ -348,8 +348,12 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             return first
         }
 
-        let fallbackURL = URL(fileURLWithPath: "\(homeDirectory)/.codex/auth.json")
-        return AuthContext(url: fallbackURL, creds: try loadCredentials(from: fallbackURL.path))
+        let fallbackURL = URL(fileURLWithPath: CodexLoginFiles.livePath(home: homeDirectory))
+        let creds = try loadCredentials(from: fallbackURL.path)
+        guard !creds.isApiKeyMode else {
+            throw ProviderError("not_logged_in", "No Codex auth files found. Run `codex login` and sign in with ChatGPT first.")
+        }
+        return AuthContext(url: fallbackURL, creds: creds)
     }
 
     private func resolveAllAuthContexts() throws -> [AuthContext] {
@@ -363,9 +367,8 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
 
         var candidates: [URL] = []
 
-        let defaultAuthFile = URL(fileURLWithPath: "\(homeDirectory)/.codex/auth.json")
-        if FileManager.default.fileExists(atPath: defaultAuthFile.path) {
-            candidates.append(defaultAuthFile)
+        if let current = CodexLoginFiles.current(home: homeDirectory) {
+            candidates.append(URL(fileURLWithPath: current.path))
         }
 
         if let authDirectoryRaw = env["CODEX_AUTH_DIR"], !authDirectoryRaw.isEmpty {
@@ -388,7 +391,8 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             .compactMap { url in
                 let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
                 guard seen.insert(resolved).inserted else { return nil }
-                guard let creds = try? loadCredentials(from: resolved) else { return nil }
+                // API Key 没有订阅额度，拿它去查只会得到「登录失效」。
+                guard let creds = try? loadCredentials(from: resolved), !creds.isApiKeyMode else { return nil }
                 return AuthContext(url: URL(fileURLWithPath: resolved), creds: creds)
             }
     }
@@ -408,7 +412,7 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             throw ProviderError("invalid_auth_file", "\(path) could not be parsed.")
         }
 
-        if let apiKey = stringValue(json["OPENAI_API_KEY"]) {
+        if let apiKey = CodexProxyAuthIdentityPolicy.apiKey(in: json) {
             return Credentials(
                 authFile: path,
                 accessToken: apiKey,
@@ -423,19 +427,12 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             )
         }
 
-        // CPA 刷新时只改写顶层字段，嵌套 tokens 会留着旧值；两组都在时取签发时间更新的一组。
-        let nested = tokenFields(json["tokens"] as? [String: Any] ?? [:])
-        let flat = tokenFields(json)
-        let flatIsNewer = tokenIssuedAt(flat.access) > tokenIssuedAt(nested.access)
-        let primary = flatIsNewer ? flat : nested
-        let secondary = flatIsNewer ? nested : flat
-
-        guard let accessToken = primary.access ?? secondary.access else {
+        guard let tokens = CodexLoginTokens(json) else {
             throw ProviderError("missing_tokens", "\(path) exists but has no access token.")
         }
-
-        let refreshToken = primary.refresh ?? secondary.refresh
-        let idToken = primary.id ?? secondary.id
+        let accessToken = tokens.access
+        let refreshToken = tokens.refresh
+        let idToken = tokens.id
         let identity = CodexAccountIdentity(authJSON: json)
         let accountId = identity.accountId
         let accountEmail = stringValue(json["email"])
@@ -526,8 +523,9 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             token = newerToken
             refreshed = try await performOAuthRefresh(newer, refreshToken: token)
         }
-        for copy in copies {
-            persistRefreshedCredentials(refreshed, replacing: copy.creds, to: copy.path)
+        // 请求期间用户可能刚切换到这个账号，或停用了代理：重新核对全部路径，不只写请求前认出来的那几份。
+        for path in paths {
+            persistRefreshedCredentials(refreshed, replacing: copies.first { $0.path == path }?.creds ?? current, to: path)
         }
         return refreshed
     }
@@ -586,7 +584,9 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             return NSString(string: trimmed).expandingTildeInPath
         }
         let linked = CodexLinkedCredentialCopies.paths(forCredentialId: credentialId, nativeIdentityKey: nativeIdentityKey)
-        return uniqueRefreshPaths(local + linked)
+        // 切换账号后 Codex CLI 用的是 auth.json 里的副本，它自己轮换令牌后托管副本就作废了，反过来也一样。
+        // 这里只列路径，读写前都会核对是不是同一个账号。
+        return uniqueRefreshPaths(local + CodexLoginFiles.sharedPaths(home: homeDirectory) + linked)
     }
 
     private func uniqueRefreshPaths(_ paths: [String]) -> [String] {
@@ -682,6 +682,9 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
         guard let originalData = FileManager.default.contents(atPath: path),
               let disk = try? loadCredentials(from: path, data: originalData), !disk.isApiKeyMode,
               canReuseCredentials(original, disk) else { return }
+        // 刷新期间用户重新登录过，盘上的更新：留着它。读不出签发时间的照常写，不能丢掉刚换到的令牌。
+        let issuedAt = tokenIssuedAt(creds.accessToken)
+        guard issuedAt == 0 || tokenIssuedAt(disk.accessToken) <= issuedAt else { return }
         guard var json = try? JSONSerialization.jsonObject(with: originalData) as? [String: Any] else { return }
 
         // CPA 副本同时带嵌套 tokens 和顶层字段（CPA 读顶层），两处都要写。
@@ -706,8 +709,8 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             }
         }
         // 采用其他副本的 token 时记录它的真实签发时间，按 last_refresh 判断刷新时才不会推迟。
-        let issuedAt = (payload?["iat"] as? Double).map { Date(timeIntervalSince1970: $0) }
-        json["last_refresh"] = SharedFormatters.iso8601String(from: min(issuedAt ?? Date(), Date()))
+        let refreshedAt = (payload?["iat"] as? Double).map { Date(timeIntervalSince1970: $0) }
+        json["last_refresh"] = SharedFormatters.iso8601String(from: min(refreshedAt ?? Date(), Date()))
 
         if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]) {
             guard FileManager.default.contents(atPath: path) == originalData else { return }
@@ -762,7 +765,7 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             creds = try await refreshCredentials(
                 creds,
                 refreshToken: refreshToken,
-                persistTo: [authContext.url.path]
+                persistTo: [authContext.url.path] + CodexLoginFiles.sharedPaths(home: homeDirectory)
             )
         }
 
@@ -784,7 +787,7 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             let refreshed = try await refreshCredentials(
                 creds,
                 refreshToken: refreshToken,
-                persistTo: [authContext.url.path],
+                persistTo: [authContext.url.path] + CodexLoginFiles.sharedPaths(home: homeDirectory),
                 rejectedAccessToken: creds.accessToken
             )
             let response = try await requestUsage(creds: refreshed, url: usageURL)
@@ -1003,7 +1006,7 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
     }
 
     private func sourceInfo(for url: URL, mode: String) -> SourceInfo {
-        let defaultAuthPath = "\(homeDirectory)/.codex/auth.json"
+        let defaultAuthPath = CodexLoginFiles.livePath(home: homeDirectory)
         var info = SourceInfo(
             mode: mode,
             type: url.path == defaultAuthPath ? "codex-auth-json" : "imported-auth-file"
@@ -1043,20 +1046,6 @@ public struct CodexProvider: MultiAccountProviderFetcher, CredentialAcceptingPro
             return nil
         }
         return json
-    }
-
-    private struct TokenFields {
-        let access: String?
-        let refresh: String?
-        let id: String?
-    }
-
-    private func tokenFields(_ object: [String: Any]) -> TokenFields {
-        TokenFields(
-            access: stringValue(object["access_token"]) ?? stringValue(object["accessToken"]),
-            refresh: stringValue(object["refresh_token"]) ?? stringValue(object["refreshToken"]),
-            id: stringValue(object["id_token"]) ?? stringValue(object["idToken"])
-        )
     }
 
     /// access_token 的签发时间（iat，缺失时用 exp），用来比较同一账号哪份 token 更新。

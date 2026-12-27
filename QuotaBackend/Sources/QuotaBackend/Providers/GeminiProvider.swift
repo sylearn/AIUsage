@@ -57,9 +57,10 @@ public struct GeminiProvider: ProviderFetcher, CredentialAcceptingProvider {
         }
 
         let expanded = NSString(string: originalPath).expandingTildeInPath
-        guard expanded != managedPath, FileManager.default.fileExists(atPath: expanded) else { return nil }
-
-        
+        // `~/.gemini/oauth_creds.json` 会随着切换账号换人；对不上邮箱就不能拿来补，否则两个账号会变成同一个。
+        guard expanded != managedPath, let actual = GeminiLoginFile.email(at: expanded),
+              [credential.metadata["accountEmail"], credential.metadata["accountHandle"], credential.accountLabel]
+                .compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }).contains(actual) else { return nil }
 
         let dir = (managedPath as NSString).deletingLastPathComponent
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -191,7 +192,8 @@ public struct GeminiProvider: ProviderFetcher, CredentialAcceptingProvider {
 
     private func refreshAndPersist(refreshToken: String, creds: GeminiCredentials, credentialPath: String) async throws -> RefreshResult {
         let result = try await performTokenRefresh(refreshToken: refreshToken, creds: creds)
-        persistRefreshedCredentials(result: result, refreshToken: refreshToken, to: credentialPath)
+        persistRefreshedCredentials(accessToken: result.accessToken, idToken: result.idToken, expiresIn: result.expiresIn,
+                                    refreshToken: refreshToken, to: credentialPath)
         return result
     }
 
@@ -234,16 +236,14 @@ public struct GeminiProvider: ProviderFetcher, CredentialAcceptingProvider {
         return RefreshResult(accessToken: newToken, idToken: json["id_token"] as? String, expiresIn: json["expires_in"] as? Int)
     }
 
-    private func persistRefreshedCredentials(result: RefreshResult, refreshToken: String, to path: String) {
-        var json: [String: Any] = [:]
-        if let data = FileManager.default.contents(atPath: path),
-           let existing = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            json = existing
-        }
-        json["access_token"] = result.accessToken
-        if let newIdToken = result.idToken { json["id_token"] = newIdToken }
-        json["refresh_token"] = refreshToken
-        if let expiresIn = result.expiresIn {
+    func persistRefreshedCredentials(accessToken: String, idToken: String?, expiresIn: Int?, refreshToken: String, to path: String) {
+        // 请求期间文件可能被删掉，或者换成了另一个账号的登录：都不能写回去。
+        guard let data = FileManager.default.contents(atPath: path),
+              var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["refresh_token"] as? String == refreshToken else { return }
+        json["access_token"] = accessToken
+        if let idToken { json["id_token"] = idToken }
+        if let expiresIn {
             json["expiry_date"] = Int64(Date().timeIntervalSince1970 * 1000) + Int64(expiresIn) * 1000
         }
         if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) {
@@ -541,4 +541,18 @@ public struct GeminiProvider: ProviderFetcher, CredentialAcceptingProvider {
         return nil
     }
 
+}
+
+/// Gemini CLI 登录文件的归属：以 id_token 里的邮箱为准，旧文件没有时用 `email` 字段。
+public enum GeminiLoginFile {
+    public static func email(at path: String) -> String? {
+        FileManager.default.contents(atPath: NSString(string: path).expandingTildeInPath).flatMap(email(in:))
+    }
+
+    public static func email(in data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let token = (json["id_token"] ?? (json["token"] as? [String: Any])?["id_token"]) as? String
+        let email = CodexAccountIdentity.jwtPayload(token)?["email"] as? String ?? json["email"] as? String
+        return email.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.flatMap { $0.isEmpty ? nil : $0 }
+    }
 }

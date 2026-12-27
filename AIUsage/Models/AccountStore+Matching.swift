@@ -123,9 +123,10 @@ extension AccountStore {
 
     func matchingCredentialsImpl(for entry: ProviderAccountEntry) -> [AccountCredential] {
         if entry.providerId == "codex" {
-            let identity = entry.liveProvider.map(AccountIdentityPolicy.codexIdentity(for:))
-                ?? entry.storedAccount.map { AccountIdentityPolicy.codexIdentity(for: $0) }
-                ?? CodexAccountIdentity(accountId: nil, userId: nil)
+            // 刷新失败的卡片可能缺工作区或用户，两边取完整的一份，否则找不到它自己的凭据。
+            let known = [entry.liveProvider.map(AccountIdentityPolicy.codexIdentity(for:)),
+                         entry.storedAccount.map { AccountIdentityPolicy.codexIdentity(for: $0) }].compactMap { $0 }
+            let identity = known.first { $0.nativeKey != nil } ?? known.first ?? CodexAccountIdentity(accountId: nil, userId: nil)
             let boundId = entry.storedAccount?.credentialId
                 ?? entry.liveProvider.flatMap { AccountIdentityPolicy.extractCredentialId(from: $0.id) }
             let path = entry.liveProvider?.sourceFilePath ?? entry.storedAccount?.sourceFilePath

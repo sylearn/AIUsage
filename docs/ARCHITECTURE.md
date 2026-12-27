@@ -33,7 +33,7 @@ AIUsage/
 │       ├── ProviderManagedImportStore.swift
 │       ├── CLIExecutableResolver.swift
 │       ├── LoginPhase.swift              # Shared login phase enum for all login coordinators
-│       ├── CodexLoginCoordinator.swift   # Browser login (CLI subprocess + auto-open system browser)
+│       ├── CodexLoginCoordinator.swift   # Browser login (CLI subprocess in its own CODEX_HOME; Codex opens the browser)
 │       ├── GeminiLoginCoordinator.swift  # Browser login (loopback OAuth)
 │       ├── AntigravityLoginCoordinator.swift # Browser login (loopback OAuth)
 │       ├── CopilotLoginCoordinator.swift # GitHub device flow
@@ -42,7 +42,8 @@ AIUsage/
 │       └── ProviderAuthParsing.swift
 ├── ViewModels/
 │   ├── ProviderRefreshCoordinator.swift  # Refresh engine, timers, data pipeline
-│   ├── ProviderActivationManager.swift   # CLI active account detection
+│   ├── ProviderActivationManager.swift   # CLI account switching and active account detection
+│   ├── ProviderActivationManager+LoginFiles.swift # Finds an account's sign-in, keeps the one being replaced
 │   ├── ProxyViewModel.swift              # Proxy node lifecycle (dual track: Claude + Codex) & process management
 │   ├── CodexConfigManager.swift          # ~/.codex/config.toml surgical merge + backup/restore
 │   ├── NodeProfileStore.swift            # File-based profile CRUD (~/.config/aiusage/profiles/)
@@ -332,6 +333,29 @@ Five providers use an interactive sign-in flow driven by a dedicated `*LoginCoor
 
 `coordinator.phase == .succeeded` only means the browser/device step finished; the account is
 actually connected by the subsequent `importCandidate` step in `ProviderAccountEditorView+Actions`.
+
+## Switching Accounts
+
+Switching writes an account's sign-in into the CLI's own file. The same account may have several copies on disk, so
+`CodexLoginFiles` (QuotaBackend) and `ProviderActivationManager+LoginFiles.swift` look for files by **who they belong to**, not by where they should be.
+
+| File | Present when |
+|------|--------------|
+| `AuthImports/codex/*.json` | AIUsage saved the account |
+| `~/.codex/auth.json` | Codex is signed in; the CLI rotates its tokens |
+| `~/.codex/auth.json.aiusage.bak` | A proxy is active and the user's sign-in was moved aside |
+| `~/.codex/auth.json.bak` | The replaced sign-in is not in AIUsage (API key, hidden or removed account) |
+
+- Take the newest copy whose workspace and user match. Trusting only the path in the credential record reports "not found" while the sign-in sits in `auth.json`.
+- Keep the outgoing sign-in before overwriting it: update its saved copy, or save it if there is none. `.bak` only holds what AIUsage did not save.
+- Refresh tokens work once, so a refresh updates every copy. Each write re-checks the account and never replaces a newer sign-in.
+- An API key is not a sign-in: never query quota with it, and never save it as an account.
+- While a browser sign-in is pending, only its own `CODEX_HOME` counts. `~/.codex/auth.json` may change at any time and belongs to the old account.
+- Gemini tokens do not rotate, but `~/.gemini/oauth_creds.json` changes owner with every switch, so match the email before using it.
+
+## Main Window Title Bar
+
+The main window hides its title bar, so scrolled content would pass under the window buttons. `coversTitleBar(_:)` covers that strip for whichever column sits under them: the sidebar, or the page when the sidebar is collapsed or Privacy Mode is on.
 
 ## Auto-Update UX (v0.7.2+)
 

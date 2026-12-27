@@ -145,6 +145,7 @@ struct CodexGlobalProxyAdapter: GlobalProxyTrackAdapter {
 
     func restoreCLIConfig() throws {
         try CodexConfigManager.shared.restore()
+        ProviderActivationManager.shared.detectActiveAccounts(for: ["codex"])
     }
 
     func currentPerNodeActiveIds() -> [String] {
