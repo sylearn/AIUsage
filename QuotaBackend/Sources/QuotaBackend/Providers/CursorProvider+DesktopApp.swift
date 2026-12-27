@@ -37,6 +37,14 @@ extension CursorProvider {
         }
     }
 
+    /// 同一账号的另一份、还没过期的会话。认不出账号时一律不算，避免把别人的额度记到这个账号上。
+    public static func isRenewedSession(_ cookieHeader: String, from old: String, now: Date = Date()) -> Bool {
+        guard let user = userId(fromCookieHeader: old), userId(fromCookieHeader: cookieHeader) == user,
+              let token = accessToken(fromCookieHeader: cookieHeader), token != accessToken(fromCookieHeader: old) else { return false }
+        guard let expiry = (jwtClaims(token)?["exp"] as? NSNumber)?.doubleValue else { return true }
+        return expiry > now.timeIntervalSince1970 + 30
+    }
+
     private static func desktopSession(at path: String) -> DesktopAppSession? {
         guard FileManager.default.fileExists(atPath: path) else { return nil }
 
@@ -63,17 +71,17 @@ extension CursorProvider {
     }
 
     private static func jwtSubject(_ token: String) -> String? {
+        trimmedValue(jwtClaims(token)?["sub"] as? String)
+    }
+
+    private static func jwtClaims(_ token: String) -> [String: Any]? {
         let segments = token.split(separator: ".")
         guard segments.count >= 2 else { return nil }
         var payload = String(segments[1])
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")
         payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
-        guard let data = Data(base64Encoded: payload),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return nil
-        }
-        return trimmedValue(json["sub"] as? String)
+        return Data(base64Encoded: payload).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
     private static func trimmedValue(_ value: String?) -> String? {

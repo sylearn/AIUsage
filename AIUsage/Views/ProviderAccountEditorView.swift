@@ -59,6 +59,8 @@ struct ProviderAccountEditorView: View {
     @State var apiKey = ""
     @State var apiRegion: ProviderAPIRegion = .auto
     @State var showWebLogin = false
+    /// 这次网页登录用的浏览器环境；登录存进账号或取消后清空。
+    @State var webStoreID: UUID?
     @State var showBatchImport = false
     @State var appWatchTask: Task<Void, Never>?
 
@@ -105,14 +107,19 @@ struct ProviderAccountEditorView: View {
         .onReceive(antigravityLogin.$phase) { handleLoginPhase($0, from: "antigravity") }
         .onReceive(copilotLogin.$phase) { handleLoginPhase($0, from: "copilot") }
         .onReceive(kiroLogin.$phase) { handleLoginPhase($0, from: "kiro") }
-        .sheet(isPresented: $showWebLogin) {
+        .sheet(isPresented: $showWebLogin, onDismiss: {
+            // 选了「使用此账号」时正在接入，由接入流程收尾。
+            if step != .connecting { endWebSignIn() }
+        }) {
             if let loginURL = ProviderLoginURLs.loginURL(for: providerId) {
                 WebLoginView(
                     providerId: providerId,
                     loginURL: loginURL,
                     cookieDomains: ProviderLoginURLs.cookieDomains(for: providerId),
                     cookieNames: ProviderLoginURLs.cookieNames(for: providerId),
+                    dataStore: webStoreID.map(WebSessionKeeper.shared.store),
                     onComplete: { cookie in
+                        step = .connecting
                         Task { await importEmbeddedWebSession(cookie: cookie) }
                     }
                 )

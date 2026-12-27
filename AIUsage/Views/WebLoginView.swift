@@ -9,6 +9,8 @@ struct WebLoginView: View {
     let loginURL: URL
     let cookieDomains: [String]
     let cookieNames: Set<String>?
+    /// 登录后还要靠它续期的，用这份独立环境；其余用完即弃。
+    var dataStore: WKWebsiteDataStore?
     let onComplete: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -76,6 +78,7 @@ struct WebLoginView: View {
                 url: loginURL,
                 cookieDomains: cookieDomains,
                 cookieNames: cookieNames,
+                dataStore: dataStore,
                 isLoading: $isLoading,
                 currentURL: $currentURL,
                 pageTitle: $pageTitle,
@@ -93,6 +96,7 @@ private struct WebViewRepresentable: NSViewRepresentable {
     let url: URL
     let cookieDomains: [String]
     let cookieNames: Set<String>?
+    let dataStore: WKWebsiteDataStore?
     @Binding var isLoading: Bool
     @Binding var currentURL: URL?
     @Binding var pageTitle: String
@@ -100,7 +104,7 @@ private struct WebViewRepresentable: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
+        config.websiteDataStore = dataStore ?? .nonPersistent()
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
@@ -136,72 +140,15 @@ private struct WebViewRepresentable: NSViewRepresentable {
 
         private func checkForSessionCookies(in webView: WKWebView) {
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                let domainCookies = cookies.filter { cookie in
-                    self.parent.cookieDomains.contains(where: { domain in
-                        cookie.domain == domain || cookie.domain.hasSuffix(".\(domain)")
-                    })
-                }
-
-                let relevantCookies: [HTTPCookie]
-                if let names = self.parent.cookieNames, !names.isEmpty {
-                    relevantCookies = domainCookies.filter { names.contains($0.name) }
-                } else {
-                    relevantCookies = domainCookies.filter { cookie in
-                        let name = cookie.name.lowercased()
-                        return name.contains("session") || name.contains("token") || name.contains("auth")
-                    }
-                }
-
-                guard !relevantCookies.isEmpty else { return }
-
-                let header = Self.buildCookieHeader(from: relevantCookies, providerId: self.parent.providerId)
-                guard !header.isEmpty else { return }
+                guard let header = ProviderLoginURLs.cookieHeader(
+                    from: cookies, domains: self.parent.cookieDomains,
+                    names: self.parent.cookieNames, providerId: self.parent.providerId
+                ) else { return }
 
                 DispatchQueue.main.async {
                     self.parent.capturedCookie = header
                 }
             }
-        }
-
-        private static func buildCookieHeader(from cookies: [HTTPCookie], providerId: String) -> String {
-            let ordered = cookies.sorted { lhs, rhs in
-                if lhs.name != rhs.name {
-                    return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-                }
-
-                let lhsPriority = ProviderLoginURLs.cookieDomainPriority(for: providerId, cookie: lhs)
-                let rhsPriority = ProviderLoginURLs.cookieDomainPriority(for: providerId, cookie: rhs)
-                if lhsPriority != rhsPriority {
-                    return lhsPriority < rhsPriority
-                }
-
-                let lhsExpires = lhs.expiresDate ?? .distantPast
-                let rhsExpires = rhs.expiresDate ?? .distantPast
-                if lhsExpires != rhsExpires {
-                    return lhsExpires > rhsExpires
-                }
-
-                if lhs.domain.count != rhs.domain.count {
-                    return lhs.domain.count > rhs.domain.count
-                }
-
-                if lhs.path.count != rhs.path.count {
-                    return lhs.path.count > rhs.path.count
-                }
-
-                return lhs.value.count > rhs.value.count
-            }
-
-            var selectedByName: [String: HTTPCookie] = [:]
-            for cookie in ordered where selectedByName[cookie.name] == nil {
-                selectedByName[cookie.name] = cookie
-            }
-
-            return selectedByName
-                .values
-                .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-                .map { "\($0.name)=\($0.value)" }
-                .joined(separator: "; ")
         }
     }
 }
@@ -295,4 +242,57 @@ enum ProviderLoginURLs {
     }
 
     static var webLoginProviders: Set<String> { ["cursor", "droid"] }
-}
+
+    /// 从浏览器的全部 Cookie 里挑出这个网站的会话。
+    static func cookieHeader(
+        from cookies: [HTTPCookie], domains: [String], names: Set<String>?, providerId: String
+    ) -> String? {
+        let matching = cookies.filter { cookie in
+            guard domains.contains(where: { cookie.domain == $0 || cookie.domain.hasSuffix(".\($0)") }) else { return false }
+            if let names, !names.isEmpty { return names.contains(cookie.name) }
+            let name = cookie.name.lowercased()
+            return name.contains("session") || name.contains("token") || name.contains("auth")
+        }
+        return buildCookieHeader(from: matching, providerId: providerId).nilIfBlank
+    }
+
+    private static func buildCookieHeader(from cookies: [HTTPCookie], providerId: String) -> String {
+        let ordered = cookies.sorted { lhs, rhs in
+            if lhs.name != rhs.name {
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+
+            let lhsPriority = cookieDomainPriority(for: providerId, cookie: lhs)
+            let rhsPriority = cookieDomainPriority(for: providerId, cookie: rhs)
+            if lhsPriority != rhsPriority {
+                return lhsPriority < rhsPriority
+            }
+
+            let lhsExpires = lhs.expiresDate ?? .distantPast
+            let rhsExpires = rhs.expiresDate ?? .distantPast
+            if lhsExpires != rhsExpires {
+                return lhsExpires > rhsExpires
+            }
+
+            if lhs.domain.count != rhs.domain.count {
+                return lhs.domain.count > rhs.domain.count
+            }
+
+            if lhs.path.count != rhs.path.count {
+                return lhs.path.count > rhs.path.count
+            }
+
+            return lhs.value.count > rhs.value.count
+        }
+
+        var selectedByName: [String: HTTPCookie] = [:]
+        for cookie in ordered where selectedByName[cookie.name] == nil {
+            selectedByName[cookie.name] = cookie
+        }
+
+        return selectedByName
+            .values
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .map { "\($0.name)=\($0.value)" }
+            .joined(separator: "; ")
+    }}

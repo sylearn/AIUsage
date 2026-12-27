@@ -82,6 +82,66 @@ final class LocalLoginDiscoveryTests: XCTestCase {
         XCTAssertEqual(CursorProvider.renewedDesktopSessions(for: "wos-session=opaque", homeDirectory: home.path), [])
     }
 
+    func testRenewedSessionMustBeFreshAndTheSameAccount() throws {
+        func cookie(_ user: String, _ expiry: Int) throws -> String {
+            try XCTUnwrap(CursorProvider.sessionCookieHeader(fromAccessToken: Self.jwt(claims: ["sub": "auth0|\(user)", "exp": expiry])))
+        }
+        let now = Date(timeIntervalSince1970: 10_000), old = try cookie("user_03", 9_000)
+        XCTAssertTrue(CursorProvider.isRenewedSession(try cookie("user_03", 13_600), from: old, now: now))
+        XCTAssertFalse(CursorProvider.isRenewedSession(old, from: old, now: now), "还是同一个令牌")
+        XCTAssertFalse(CursorProvider.isRenewedSession(try cookie("user_03", 10_010), from: old, now: now), "马上过期")
+        XCTAssertFalse(CursorProvider.isRenewedSession(try cookie("user_99", 13_600), from: old, now: now), "别的账号")
+        XCTAssertFalse(CursorProvider.isRenewedSession(try cookie("user_03", 13_600), from: "wos-session=opaque", now: now), "认不出原来的账号")
+    }
+
+    /// 从引擎走一遍：旧令牌 401 → 续期 → 用新令牌重试并存下来；换来别的账号或没有续期手段时仍报登录失效。
+    func testExpiredWebSessionIsRenewedOnceAndSaved() async throws {
+        StubURLProtocol.install(hosts: ["cursor.com", "cursor.sh"])
+        defer { StubURLProtocol.uninstall(); WebSessionRenewal.install(nil) }
+        func cookie(_ user: String, _ id: String) throws -> String {
+            try XCTUnwrap(CursorProvider.sessionCookieHeader(fromAccessToken: Self.jwt(claims: ["sub": "auth0|\(user)", "jti": id])))
+        }
+        let old = try cookie("user_03", "old"), new = try cookie("user_03", "new"), other = try cookie("user_99", "x")
+        StubURLProtocol.respond("https://cursor.com/api/usage-summary") { request in
+            request.headers["Cookie"] == new
+                ? (200, #"{"membershipType":"pro","individualUsage":{"plan":{"totalPercentUsed":25}}}"#)
+                : (401, #"{"error":"not_authenticated"}"#)
+        }
+        let store = AccountCredentialStore.shared
+        defer { store.deleteCredentials(for: "cursor") }
+        func fetch(_ renewed: String?, hasStore: Bool = true) async throws -> ProviderResult {
+            let credential = AccountCredential(id: "web-1", providerId: "cursor", accountLabel: "dev", authMethod: .webSession, credential: old,
+                                               metadata: hasStore ? [WebSessionRenewal.storeKey: UUID().uuidString] : [:])
+            try store.saveCredential(credential)
+            WebSessionRenewal.install { _ in renewed }
+            let result = await ProviderEngine().fetchForCredential(providerId: "cursor", credentialId: "web-1")
+            return try XCTUnwrap(result)
+        }
+
+        let renewed = try await fetch(new)
+        XCTAssertTrue(renewed.ok)
+        XCTAssertEqual(store.loadCredential(providerId: "cursor", credentialId: "web-1")?.credential, new)
+        for (label, cookie, hasStore) in [("别的账号", other, true), ("续不上", nil, true), ("旧版本接入的账号", new, false)] {
+            let failed = try await fetch(cookie, hasStore: hasStore)
+            XCTAssertFalse(failed.ok, label)
+            XCTAssertEqual(failed.error?.contains("log in again"), true, label)
+            XCTAssertEqual(store.loadCredential(providerId: "cursor", credentialId: "web-1")?.credential, old, label)
+        }
+    }
+
+    func testBlockedRequestIsNotReportedAsAnExpiredSignIn() async throws {
+        StubURLProtocol.install(hosts: ["cursor.com", "cursor.sh"])
+        defer { StubURLProtocol.uninstall() }
+        StubURLProtocol.respond("https://cursor.com/api/usage-summary", status: 403, body: "{}")
+        let credential = AccountCredential(providerId: "cursor", authMethod: .webSession, credential: "WorkosCursorSessionToken=a%3A%3Ab")
+        do {
+            _ = try await CursorProvider().fetchUsage(with: credential)
+            XCTFail("应当报错")
+        } catch let error as ProviderError {
+            XCTAssertEqual(error.code, "api_error")
+        }
+    }
+
     func testReplacingCredentialValueKeepsTheAccount() {
         var credential = AccountCredential(id: "c1", providerId: "cursor", accountLabel: "dev@example.com", authMethod: .webSession,
                                            credential: "old", metadata: ["sessionFingerprint": "abc", "accountEmail": "dev@example.com"])

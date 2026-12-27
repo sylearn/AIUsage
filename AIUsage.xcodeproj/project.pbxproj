@@ -32,6 +32,7 @@
 		23024E4E6A2F44E58FA54956 /* DashboardLanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4060FFF780253A4E75E31DAC /* DashboardLanes.swift */; };
 		5EFAD7742F87AFE700A15674 /* APIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD7442F87AC7100A15674 /* APIService.swift */; };
 		A5A0E1C12F9A001000A15674 /* QuotaShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A0E1C02F9A001000A15674 /* QuotaShareService.swift */; };
+		C3B027A79E243C8D6D91FEC6 /* WebSessionKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0865BA0A78A3F3947402B5FA /* WebSessionKeeper.swift */; };
 		29D39552BB790D8579705DE2 /* AccountInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8300DF6E3310D8951540E96 /* AccountInspector.swift */; };
 		0D9C88CFA54BF1CB49AE56AE /* SubscriptionsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 123713246CA4DEFD89095AA3 /* SubscriptionsList.swift */; };
 		C8A8066491D722D422543575 /* AccountViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C4250A3DACC6A1B9EB12C98 /* AccountViews.swift */; };
@@ -287,6 +288,7 @@
 		5EFAD7422F87AC7100A15674 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5EFAD7442F87AC7100A15674 /* APIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIService.swift; sourceTree = "<group>"; };
 		A5A0E1C02F9A001000A15674 /* QuotaShareService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotaShareService.swift; sourceTree = "<group>"; };
+		0865BA0A78A3F3947402B5FA /* WebSessionKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSessionKeeper.swift; sourceTree = "<group>"; };
 		5EFAD7462F87AC7100A15674 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		5EFAD7472F87AC7100A15674 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
 		2D95C47B9E900521E78555B5 /* DashboardSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardSections.swift; sourceTree = "<group>"; };
@@ -662,6 +664,7 @@
 				C1CPA0582FD0034000B26789 /* CLIProxyGeminiCredentialBridge.swift */,
 				5EFAD7442F87AC7100A15674 /* APIService.swift */,
 				A5A0E1C02F9A001000A15674 /* QuotaShareService.swift */,
+				0865BA0A78A3F3947402B5FA /* WebSessionKeeper.swift */,
 				B1REFA002F97002000A15674 /* ProxyRuntimeService.swift */,
 				B1PA00002F97002000A15674 /* ProxyPortArbiter.swift */,
 				B1GP00102F97002000A15674 /* GlobalProxyRuntime.swift */,
@@ -1038,6 +1041,7 @@
 				5EFSAA012F99004000A15674 /* SubscriptionAccountActions.swift in Sources */,
 				5EFAD7742F87AFE700A15674 /* APIService.swift in Sources */,
 				A5A0E1C12F9A001000A15674 /* QuotaShareService.swift in Sources */,
+				C3B027A79E243C8D6D91FEC6 /* WebSessionKeeper.swift in Sources */,
 				B1REFA012F97002000A15674 /* ProxyRuntimeService.swift in Sources */,
 				B1PA00012F97002000A15674 /* ProxyPortArbiter.swift in Sources */,
 				B1GP00012F97002000A15674 /* GlobalProxyConfig.swift in Sources */,

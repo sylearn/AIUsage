@@ -164,6 +164,9 @@ class AppState: ObservableObject {
             await CLIProxyGatewayManager.shared.backfillSubscriptionAccountsFromAuthImportsIfNeeded()
         }
 
+        // Grok Build 网页登录的后台续期。
+        WebSessionKeeper.shared.activate()
+
         // 「共享给其他设备」跟随设置启停；关闭时不监听任何端口。
         Task { @MainActor in
             QuotaShareService.shared.activate()
@@ -424,6 +427,7 @@ class AppState: ObservableObject {
             self?.refreshCoordinator.removeLiveProviders(matching: entry)
             self?.refreshCoordinator.reapplyVisibleSortedProviders()
         }
+        WebSessionKeeper.shared.accountsDidChange()
     }
 
     func hideAccount(_ entry: ProviderAccountEntry) {
@@ -444,6 +448,7 @@ class AppState: ObservableObject {
             self?.refreshCoordinator.removeLiveProviders(matching: entries)
             self?.refreshCoordinator.reapplyVisibleSortedProviders()
         }
+        WebSessionKeeper.shared.accountsDidChange()
     }
 
     func accountNote(for provider: ProviderData) -> String? {

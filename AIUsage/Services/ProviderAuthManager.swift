@@ -319,7 +319,8 @@ enum ProviderAuthManager {
         authMethod: AuthMethod,
         value: String,
         suggestedLabel: String? = nil,
-        apiRegion: ProviderAPIRegion = .auto
+        apiRegion: ProviderAPIRegion = .auto,
+        webStore: UUID? = nil
     ) async throws -> (AccountCredential, ProviderUsage) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -334,6 +335,7 @@ enum ProviderAuthManager {
         if apiRegion != .auto {
             metadata[ProviderAPIRegion.metadataKey] = apiRegion.rawValue
         }
+        if let webStore { metadata[WebSessionRenewal.storeKey] = webStore.uuidString }
         // 与本地发现的 Key 候选同一指纹：之后再打开连接弹窗时，同一个 Key 会显示为「已在同步」。
         if authMethod == .apiKey {
             metadata["sessionFingerprint"] = tokenFingerprint(trimmed)

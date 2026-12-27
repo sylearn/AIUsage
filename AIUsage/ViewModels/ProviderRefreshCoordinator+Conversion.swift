@@ -494,6 +494,7 @@ extension ProviderRefreshCoordinator {
 
         var result = text
         result = replacingRegex(#"^Protected pools: (.+)\. Other pools remain available\. Recovery requires weekly > 3% and five-hour > 5%\.$"#, in: result, template: "受保护的池：$1。其他池仍可用；恢复需周剩余额度 > 3%、五小时剩余额度 > 5%。")
+        result = replacingRegex(#"^(.+) API returned HTTP (\d+)\.$"#, in: result, template: "$1 返回了错误（HTTP $2），请稍后重试。")
         result = replacingRegex(#"^Plan · (.+)$"#, in: result, template: "计划 · $1")
         result = replacingRegex(#"^Membership · (.+)$"#, in: result, template: "会员 · $1")
         result = replacingRegex(#"^(.+) left$"#, in: result, template: "剩余 $1")

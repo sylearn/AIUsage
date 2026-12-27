@@ -326,7 +326,11 @@ public struct CursorProvider: ProviderFetcher, CredentialAcceptingProvider {
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await QuotaHTTP.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode == 401 || http.statusCode == 403 {
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            guard http.statusCode == 401 else {
+                // 403 多半是访问被拦，不是登录过期，不该让用户重新登录。
+                throw ProviderError("api_error", "Grok Build API returned HTTP \(http.statusCode).")
+            }
             throw ProviderError("invalid_credentials", "Grok Build session cookie expired. Please log in again.")
         }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

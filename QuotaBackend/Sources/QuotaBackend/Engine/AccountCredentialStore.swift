@@ -90,6 +90,14 @@ public final class AccountCredentialStore: @unchecked Sendable {
         case failed(Error)
     }
 
+    /// 账号库读到了，或确认没有。为 false 时读出来的空列表不代表没有账号。
+    public var isAvailable: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        _ = loadCredentialVaultUnsafe()
+        return vaultIsAuthoritative
+    }
+
     // MARK: - CRUD
 
     public func saveCredential(_ credential: AccountCredential) throws {

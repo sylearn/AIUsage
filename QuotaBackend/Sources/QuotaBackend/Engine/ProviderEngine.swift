@@ -209,7 +209,7 @@ public actor ProviderEngine {
         } catch {
             let redactedError = SensitiveDataRedactor.redactedDescription(for: error)
             engineLog.warning("\(provider.id) credential-backed fetch failed: \(redactedError)")
-            if (error as? ProviderError)?.code == "invalid_credentials", let renewed = await retryWithRenewedDesktopSession(
+            if (error as? ProviderError)?.code == "invalid_credentials", let renewed = await retryWithRenewedSession(
                 provider: provider, credentialProvider: credentialProvider, credential: credential,
                 uniqueId: uniqueId, label: label, fallbackAccountId: fallbackAccountId
             ) {
@@ -296,8 +296,8 @@ public actor ProviderEngine {
         )
     }
 
-    /// Grok Build 应用会定期更换登录令牌，接入时保存的那份随后失效；同一账号仍在应用里登录时改用新的。
-    private func retryWithRenewedDesktopSession(
+    /// 接入时保存的 Grok Build 令牌很快会失效。先找应用里同一账号的新令牌，没有就让网页登录自己续期。
+    private func retryWithRenewedSession(
         provider: any ProviderFetcher,
         credentialProvider: any CredentialAcceptingProvider,
         credential: AccountCredential,
@@ -306,7 +306,9 @@ public actor ProviderEngine {
         fallbackAccountId: String
     ) async -> ProviderResult? {
         guard let cursor = provider as? CursorProvider else { return nil }
-        for cookie in CursorProvider.renewedDesktopSessions(for: credential.credential, homeDirectory: cursor.homeDirectory) {
+        let fromApp = CursorProvider.renewedDesktopSessions(for: credential.credential, homeDirectory: cursor.homeDirectory)
+        for source in fromApp.map(Optional.some) + [nil] {
+            guard let cookie = if let source { source } else { await WebSessionRenewal.renew(credential) } else { continue }
             let renewed = credential.replacingValue(cookie)
             guard let usage = try? await performCredentialFetch(
                 credentialProvider: credentialProvider, credential: renewed,

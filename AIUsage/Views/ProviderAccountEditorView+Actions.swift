@@ -65,6 +65,7 @@ extension ProviderAccountEditorView {
                 startBuilderIDSignIn()
             }
         case .embeddedWeb:
+            if providerId == "cursor" { webStoreID = WebSessionKeeper.shared.beginSignIn() }
             showWebLogin = true
         case .apiKey:
             showKeyEntry = true
@@ -222,18 +223,29 @@ extension ProviderAccountEditorView {
         let authMethod: AuthMethod = providerId == "cursor" ? .webSession : .cookie
         errorMessage = nil
         step = .connecting
+        defer { endWebSignIn() }
         do {
+            if let webStoreID {
+                await WebSessionKeeper.shared.keepSessionCookies(in: WebSessionKeeper.shared.store(webStoreID))
+            }
             let (credential, usage) = try await ProviderAuthManager.authenticateManualCredential(
                 providerId: providerId,
                 authMethod: authMethod,
                 value: cookie,
-                suggestedLabel: nil
+                suggestedLabel: nil,
+                webStore: webStoreID
             )
             let resultId = try appState.registerAuthenticatedCredential(credential, usage: usage, note: nil)
             finishConnection(resultId: resultId, usage: usage, fallbackTitle: providerTitle)
         } catch {
             fail(localizedErrorMessage(error))
         }
+    }
+
+    func endWebSignIn() {
+        guard let id = webStoreID else { return }
+        webStoreID = nil
+        WebSessionKeeper.shared.endSignIn(id)
     }
 
     private func finishConnection(resultId: String?, usage: ProviderUsage, fallbackTitle: String, refreshProvider: Bool = true) {
