@@ -3,15 +3,15 @@
   <channel>
     <title>AIUsage</title>
     <item>
-      <title>Version 0.20.1</title>
-      <sparkle:version>0.20.1</sparkle:version>
-      <sparkle:shortVersionString>0.20.1</sparkle:shortVersionString>
-      <pubDate>Sun, 27 Dec 2026 07:28:53 +0000</pubDate>
+      <title>Version 0.21.0</title>
+      <sparkle:version>0.21.0</sparkle:version>
+      <sparkle:shortVersionString>0.21.0</sparkle:shortVersionString>
+      <pubDate>Sun, 27 Dec 2026 08:58:23 +0000</pubDate>
       <enclosure
-        url="https://github.com/sylearn/AIUsage/releases/download/v0.20.1/AIUsage-0.20.1-macOS.zip"
+        url="https://github.com/sylearn/AIUsage/releases/download/v0.21.0/AIUsage-0.21.0-macOS.zip"
         type="application/octet-stream"
-        sparkle:edSignature="6F9Wtt528OAkmSQg5LXl2OKdafva1MTixrP/Q96v/h2wop7wKPqer/WnEYVWyNwmnwZir3ATg90nnLIplKRRDA=="
-        length="35648873"
+        sparkle:edSignature="qtKKBpJf2zEfI/EyZDELe4fSX/uCms5WR8U/rVnMz3b/NwqmFjmQ+aT0Dk/h9Tzs5nASVoChl0acVBoqvjE1Bw=="
+        length="36842396"
       />
     </item>
   </channel>
