@@ -87,7 +87,7 @@ struct DashboardAttention: View {
         if account.health.needsAction { return AccountProblemText.line(account) }
         guard let window = account.tightest, let pace = window.pace else { return L("Running low", "额度偏低") }
         if let verdict = PaceText.verdict(pace), pace.level == .short { return verdict }
-        return [L("\(PaceText.percent(pace)) left · \(window.label)", "剩 \(PaceText.percent(pace)) · \(window.label)"), PaceText.resetClock(pace)].compactMap { $0 }.joined(separator: L(", ", "，"))
+        return [L("\(PaceText.percent(pace)) left · \(window.label)", "剩 \(PaceText.percent(pace)) · \(window.label)"), PaceText.resetClock(pace)?.midSentence].compactMap { $0 }.joined(separator: L(", ", "，"))
     }
 
     private func tint(_ account: AccountSnapshot) -> Color {

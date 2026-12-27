@@ -31,8 +31,8 @@ struct AgentToolReviewSheet: View {
         guard affected.count > 1 else { return nil }
         let names = toolAgentList(affected)
         return plan.action == .remove
-            ? L("They share this folder, so \(names) will all stop loading it.", "它们共用这个目录，\(names) 都将不再加载它。")
-            : L("They share this folder, so \(names) will all load it.", "它们共用这个目录，\(names) 都会加载它。")
+            ? L("\(names) share this folder and will stop loading it.", "\(names) 共用这个目录，都将不再加载它。")
+            : L("\(names) share this folder and will load it.", "\(names) 共用这个目录，都会加载它。")
     }
 
     private var affected: [ToolAgent] {
@@ -63,7 +63,7 @@ struct AgentToolReviewSheet: View {
                     }
                 }
                 if plan.source != plan.path {
-                    GridRow { label(L("Source", "来源", key: "tool_library.source")); Text(plan.source).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+                    GridRow { label(L("Source", "来源", key: "tool_library.source")); Text(toolDisplayPath(plan.source)).textSelection(.enabled).lineLimit(2).truncationMode(.middle).help(plan.source) }
                 }
                 GridRow {
                     label(L("Location", "位置"))
@@ -104,7 +104,7 @@ struct AgentToolReviewSheet: View {
                     .font(AppFont.note).foregroundStyle(.secondary)
             } else {
                 Text(L("Files to install", "将安装的文件", key: "tool_library.files")).font(AppFont.bodyStrong)
-                codeBox(plan.details.joined(separator: "\n"), maxHeight: 96)
+                codeBox(plan.details.map(toolDisplayPath).joined(separator: "\n"), maxHeight: 96)
                 if let instructions = plan.instructions {
                     Text("SKILL.md").font(AppFont.bodyStrong)
                     ScrollView { Text(instructions).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }

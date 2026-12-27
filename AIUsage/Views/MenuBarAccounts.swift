@@ -80,7 +80,7 @@ struct MenuBarAccountsSection: View {
            let active = group.accounts.first(where: \.isActive), let pace = active.tightest?.pace {
             HStack(spacing: AppSpace.s) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(active.name) \(PaceText.verdict(pace) ?? "")").font(.system(size: 12, weight: .bold)).foregroundStyle(AppSignal.short)
+                    Text("\(active.name) \((PaceText.verdict(pace) ?? "").midSentence)").font(.system(size: 12, weight: .bold)).foregroundStyle(AppSignal.short)
                     if let left = next.tightest?.pace { Text(L("\(next.name) has \(PaceText.percent(left)) left", "\(next.name) 还有 \(PaceText.percent(left))")).font(AppFont.note) }
                 }
                 .lineLimit(1)

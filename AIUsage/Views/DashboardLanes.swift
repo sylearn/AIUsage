@@ -105,7 +105,7 @@ struct DashboardLanes: View {
         if let pace {
             let back = PaceText.untilReset(pace).map { L("back in \($0)", "\($0)后恢复") }
             if let verdict = PaceText.verdict(pace) { return [verdict, pace.remaining < 0.5 ? nil : back].compactMap { $0 }.joined(separator: L(", ", "，")) }
-            return PaceText.resetClock(pace).map { L("Enough until then · \($0)", "够用到 \($0)") } ?? L("Enough", "够用")
+            return PaceText.resetClock(pace).map { L("Enough until then, \($0.midSentence)", "够用到 \($0)") } ?? L("Enough", "够用")
         }
         guard let today = today(lane.client) else { return amount(lane) == nil ? L("No balance reported", "没有余额信息") : L("Billed to this balance", "从这个余额扣费") }
         guard today.tokens > 0 else { return L("Nothing used today", "今天还没用") }

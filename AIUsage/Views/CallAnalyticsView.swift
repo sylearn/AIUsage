@@ -89,7 +89,7 @@ struct CallAnalyticsView: View {
         if !failed.isEmpty { return L("Couldn't read \(failed.map(\.source.displayName).joined(separator: ", "))", "没能读取 \(failed.map(\.source.displayName).joined(separator: "、")) 的日志") }
         if store.isRefreshing { return L("Reading new sessions…", "正在读取新增的会话…") }
         let updated = formatRelativeRefreshTime(store.snapshot.generatedAt, language: settings.language)
-        return L("From session logs on this Mac · updated \(updated)", "来自本机会话日志 · \(updated)更新")
+        return L("From session logs on this Mac · updated \(updated.midSentence)", "来自本机会话日志 · \(updated)更新")
     }
 
     private var filters: some View {

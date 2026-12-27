@@ -70,7 +70,7 @@ struct InstalledToolDetail: View {
     /// 几个客户端读同一个目录时，开关会一起变，先说清楚。
     private var sharing: String? {
         guard let item = group.shared.first(where: { $0.readers.filter(clients.contains).count > 1 }) else { return nil }
-        return L("\(toolAgentList(item.readers.filter(clients.contains))) share one folder", "\(toolAgentList(item.readers.filter(clients.contains)))共用一个目录")
+        return L("\(toolAgentList(item.readers.filter(clients.contains))) share one folder", "\(toolAgentList(item.readers.filter(clients.contains))) 共用一个目录")
     }
 
     @ViewBuilder

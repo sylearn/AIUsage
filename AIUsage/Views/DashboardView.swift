@@ -65,7 +65,7 @@ private struct DashboardHeader: View {
         AppPageHeader(title: L("Today", "今天"), status: status(totals),
                       tone: settings.privacyMode ? nil : totals.action > 0 ? AppSignal.short : totals.concern > 0 ? AppSignal.fast : AppSignal.good) {
             if let last = refresh.lastRefreshTime {
-                Text(L("Updated \(formatRelativeRefreshTime(last, language: settings.language))", "\(formatRelativeRefreshTime(last, language: settings.language))更新"))
+                Text(L("Updated \(formatRelativeRefreshTime(last, language: settings.language).midSentence)", "\(formatRelativeRefreshTime(last, language: settings.language))更新"))
                     .font(AppFont.note).foregroundStyle(.secondary)
             }
             if settings.privacyMode {

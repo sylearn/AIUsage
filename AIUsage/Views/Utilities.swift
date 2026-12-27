@@ -131,6 +131,11 @@ func formatRefreshTimestamp(_ isoString: String, language: String) -> String {
     return formatRefreshTimestamp(date, language: language)
 }
 
+extension String {
+    /// 接在句子中间时，英文首字母小写；中文不受影响。
+    var midSentence: String { prefix(1).lowercased() + dropFirst() }
+}
+
 func formatRelativeRefreshTime(_ date: Date, language: String) -> String {
     let interval = max(0, Date().timeIntervalSince(date))
     let isZh = language == "zh"
