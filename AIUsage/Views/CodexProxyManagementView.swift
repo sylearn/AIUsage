@@ -1,4 +1,5 @@
 import SwiftUI
+import QuotaBackend
 import Combine
 
 // MARK: - Codex Subscription Order Store
@@ -125,7 +126,10 @@ struct CodexSubscriptionSection: View {
     // 订阅走 OAuth 直连，没有代理请求日志，改用 ChatGPT 用量窗口作为监控指标。
     private func windowColumn(_ window: QuotaWindow) -> some View {
         let remaining = window.remainingPercent
-        let tint: Color = remaining.map { $0 > 50 ? .primary : ($0 > 20 ? .orange : .red) } ?? .secondary
+        // 和订阅账号页同一套判断，同一个百分比不会两处两个颜色。
+        let tint: Color = remaining.map {
+            QuotaPace(remaining: $0, resetAt: window.resetAt.flatMap(SharedFormatters.parseISO8601), duration: window.duration).tone.textColor
+        } ?? .secondary
         return VStack(alignment: .trailing, spacing: 2) {
             Text(remaining.map { "\(Int($0.rounded()))%" } ?? "∞")
                 .font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(tint)

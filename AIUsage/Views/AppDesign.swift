@@ -42,6 +42,8 @@ enum AppSignal {
     static let good = dynamic(light: 0x1F7A45, dark: 0x6CCB8F)
     /// 余量条够用时的绿色。
     static let enough = dynamic(light: 0x26894F, dark: 0x4CC27A)
+    /// 余量条偏快时的黄色。浅色下比文字用的 `fast` 亮，否则发棕。
+    static let fastBar = dynamic(light: 0xB36E0A, dark: 0xF0B049)
     /// 不表示好坏的图形。
     static let meter = dynamic(light: 0x54627A, dark: 0xC9CDD6)
     static let track = dynamic(light: 0xDDE4ED, dark: 0x3A3B42)

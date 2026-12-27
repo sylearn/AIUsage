@@ -86,7 +86,7 @@ extension QuotaPace.Level {
     var meterColor: Color {
         switch self {
         case .enough: AppSignal.enough
-        case .fast: AppSignal.fast
+        case .fast: AppSignal.fastBar
         case .short: AppSignal.short
         }
     }

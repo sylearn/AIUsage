@@ -1,4 +1,5 @@
 import SwiftUI
+import QuotaBackend
 
 // MARK: - Connect Sheet Building Blocks
 // 连接弹窗共用的展示块。Claude 订阅与其他服务商走同一套「检测 → 确认 → 连接 → 显示额度」流程，
@@ -96,7 +97,7 @@ struct ConnectQuotaRow: View {
 
     var body: some View {
         let clamped = max(0, min(100, remaining))
-        let tint: Color = clamped <= 12 ? .red : clamped <= 30 ? .orange : .green
+        let tint = QuotaPace.level(remaining: clamped).meterColor
         HStack(spacing: 10) {
             Text(label).font(.callout).lineLimit(1).truncationMode(.tail).frame(width: labelWidth, alignment: .leading)
             ProgressView(value: clamped, total: 100).tint(tint)

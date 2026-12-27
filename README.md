@@ -61,7 +61,7 @@
 
 ## Menu bar
 
-Each account shows what is left and when it resets. The small mark on the bar is how much time is left, so a bar shorter than its mark means quota is going faster than time. The bar changes color when it may not last.
+Each account shows what is left and when it resets. The small mark on the bar is how much time is left, so a bar shorter than its mark means quota is going faster than time. Green is fine. Yellow and red mean it may run out before the reset, or little is left.
 
 When the account in use won't last until its reset, AIUsage suggests the account with the most quota left. One click switches, and you can undo it.
 
