@@ -105,7 +105,17 @@ gh release view v<version> --json tagName,name,body,url,assets
 - Release 不是 draft
 - 正文不是默认空模板
 
-### 4. 拉回远端回写
+### 4. Homebrew
+
+不用手动操作。[`sylearn/homebrew-tap`](https://github.com/sylearn/homebrew-tap) 每小时检查一次最新 Release，在真机上装一遍再更新版本号和校验值。想立刻更新：
+
+```bash
+gh workflow run update.yml -R sylearn/homebrew-tap
+```
+
+它只认 `AIUsage-<version>-macOS.zip`，改安装包名字时要同步改那边的 `scripts/update.py`。
+
+### 5. 拉回远端回写
 
 ```bash
 git fetch origin

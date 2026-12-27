@@ -259,11 +259,19 @@ Short pages, and a search box for when you can't remember where something is. Tu
 
 Requires macOS 14 or later, on Apple silicon or Intel.
 
-1. Download the `.dmg` or `.zip` from [Releases](https://github.com/sylearn/AIUsage/releases/latest) and drag AIUsage to Applications.
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask sylearn/tap/aiusage
+```
+
+Or download the `.dmg` from [Releases](https://github.com/sylearn/AIUsage/releases/latest) and drag AIUsage to Applications.
+
+1. **Allow the first launch.** AIUsage isn't notarized by Apple, so macOS blocks it once. Open it, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 2. Open **Subscriptions**, click **Add Account** and connect a service.
 3. Pin an account to see its quota in the menu bar.
 
-Account credentials are encrypted on your Mac, with the key in Keychain. Sessions, usage and calls are read on your Mac and never uploaded.
+AIUsage updates itself after that. Account credentials are encrypted on your Mac, with the key in Keychain. Sessions, usage and calls are read on your Mac and never uploaded.
 
 <sub>All screenshots use sample data.</sub>
 

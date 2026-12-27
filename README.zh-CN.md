@@ -259,11 +259,19 @@ CPA 的安装、更新和回退都由 AIUsage 完成。默认只在本机监听�
 
 需要 macOS 14 或更高版本，支持 Apple 芯片和 Intel。
 
-1. 从 [Releases](https://github.com/sylearn/AIUsage/releases/latest) 下载 `.dmg` 或 `.zip`，把 AIUsage 拖到「应用程序」。
+用 [Homebrew](https://brew.sh) 安装：
+
+```bash
+brew install --cask sylearn/tap/aiusage
+```
+
+或者从 [Releases](https://github.com/sylearn/AIUsage/releases/latest) 下载 `.dmg`，把 AIUsage 拖到「应用程序」。
+
+1. **允许首次打开**：AIUsage 没有经过 Apple 公证，macOS 会拦一次。先打开它，再到「系统设置 → 隐私与安全性」点「仍要打开」。
 2. 打开「订阅账号」，点「添加账号」连接一个服务。
 3. 把账号固定到菜单栏，就能随时看到额度。
 
-账号凭据加密保存在本机，密钥放在钥匙串里。会话、用量和调用记录都在本机读取，不会上传。
+之后 AIUsage 会自己更新。账号凭据加密保存在本机，密钥放在钥匙串里。会话、用量和调用记录都在本机读取，不会上传。
 
 <sub>截图均使用示例数据。</sub>
 
