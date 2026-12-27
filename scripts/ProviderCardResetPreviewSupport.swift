@@ -43,6 +43,7 @@ enum DefaultsKey { static let displayCurrency = "fixture-unused-currency" }
     func hasFreshLocalQuota(_ row: ProviderData, now: Date) -> Bool { !isQuotaStale(row, now: now) }
     func isQuotaStale(_ row: ProviderData, now: Date = Date()) -> Bool { row.status == .error }
     func quotaRefreshFailed(_ row: ProviderData) -> Bool { row.status == .error }
+    func quotaFailureReason(_ row: ProviderData) -> String? { row.status == .error ? row.headline.secondary.nilIfBlank : nil }
     func refreshProviderCard(_ row: ProviderData) { preconditionFailure("Fixture refresh disabled") }
     func refreshProvider(_ id: String) { preconditionFailure("Fixture refresh disabled") }
     func refreshCodexAccountAfterReset(credentialId: String, identity: CodexAccountIdentity) async -> Bool {
