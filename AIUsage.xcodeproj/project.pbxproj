@@ -90,6 +90,7 @@
 		A1ACCS122F92000000A15674 /* AccountStore+Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1ACCS112F92000000A15674 /* AccountStore+Persistence.swift */; };
 		A1ACCS142F92000000A15674 /* AccountStore+Matching.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1ACCS132F92000000A15674 /* AccountStore+Matching.swift */; };
 		A1AGNT012F92000000A15674 /* AgentVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1AGNT002F92000000A15674 /* AgentVisibility.swift */; };
+		6972D2A71E7E15AEB1A6B90A /* AgentPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30E4A39A4CC6E7B70440E337 /* AgentPresence.swift */; };
 		A1APPST022F92000000A15674 /* AppState+ProviderGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1APPST012F92000000A15674 /* AppState+ProviderGrouping.swift */; };
 		A1B2C3D4E5F60001 /* QuotaBackend in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F60002 /* QuotaBackend */; };
 		B711C3D4E5F60001 /* AgentTools in Frameworks */ = {isa = PBXBuildFile; productRef = B711C3D4E5F60002 /* AgentTools */; };
@@ -109,6 +110,7 @@
 		B1AP00112FA1000100A15674 /* APIProviderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00102FA1000100A15674 /* APIProviderStore.swift */; };
 		B1AP00212FA1000100A15674 /* APIProviderDistributor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00202FA1000100A15674 /* APIProviderDistributor.swift */; };
 		A15F58191AC544195D81C4BD /* HarnessLinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15E58191AC544195D81C4BD /* HarnessLinkStore.swift */; };
+		D2FAAD16AF191FABF2309B0F /* AgentLinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C6E73CDB1CE1AB865CE70B5 /* AgentLinkStore.swift */; };
 		B1AP00312FA1000200A15674 /* APIProviderCPALinkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00302FA1000200A15674 /* APIProviderCPALinkStore.swift */; };
 		B1AP00312FA1000100A15674 /* APIProviderListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00302FA1000100A15674 /* APIProviderListView.swift */; };
 		B1AP00412FA1000100A15674 /* APIProviderCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00402FA1000100A15674 /* APIProviderCard.swift */; };
@@ -157,6 +159,8 @@
 		DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */; };
 		C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */; };
 		A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15ED0422FD0027000B26789 /* HarnessManagementView.swift */; };
+		C770568A380E9FE9DC4ACE7F /* NodeEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DE1859771222B2541FF3885 /* NodeEditorSheet.swift */; };
+		68EBE90E6E2814F7D365EEC9 /* AgentManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04CD23B9382942E285C07FB /* AgentManagementView.swift */; };
 		A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */; };
 		A15FE3C841C25E3517C990B5 /* ProxyNodeKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15EE3C841C25E3517C990B5 /* ProxyNodeKit.swift */; };
 		337E3941CD0B0D89D4B50459 /* PaceMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FB31F1A85A290849C3307E /* PaceMeter.swift */; };
@@ -210,6 +214,7 @@
 		C1MB00042FB0000400B26789 /* MenuBarView+CostTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1MB00032FB0000400B26789 /* MenuBarView+CostTracking.swift */; };
 		C1MB00062FB0000400B26789 /* MenuBarAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1MB00052FB0000400B26789 /* MenuBarAccounts.swift */; };
 		C1MB00082FB0000400B26789 /* MenuBarHarnessPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1MB00072FB0000400B26789 /* MenuBarHarnessPanel.swift */; };
+		CB14DDA03A49D80A8768B7B1 /* MenuBarAgentPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5DC16742D98FC42D00C79F2 /* MenuBarAgentPanel.swift */; };
 		C1MB000A2FB0000400B26789 /* MenuBarSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1MB00092FB0000400B26789 /* MenuBarSupport.swift */; };
 		C1MB00A22FB0000400B26789 /* MenuBarTrackPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1MB00A12FB0000400B26789 /* MenuBarTrackPanel.swift */; };
 		C1NP00012F9C000100A15674 /* NodeProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1NP00002F9C000100A15674 /* NodeProfile.swift */; };
@@ -339,6 +344,7 @@
 		A1ACCS112F92000000A15674 /* AccountStore+Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccountStore+Persistence.swift"; sourceTree = "<group>"; };
 		A1ACCS132F92000000A15674 /* AccountStore+Matching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccountStore+Matching.swift"; sourceTree = "<group>"; };
 		A1AGNT002F92000000A15674 /* AgentVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVisibility.swift; sourceTree = "<group>"; };
+		30E4A39A4CC6E7B70440E337 /* AgentPresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPresence.swift; sourceTree = "<group>"; };
 		A1APPST012F92000000A15674 /* AppState+ProviderGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppState+ProviderGrouping.swift"; sourceTree = "<group>"; };
 		A2B3C4D12F96001000A15674 /* ClaudeSettingsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSettingsManager.swift; sourceTree = "<group>"; };
 		A2B3C4D32F96001000A15674 /* ProxyViewModel+LogManagement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyViewModel+LogManagement.swift"; sourceTree = "<group>"; };
@@ -357,6 +363,7 @@
 		B1AP00102FA1000100A15674 /* APIProviderStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderStore.swift; sourceTree = "<group>"; };
 		B1AP00202FA1000100A15674 /* APIProviderDistributor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderDistributor.swift; sourceTree = "<group>"; };
 		A15E58191AC544195D81C4BD /* HarnessLinkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessLinkStore.swift; sourceTree = "<group>"; };
+		8C6E73CDB1CE1AB865CE70B5 /* AgentLinkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLinkStore.swift; sourceTree = "<group>"; };
 		B1AP00302FA1000200A15674 /* APIProviderCPALinkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderCPALinkStore.swift; sourceTree = "<group>"; };
 		B1AP00302FA1000100A15674 /* APIProviderListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderListView.swift; sourceTree = "<group>"; };
 		B1AP00402FA1000100A15674 /* APIProviderCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProviderCard.swift; sourceTree = "<group>"; };
@@ -404,6 +411,8 @@
 		DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayTrafficView.swift; sourceTree = "<group>"; };
 		C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayStreamTestSheet.swift; sourceTree = "<group>"; };
 		A15ED0422FD0027000B26789 /* HarnessManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessManagementView.swift; sourceTree = "<group>"; };
+		3DE1859771222B2541FF3885 /* NodeEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeEditorSheet.swift; sourceTree = "<group>"; };
+		F04CD23B9382942E285C07FB /* AgentManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentManagementView.swift; sourceTree = "<group>"; };
 		A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyNodeRow.swift; sourceTree = "<group>"; };
 		A15EE3C841C25E3517C990B5 /* ProxyNodeKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyNodeKit.swift; sourceTree = "<group>"; };
 		E3FB31F1A85A290849C3307E /* PaceMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaceMeter.swift; sourceTree = "<group>"; };
@@ -457,6 +466,7 @@
 		C1MB00032FB0000400B26789 /* MenuBarView+CostTracking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MenuBarView+CostTracking.swift"; sourceTree = "<group>"; };
 		C1MB00052FB0000400B26789 /* MenuBarAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarAccounts.swift; sourceTree = "<group>"; };
 		C1MB00072FB0000400B26789 /* MenuBarHarnessPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarHarnessPanel.swift; sourceTree = "<group>"; };
+		A5DC16742D98FC42D00C79F2 /* MenuBarAgentPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarAgentPanel.swift; sourceTree = "<group>"; };
 		C1MB00092FB0000400B26789 /* MenuBarSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarSupport.swift; sourceTree = "<group>"; };
 		C1MB00A12FB0000400B26789 /* MenuBarTrackPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarTrackPanel.swift; sourceTree = "<group>"; };
 		C1NP00002F9C000100A15674 /* NodeProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeProfile.swift; sourceTree = "<group>"; };
@@ -551,6 +561,7 @@
 				B1AP00102FA1000100A15674 /* APIProviderStore.swift */,
 				B1AP00202FA1000100A15674 /* APIProviderDistributor.swift */,
 				A15E58191AC544195D81C4BD /* HarnessLinkStore.swift */,
+				8C6E73CDB1CE1AB865CE70B5 /* AgentLinkStore.swift */,
 				B1AP00302FA1000200A15674 /* APIProviderCPALinkStore.swift */,
 				5EFREF002F93000100A15674 /* ProviderRefreshCoordinator.swift */,
 				C0DECA000000000000000002 /* CodexResetCreditsCoordinator.swift */,
@@ -611,6 +622,7 @@
 				5474125839BFE89230DB2B31 /* ProxyUsageArchive.swift */,
 				00A12FE22E8E59EF630BA439 /* UsageTrack.swift */,
 				A1AGNT002F92000000A15674 /* AgentVisibility.swift */,
+				30E4A39A4CC6E7B70440E337 /* AgentPresence.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -683,6 +695,8 @@
 				DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */,
 				C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */,
 				A15ED0422FD0027000B26789 /* HarnessManagementView.swift */,
+				3DE1859771222B2541FF3885 /* NodeEditorSheet.swift */,
+				F04CD23B9382942E285C07FB /* AgentManagementView.swift */,
 				A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */,
 				A15EE3C841C25E3517C990B5 /* ProxyNodeKit.swift */,
 				E3FB31F1A85A290849C3307E /* PaceMeter.swift */,
@@ -759,6 +773,7 @@
 				C1OE00252FB0005000B26789 /* OpenCodeDefaultModelNodeSection.swift */,
 				C1MB00052FB0000400B26789 /* MenuBarAccounts.swift */,
 				C1MB00072FB0000400B26789 /* MenuBarHarnessPanel.swift */,
+				A5DC16742D98FC42D00C79F2 /* MenuBarAgentPanel.swift */,
 				C1MB00092FB0000400B26789 /* MenuBarSupport.swift */,
 				B1C2D3E4F5A60002 /* StatusBarItemView.swift */,
 				C0DECA000000000000000003 /* CodexResetCreditsView.swift */,
@@ -965,6 +980,8 @@
 				DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */,
 				C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */,
 				A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */,
+				C770568A380E9FE9DC4ACE7F /* NodeEditorSheet.swift in Sources */,
+				68EBE90E6E2814F7D365EEC9 /* AgentManagementView.swift in Sources */,
 				A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */,
 				A15FE3C841C25E3517C990B5 /* ProxyNodeKit.swift in Sources */,
 				337E3941CD0B0D89D4B50459 /* PaceMeter.swift in Sources */,
@@ -1032,6 +1049,7 @@
 				B1AP00112FA1000100A15674 /* APIProviderStore.swift in Sources */,
 				B1AP00212FA1000100A15674 /* APIProviderDistributor.swift in Sources */,
 				A15F58191AC544195D81C4BD /* HarnessLinkStore.swift in Sources */,
+				D2FAAD16AF191FABF2309B0F /* AgentLinkStore.swift in Sources */,
 				B1AP00312FA1000200A15674 /* APIProviderCPALinkStore.swift in Sources */,
 				B1AP00312FA1000100A15674 /* APIProviderListView.swift in Sources */,
 				B1AP00412FA1000100A15674 /* APIProviderCard.swift in Sources */,
@@ -1089,6 +1107,7 @@
 				C1AV00012FB0004000B26789 /* OpenCodeNodeAvailabilitySection.swift in Sources */,
 				C1MB00062FB0000400B26789 /* MenuBarAccounts.swift in Sources */,
 				C1MB00082FB0000400B26789 /* MenuBarHarnessPanel.swift in Sources */,
+				CB14DDA03A49D80A8768B7B1 /* MenuBarAgentPanel.swift in Sources */,
 				C1MB000A2FB0000400B26789 /* MenuBarSupport.swift in Sources */,
 				B1C2D3E4F5A60001 /* StatusBarItemView.swift in Sources */,
 				5EF87F012F8D0E9E002FE291 /* ProxyConfiguration.swift in Sources */,
@@ -1181,6 +1200,7 @@
 				16107C5456181DB224F92CB4 /* ProxyViewModel+UsageArchive.swift in Sources */,
 				3502209AABD60A3013084D55 /* UsageTrack.swift in Sources */,
 				A1AGNT012F92000000A15674 /* AgentVisibility.swift in Sources */,
+				6972D2A71E7E15AEB1A6B90A /* AgentPresence.swift in Sources */,
 				8307FB7ACC6E3DB155687D2A /* ScienceVirtualLogin.swift in Sources */,
 				1ED5CE49B33A74A1DF312F2A /* ScienceSandbox.swift in Sources */,
 				5D72E0D8279FAF8A415EAFF2 /* ScienceProxyManager.swift in Sources */,

@@ -3,7 +3,20 @@ import CryptoKit
 
 public enum ToolAgent: String, CaseIterable, Identifiable, Sendable, Codable {
     case codex = "Codex", claude = "Claude Code", openCode = "OpenCode", harness = "DeepSeek Harness"
+    case pi = "Pi", openClaw = "OpenClaw", hermes = "Hermes"
     public var id: Self { self }
+
+    /// 本机没有时不出现在清单和安装选项里；前四个一直列出，方便先装工具再装客户端。
+    var isOptional: Bool { client != nil }
+
+    var client: AgentClient? {
+        switch self {
+        case .pi: .pi
+        case .openClaw: .openClaw
+        case .hermes: .hermes
+        default: nil
+        }
+    }
 }
 
 public enum ToolKind: String, CaseIterable, Sendable, Codable { case mcp = "MCP", skill = "Skill" }

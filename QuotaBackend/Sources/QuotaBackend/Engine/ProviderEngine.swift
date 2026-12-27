@@ -161,7 +161,7 @@ public actor ProviderEngine {
         switch provider.id {
         case "codex-cost", "claude": return codexCostTimeoutSeconds
         case "droid": return droidTimeoutSeconds
-        case "opencode", "harness-cost": return openCodeTimeoutSeconds
+        case "opencode", "harness-cost", "pi-cost", "openclaw-cost", "hermes-cost": return openCodeTimeoutSeconds
         default: return timeoutSeconds
         }
     }

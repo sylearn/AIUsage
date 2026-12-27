@@ -105,8 +105,8 @@ struct CallAnalyticsView: View {
         if let data, store.hasLoaded {
             if store.snapshot.isEmpty {
                 PanelPlaceholder(icon: "point.3.connected.trianglepath.dotted", title: L("No calls yet", "还没有调用记录"),
-                                 message: L("Calls appear after Claude Code, Codex, OpenCode or DeepSeek Harness uses a tool, a skill or an MCP server on this Mac.",
-                                            "Claude Code、Codex、OpenCode 或 DeepSeek Harness 在这台 Mac 上用过工具、技能或 MCP 后，这里会显示。"))
+                                 message: L("Calls appear after a coding agent uses a tool, a skill or an MCP server on this Mac.",
+                                            "编程工具在这台 Mac 上用过工具、技能或 MCP 后，这里会显示。"))
                     .appPanel()
             } else {
                 CallHero(data: data, isWide: isWide, focus: focus) { focus = focus == $0 ? nil : $0 }
@@ -178,6 +178,8 @@ struct CallLedger: View {
     @State private var width: CGFloat = 700
     @Environment(\.colorScheme) private var scheme
 
+    private var sources: [CallSourceKind] { CallSourceKind.allCases.filter { data.families.contains($0.family) } }
+
     private static let limit = 12
     private var showsMetrics: Bool { lens != .agent && width >= 520 }
 
@@ -231,12 +233,12 @@ struct CallLedger: View {
     ) -> some View {
         HStack(spacing: 14) {
             name.frame(maxWidth: .infinity, alignment: .leading)
-            calls.frame(width: width >= 600 ? 190 : 130)
+            calls.frame(width: width >= 600 ? 190 : sources.count > 4 ? 90 : 130)
             if showsMetrics {
                 rate.frame(width: 58, alignment: .trailing)
                 time.frame(width: 72, alignment: .trailing)
             }
-            clients.frame(width: 78, alignment: .trailing)
+            clients.frame(width: ClientIcons.width(sources.count), alignment: .trailing)
         }
     }
 
@@ -272,7 +274,7 @@ struct CallLedger: View {
                     : L("The log doesn't record results", "日志里没有记录结果")),
             time: Text(row.averageMilliseconds.map(Self.duration) ?? "—").font(AppFont.number(13, weight: .medium)).foregroundStyle(row.averageMilliseconds == nil ? .tertiary : .secondary)
                 .help(row.averageMilliseconds == nil ? L("The log doesn't record timing", "日志里没有记录耗时") : ""),
-            clients: ClientIcons(clients: row.clients)
+            clients: ClientIcons(clients: row.clients, sources: sources)
         )
     }
 
@@ -284,7 +286,7 @@ struct CallLedger: View {
                 ForEach(row.children) { child in cells(child, peak: peak, isChild: true).frame(height: 30).padding(.leading, 18) }
             }
         } else {
-            HStack(spacing: 26) {
+            WrapLayout(spacing: 26, lineSpacing: 8) {
                 ForEach(CallSourceKind.allCases.filter { row.clients[$0] != nil }, id: \.self) { source in
                     HStack(spacing: 7) {
                         ProviderIconView(source.family.iconName, size: 14)
@@ -292,8 +294,8 @@ struct CallLedger: View {
                         Text(formatNumber(row.clients[source] ?? 0)).font(AppFont.number())
                     }
                 }
-                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .font(AppFont.note).padding(.leading, 18)
         }
     }
@@ -352,10 +354,14 @@ struct CallLedger: View {
 /// 用过的客户端图标。位置固定，上下行对得齐；没用过的留空。
 struct ClientIcons: View {
     let clients: [CallSourceKind: Int]
+    /// 要留位置的客户端：这段时间里有记录的那些。
+    let sources: [CallSourceKind]
+
+    static func width(_ count: Int) -> CGFloat { max(52, CGFloat(count) * 20 - 6) }
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(CallSourceKind.allCases, id: \.self) { source in
+            ForEach(sources, id: \.self) { source in
                 if clients[source] != nil { ProviderIconView(source.family.iconName, size: 14) } else { Color.clear.frame(width: 14, height: 14) }
             }
         }

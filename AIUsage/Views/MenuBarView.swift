@@ -1,3 +1,4 @@
+import AgentTools
 import QuotaBackend
 import SwiftUI
 
@@ -6,7 +7,7 @@ import SwiftUI
 // 这样来一条请求日志不会让整个面板重算。宿主是 transient NSPopover，不要在里面再弹系统 popover。
 
 nonisolated enum MenuBarClient: String, CaseIterable, Identifiable, Sendable {
-    case codex, claude, opencode, harness
+    case codex, claude, opencode, harness, pi, openclaw, hermes
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -14,6 +15,7 @@ nonisolated enum MenuBarClient: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude"
         case .opencode: "OpenCode"
         case .harness: "Harness"
+        case .pi, .openclaw, .hermes: agent?.displayName ?? rawValue
         }
     }
     var icon: String { self == .harness ? "dsh" : rawValue }
@@ -23,7 +25,18 @@ nonisolated enum MenuBarClient: String, CaseIterable, Identifiable, Sendable {
         case .claude: .proxyManagement
         case .opencode: .opencodeManagement
         case .harness: .harnessManagement
+        case .pi: .piManagement
+        case .openclaw: .openClawManagement
+        case .hermes: .hermesManagement
         }
+    }
+    /// Pi、OpenClaw、Hermes 共用一套面板和配置读写。
+    var agent: AgentClient? { AgentClient(rawValue: rawValue) }
+
+    /// 本机有没有它的数据。前三个一直列出。
+    var isPresent: Bool {
+        if let agent { return agent.isInstalled() }
+        return self != .harness || FileManager.default.fileExists(atPath: HarnessHome.path)
     }
 }
 
@@ -36,7 +49,7 @@ struct MenuBarView: View {
     private var clients: [MenuBarClient] {
         MenuBarClient.allCases.filter { client in
             !settings.hiddenSidebarSections.contains(client.section.rawValue)
-                && (client != .harness || FileManager.default.fileExists(atPath: HarnessHome.path))
+                && client.isPresent
         }
     }
 
@@ -104,6 +117,7 @@ private struct MenuBarClientBar: View {
     @ObservedObject private var globalOpenCode = GlobalProxyManager.opencode
     @ObservedObject private var accounts = AccountsModel.shared
     @State private var harness = HarnessRoute()
+    @State private var agents: [MenuBarClient: AgentRoute] = [:]
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -113,8 +127,13 @@ private struct MenuBarClientBar: View {
         .padding(3)
         .background(Color.primary.opacity(scheme == .dark ? 0.06 : 0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
-        .onAppear { harness = HarnessRoute.current() }
-        .onChange(of: selection) { harness = HarnessRoute.current() }
+        .onAppear(perform: loadRoutes)
+        .onChange(of: selection) { loadRoutes() }
+    }
+
+    private func loadRoutes() {
+        harness = HarnessRoute.current()
+        agents = clients.reduce(into: [:]) { routes, client in if let agent = client.agent { routes[client] = AgentRoute.current(agent) } }
     }
 
     private func button(_ client: MenuBarClient, index: Int) -> some View {
@@ -122,11 +141,12 @@ private struct MenuBarClientBar: View {
         return Button { withAnimation(.easeOut(duration: 0.15)) { selection = selected ? nil : client } } label: {
             VStack(spacing: 3) {
                 ProviderIconView(client.icon, size: 18).opacity(route.name == nil ? 0.55 : 1)
-                Text(route.name ?? client.title)
-                    .font(.system(size: 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                // 客户端多时每格放不下账号名，改写客户端的名字；用的是谁在悬停提示里，点开也能看到。
+                Text(clients.count > 5 ? client.title : route.name ?? client.title)
+                    .font(.system(size: clients.count > 5 ? 9.5 : 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(route.isShort ? AppSignal.short : route.name == nil ? .secondary : .primary)
             }
-            .frame(maxWidth: .infinity).padding(.horizontal, 4).padding(.top, 8).padding(.bottom, 7)
+            .frame(maxWidth: .infinity).padding(.horizontal, clients.count > 5 ? 1 : 4).padding(.top, 8).padding(.bottom, 7)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -158,6 +178,8 @@ private struct MenuBarClientBar: View {
             return (openCode.activeNode?.displayName, false)
         case .harness:
             return (harness.name, false)
+        case .pi, .openclaw, .hermes:
+            return (agents[client]?.name ?? agents[client]?.model, false)
         }
     }
 }
@@ -185,7 +207,7 @@ private struct MenuBarFooter: View {
                     .accessibilityLabel(L("Privacy mode", "隐私模式"))
                 Button(action: openSettings) { Image(systemName: "gearshape") }
                     .keyboardShortcut(",", modifiers: .command)
-                    .help(L("Settings", "设置") + "  ⌘,").accessibilityLabel(L("Settings", "设置"))
+                    .help(L("Settings", "设置", key: "nav.settings") + "  ⌘,").accessibilityLabel(L("Settings", "设置", key: "nav.settings"))
                 Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
                     .keyboardShortcut("q", modifiers: .command)
                     .help(L("Quit AIUsage", "退出 AIUsage") + "  ⌘Q").accessibilityLabel(L("Quit AIUsage", "退出 AIUsage"))

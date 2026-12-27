@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 // MARK: - Proxy Node Kit
-// Codex / Claude / OpenCode / DeepSeek Harness 代理页与 API 提供商页共用的界面部件。
+// 各客户端的代理页与 API 提供商页共用的界面部件。
 // 页面顺序统一为：页头 → 告警 → 路由 → 概览 → 节点 → 低频设置。
 // 各页只描述数据与动作；颜色、间距和状态语义都在这里定义。
 
@@ -16,6 +16,9 @@ enum ProxyTint {
     static let gemini = dynamic(light: (0.50, 0.22, 0.68), dark: (0.84, 0.61, 1.00))
     static let speed = dynamic(light: (0.00, 0.44, 0.48), dark: (0.28, 0.82, 0.86))
     static let harness = dynamic(light: (0.20, 0.36, 0.86), dark: (0.46, 0.60, 1.00))
+    static let pi = dynamic(light: (0.35, 0.41, 0.06), dark: (0.74, 0.80, 0.36))
+    static let openClaw = dynamic(light: (0.70, 0.12, 0.17), dark: (0.97, 0.48, 0.50))
+    static let hermes = dynamic(light: (0.52, 0.38, 0.02), dark: (0.89, 0.75, 0.33))
 
     fileprivate static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
@@ -32,6 +35,9 @@ enum ChartTint {
     static let claude = ProxyTint.dynamic(light: (0.761, 0.329, 0.184), dark: (0.851, 0.439, 0.306))
     static let openCode = ProxyTint.dynamic(light: (0.043, 0.541, 0.478), dark: (0.122, 0.659, 0.596))
     static let harness = ProxyTint.dynamic(light: (0.184, 0.420, 0.922), dark: (0.298, 0.525, 0.961))
+    static let pi = ProxyTint.dynamic(light: (0.490, 0.541, 0.118), dark: (0.596, 0.639, 0.173))
+    static let openClaw = ProxyTint.dynamic(light: (0.639, 0.078, 0.184), dark: (0.788, 0.188, 0.310))
+    static let hermes = ProxyTint.dynamic(light: (0.671, 0.514, 0.063), dark: (0.741, 0.604, 0.141))
     static let antigravity = ProxyTint.dynamic(light: (0.722, 0.278, 0.561), dark: (0.824, 0.404, 0.659))
 }
 

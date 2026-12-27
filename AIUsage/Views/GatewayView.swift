@@ -201,8 +201,8 @@ private struct GatewayWelcome: View {
             ProviderIconView("cliproxyapi", size: 56)
             VStack(spacing: 6) {
                 Text(L("One address for all your accounts", "一个地址，用上所有账号")).font(AppFont.title)
-                Text(L("CLIProxyAPI runs on this Mac and shares your subscriptions with Codex, Claude, OpenCode, Harness and any other client. When one account runs out, the next takes over.",
-                       "CLIProxyAPI 在这台 Mac 上运行，让 Codex、Claude、OpenCode、Harness 和其他客户端共用你的订阅。一个账号用完，自动换下一个。"))
+                Text(L("CLIProxyAPI runs on this Mac and shares your subscriptions with all your coding agents and any other client. When one account runs out, the next takes over.",
+                       "CLIProxyAPI 在这台 Mac 上运行，让各个编程工具和其他客户端共用你的订阅。一个账号用完，自动换下一个。"))
                     .font(AppFont.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             }
             HStack(spacing: 28) {

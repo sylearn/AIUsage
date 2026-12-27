@@ -294,7 +294,7 @@ struct AgentToolLibraryView: View {
         } else if inventory.locations.isEmpty {
             VStack(spacing: 12) {
                 PanelPlaceholder(icon: "book.closed", title: L("No tools installed yet", "还没有装工具"),
-                                 message: L("MCP servers and skills for Codex, Claude Code, OpenCode and DeepSeek Harness appear here.", "Codex、Claude Code、OpenCode 和 DeepSeek Harness 的 MCP 与技能会列在这里。"))
+                                 message: L("MCP servers and skills in your coding agents appear here.", "各个编程工具里的 MCP 与技能会列在这里。"))
                 Button(L("Browse tools", "看看有什么可装")) { mode = .discover }.buttonStyle(AppButtonStyle(kind: .primary))
             }
         } else {

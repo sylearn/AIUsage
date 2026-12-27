@@ -20,6 +20,13 @@ extension UsageNormalizer {
         )
     }
 
+    static func normalizeAgent(base: inout ProviderSummary, usage: ProviderUsage) -> ProviderSummary {
+        normalizeSessionLedger(
+            base: &base, usage: usage, name: usage.label ?? "",
+            spotlight: "This tracker reads the local \(usage.label ?? "") sessions. Costs come from the client when it records them, and are estimated from public model prices otherwise."
+        )
+    }
+
     private static func normalizeSessionLedger(base: inout ProviderSummary, usage: ProviderUsage, name: String, spotlight: String) -> ProviderSummary {
         let monthUsd = extraDouble(usage, "currentMonth.estimatedCostUsd") ?? 0
         let weekUsd = extraDouble(usage, "currentWeek.estimatedCostUsd") ?? 0

@@ -1,13 +1,14 @@
 import Foundation
 
 // MARK: - Call Analytics Models
-// 「调用分析」的统一数据模型：把 Claude Code / Codex / OpenCode / DeepSeek Harness 本地会话日志里的
+// 「调用分析」的统一数据模型：把各客户端本地会话日志里的
 // 工具调用、MCP 调用、Skill 调用归一化为同一套结构，供 UI 做 Top-N / 热力图 / 零调用检测。
 // 数据来源（只读、零埋点）：
 //   • Claude: ~/.claude/projects/**/*.jsonl 的 assistant.message.content[].tool_use
 //   • Codex:  ~/.codex/sessions/**/*.jsonl 的 function_call / mcp_tool_call_end
 //   • OpenCode: opencode.db 的 part 表（type==tool）
 //   • Harness: ~/.dsh/sessions/**/session.v*.jsonl.zstd 的 tool/call 与 tool/result
+//   • Pi / OpenClaw / Hermes: 见 Sessions/AgentUsageLedger.swift
 // 设计见 docs/CALL_ANALYTICS_DESIGN.md。
 
 /// 调用类别。MCP 与 Skill 是本功能的高价值主线；内置工具量大价值低，单列便于 UI 折叠。
@@ -25,6 +26,9 @@ public enum CallSourceKind: String, Codable, Sendable, CaseIterable {
     case claude
     case opencode
     case harness
+    case pi
+    case openclaw
+    case hermes
 
     public var displayName: String {
         switch self {
@@ -32,6 +36,9 @@ public enum CallSourceKind: String, Codable, Sendable, CaseIterable {
         case .codex: return "Codex"
         case .opencode: return "OpenCode"
         case .harness: return "DeepSeek Harness"
+        case .pi: return "Pi"
+        case .openclaw: return "OpenClaw"
+        case .hermes: return "Hermes"
         }
     }
 }
@@ -99,7 +106,7 @@ public struct CallAnalyticsEntry: Codable, Sendable, Hashable {
     }
 }
 
-/// 一个 agent 被「启动」的次数（Claude 与 Harness）。
+/// 一个 agent 被「启动」的次数（Claude、Harness、Pi、OpenClaw 与 Hermes）。
 /// 主会话 `"main"` = 根会话文件数；子代理 = `subagents/` 下该 `agentType` 的会话数
 /// （一份 `agent-<id>.jsonl` = 一次调用）。与「该 agent 调了多少工具」无关——
 /// 纯文本输出、不调任何工具的子代理也会被计入，自定义子代理类型同样如此。

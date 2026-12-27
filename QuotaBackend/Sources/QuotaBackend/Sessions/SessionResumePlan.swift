@@ -4,6 +4,7 @@ import Foundation
 // 构造「继续对话」的命令与一次性启动脚本。
 // 会话 ID 先按工具校验格式，不合格直接拒绝；目录与 ID 一律单引号转义，杜绝命令注入。
 // Claude Code 与 OpenCode 的会话按项目目录存放，必须回到原目录；Codex 会话全局可恢复，目录不在时退回家目录。
+// Pi 的会话绑定项目目录；OpenClaw 与 Hermes 的会话与目录无关，目录不在时同样退回家目录。
 // Harness 不能用命令回到某个会话，只提供启动网页版的脚本（openHarness）。
 
 public enum SessionResumeError: Error, Equatable {
@@ -41,6 +42,20 @@ public struct SessionResumePlan: Equatable, Sendable {
             arguments = ["opencode", "--session", summary.sessionID]
         case .harness:
             return openHarness(directory: existing ?? homeDirectory)
+        case .pi:
+            guard let existing else { throw SessionResumeError.directoryMissing }
+            directory = existing
+            arguments = ["pi", "--session", summary.sessionID]
+        case .openclaw:
+            // 按会话键打开终端界面，要求它的网关正在运行。
+            guard let key = summary.resumeKey, isValidKey(key) else { throw SessionResumeError.invalidSessionID }
+            directory = existing ?? homeDirectory
+            arguments = ["openclaw", "resume", key]
+        case .hermes:
+            directory = existing ?? homeDirectory
+            let profile = summary.resumeKey
+            guard profile.map(isValidKey) ?? true else { throw SessionResumeError.invalidSessionID }
+            arguments = ["hermes"] + (profile.map { ["-p", $0] } ?? []) + ["--resume", summary.sessionID]
         }
         return SessionResumePlan(tool: summary.tool, sessionID: summary.sessionID, directory: directory, arguments: arguments)
     }
@@ -53,15 +68,38 @@ public struct SessionResumePlan: Equatable, Sendable {
         return SessionResumePlan(tool: .harness, sessionID: "web", directory: directory, arguments: ["sh", "-c", command])
     }
 
+    /// 在终端里打开客户端，开始新的对话。
+    public static func start(_ tool: SessionTool, directory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> SessionResumePlan {
+        if tool == .harness { return openHarness(directory: directory) }
+        let arguments: [String] = switch tool {
+        case .claude: ["claude"]
+        case .codex: ["codex"]
+        case .opencode: ["opencode"]
+        case .harness: ["dsh", "web"]
+        case .pi: ["pi"]
+        case .openclaw: ["openclaw", "tui"]
+        case .hermes: ["hermes"]
+        }
+        return SessionResumePlan(tool: tool, sessionID: "new", directory: directory, arguments: arguments)
+    }
+
     static func isValidSessionID(_ id: String, tool: SessionTool) -> Bool {
         switch tool {
         case .claude, .codex:
             return UUID(uuidString: id) != nil
         case .harness:
             return !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+        case .pi, .openclaw, .hermes:
+            return isValidKey(id)
         case .opencode:
             return id.hasPrefix("ses_") && id.count > 4 && id.dropFirst(4).allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
         }
+    }
+
+    /// 自定义的会话 ID、会话键和代理名：不能以 `-` 开头，免得被当成参数。
+    private static func isValidKey(_ key: String) -> Bool {
+        !key.isEmpty && !key.hasPrefix("-") && key.count < 512
+            && key.allSatisfy { !$0.isWhitespace && !$0.isNewline && $0.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value != 0x7F } }
     }
 
     /// 复制到剪贴板的一行命令。

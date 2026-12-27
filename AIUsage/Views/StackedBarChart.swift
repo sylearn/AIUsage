@@ -178,6 +178,9 @@ extension StatsDataAdapter.SourceFamily {
         case .codex: "Codex"
         case .opencode: "OpenCode"
         case .harness: "Harness"
+        case .pi: "Pi"
+        case .openclaw: "OpenClaw"
+        case .hermes: "Hermes"
         case .antigravity: "Antigravity"
         }
     }
@@ -192,6 +195,9 @@ extension StatsDataAdapter.SourceFamily {
         case .codex: ChartTint.codex
         case .opencode: ChartTint.openCode
         case .harness: ChartTint.harness
+        case .pi: ChartTint.pi
+        case .openclaw: ChartTint.openClaw
+        case .hermes: ChartTint.hermes
         case .antigravity: ChartTint.antigravity
         }
     }

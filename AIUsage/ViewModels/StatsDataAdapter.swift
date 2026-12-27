@@ -11,7 +11,7 @@ nonisolated enum StatsDataAdapter {
     // MARK: - Family Filter
 
     nonisolated enum SourceFamily: String, CaseIterable, Sendable {
-        case all, codex, claude, opencode, harness, antigravity
+        case all, codex, claude, opencode, harness, pi, openclaw, hermes, antigravity
 
         func matches(_ provider: ProviderData) -> Bool {
             switch self {
@@ -20,12 +20,15 @@ nonisolated enum StatsDataAdapter {
             case .codex:       return provider.baseProviderId == "codex-cost"
             case .opencode:    return provider.baseProviderId == "opencode"
             case .harness:     return provider.baseProviderId == "harness-cost"
+            case .pi:          return provider.baseProviderId == "pi-cost"
+            case .openclaw:    return provider.baseProviderId == "openclaw-cost"
+            case .hermes:      return provider.baseProviderId == "hermes-cost"
             case .antigravity: return provider.baseProviderId == "antigravity-cost"
             }
         }
 
         /// 本地账本家族（不含「综合」），顺序与侧栏一致。
-        static let ledgerFamilies: [SourceFamily] = [.codex, .claude, .opencode, .harness, .antigravity]
+        static let ledgerFamilies: [SourceFamily] = [.codex, .claude, .opencode, .harness, .pi, .openclaw, .hermes, .antigravity]
 
         /// Claude / Codex 区分代理与非代理两轨，其余家族只有合计口径。
         var supportsTracks: Bool { self == .claude || self == .codex }

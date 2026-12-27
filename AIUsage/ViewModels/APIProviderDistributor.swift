@@ -4,7 +4,7 @@ import SwiftUI
 import QuotaBackend
 
 // MARK: - API Provider Distributor
-// 把「API 提供商」主配置分发到 Codex / Claude / OpenCode 本地代理、DeepSeek Harness，以及 CPA 的原生上游：
+// 把「API 提供商」主配置分发到 Codex / Claude / OpenCode 本地代理、DeepSeek Harness、Pi / OpenClaw / Hermes 的配置，以及 CPA 的原生上游：
 //   - 分发即生成各代理的「链接节点」（携带 linkedProviderId），按目标去重 upsert。
 //   - CPA：按接口格式写入 openai-compatibility / codex-api-key / claude-api-key，
 //     并用 APIProviderCPALinkStore 记录 providerId→条目的映射。
@@ -21,6 +21,7 @@ final class APIProviderDistributor {
     private var openCodeStore: OpenCodeNodeStore { OpenCodeNodeStore.shared }
     private var cpaLinks: APIProviderCPALinkStore { APIProviderCPALinkStore.shared }
     private var harness: HarnessLinkStore { HarnessLinkStore.shared }
+    private var agents: AgentLinkStore { AgentLinkStore.shared }
     private var gateway: CLIProxyGatewayManager { CLIProxyGatewayManager.shared }
 
     // MARK: - Distribution State
@@ -32,6 +33,7 @@ final class APIProviderDistributor {
         if claudeChild(for: providerId) != nil { result.insert(.claude) }
         if openCodeChild(for: providerId) != nil { result.insert(.openCode) }
         if harness.isLinked(providerId) { result.insert(.harness) }
+        for client in AgentClient.allCases where agents.isLinked(providerId, in: client) { result.insert(client.target) }
         if cpaLinks.hasLink(for: providerId) { result.insert(.cpa) }
         return result
     }
@@ -105,6 +107,9 @@ final class APIProviderDistributor {
             case .claude: claudeChild(for: provider.id).map { makeProfile(provider, family: .claude, existing: $0) == $0 } ?? false
             case .openCode: openCodeChild(for: provider.id).map { makeOpenCodeNode(provider, existing: $0) == $0 } ?? false
             case .harness: harness.isCurrent(provider)
+            case .pi: agents.isCurrent(provider, in: .pi)
+            case .openClaw: agents.isCurrent(provider, in: .openClaw)
+            case .hermes: agents.isCurrent(provider, in: .hermes)
             case .cpa: true
             }
         }
@@ -191,6 +196,10 @@ final class APIProviderDistributor {
             do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
         }
 
+        for client in AgentClient.allCases where agents.isLinked(provider.id, in: client) && !agents.isCurrent(provider, in: client) {
+            do { try agents.upsert(provider, in: client) } catch { gateway.lastError = agentMessage(error, client) }
+        }
+
         if modelNamesChanged, cpaLinks.hasLink(for: provider.id),
            APIProviderCPALoopGuard.blockReason(for: provider) == nil {
             await upsertCPAChild(provider)
@@ -228,6 +237,9 @@ final class APIProviderDistributor {
         case .harness:
             guard !harness.isCurrent(provider) else { return }
             do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
+        case .pi, .openClaw, .hermes:
+            guard let client = target.agentClient, !agents.isCurrent(provider, in: client) else { return }
+            do { try agents.upsert(provider, in: client) } catch { gateway.lastError = agentMessage(error, client) }
         case .cpa:
             if let reason = APIProviderCPALoopGuard.blockReason(for: provider) {
                 gateway.lastError = reason
@@ -284,6 +296,9 @@ final class APIProviderDistributor {
             }
         case .harness:
             do { try harness.remove(providerId) } catch { gateway.lastError = harnessMessage(error) }
+        case .pi, .openClaw, .hermes:
+            guard let client = target.agentClient else { return }
+            do { try agents.remove(providerId, in: client) } catch { gateway.lastError = agentMessage(error, client) }
         case .cpa:
             if let link = cpaLinks.link(for: providerId) {
                 do {
@@ -318,6 +333,8 @@ final class APIProviderDistributor {
         case .harness:
             // 链接由提供商 id 推出，提供商删除后节点自然成为普通节点。
             break
+        case .pi, .openClaw, .hermes:
+            if let client = target.agentClient { agents.detach(providerId, from: client) }
         case .cpa:
             // 解除链接：保留 CPA 上游条目，仅丢掉本地映射。
             cpaLinks.removeLink(providerId: providerId)
@@ -611,7 +628,7 @@ final class APIProviderDistributor {
             guard var child = openCodeChild(for: providerId) else { return }
             child.overriddenKeys = nil
             openCodeStore.upsert(child)
-        case .harness, .cpa:
+        case .harness, .pi, .openClaw, .hermes, .cpa:
             break
         }
         guard let master = APIProviderStore.shared.provider(id: providerId) else { return }

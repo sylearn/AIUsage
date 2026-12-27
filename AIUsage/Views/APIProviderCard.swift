@@ -90,7 +90,7 @@ struct APIProviderCard: View {
             UpstreamIcon(name: provider.displayName, baseURL: provider.baseURL)
             identity.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 4) {
-                ForEach(ProxyTarget.allCases) { target in targetButton(target) }
+                ForEach(ProxyTarget.available) { target in targetButton(target) }
             }
             .fixedSize()
             HStack(spacing: 0) {

@@ -58,6 +58,9 @@ public enum UsageNormalizer {
         "droid":   ThemeInfo(accent: "amber",  glow: "#ffb34d"),
         "gemini":  ThemeInfo(accent: "iris",   glow: "#7f8cff"),
         "harness-cost": ThemeInfo(accent: "blue", glow: "#4d6bfe"),
+        "hermes-cost": ThemeInfo(accent: "amber", glow: "#d8a531"),
+        "openclaw-cost": ThemeInfo(accent: "rose", glow: "#e5484d"),
+        "pi-cost": ThemeInfo(accent: "emerald", glow: "#6b8f3a"),
         "kimi":    ThemeInfo(accent: "blue",   glow: "#1783ff"),
         "kiro":    ThemeInfo(accent: "violet", glow: "#9046ff"),
         "minimax": ThemeInfo(accent: "magenta",glow: "#e2167e"),
@@ -121,6 +124,7 @@ public enum UsageNormalizer {
         case "minimax": return normalizeMiniMax(base: &base, usage: usage)
         case "opencode": return normalizeOpenCode(base: &base, usage: usage)
         case "harness-cost": return normalizeHarness(base: &base, usage: usage)
+        case "pi-cost", "openclaw-cost", "hermes-cost": return normalizeAgent(base: &base, usage: usage)
         case "cursor":  return normalizeCursor(base: &base, usage: usage)
         case "droid":   return normalizeDroid(base: &base, usage: usage)
         default:
@@ -506,6 +510,9 @@ public enum UsageNormalizer {
             "codex-proxy-non-proxy": "Proxy + non-proxy ledger",
             "opencode-session-db": "Local OpenCode sessions",
             "harness-session-logs": "Local Harness sessions",
+            "pi-session-logs": "Local Pi sessions",
+            "openclaw-session-logs": "Local OpenClaw sessions",
+            "hermes-session-logs": "Local Hermes sessions",
             "gemini-cli": "Gemini CLI OAuth",
             "kiro-ide-auth-file": "Kiro IDE session",
             "pasted-cookie": "Pasted cookie",
@@ -518,7 +525,7 @@ public enum UsageNormalizer {
         switch providerId {
         case "cursor", "copilot", "kiro", "antigravity", "warp":
             return "ide"
-        case "claude", "codex-cost", "opencode", "harness-cost", "antigravity-cost":
+        case "claude", "codex-cost", "opencode", "harness-cost", "pi-cost", "openclaw-cost", "hermes-cost", "antigravity-cost":
             return "local"
         default:
             return "cli"
@@ -541,6 +548,12 @@ public enum UsageNormalizer {
             return "OpenCode"
         case "harness-cost":
             return "Harness"
+        case "pi-cost":
+            return "Pi"
+        case "openclaw-cost":
+            return "OpenClaw"
+        case "hermes-cost":
+            return "Hermes"
         default:
             return fallback
         }

@@ -108,6 +108,7 @@ extension ProxyTarget {
         case .claude: "claude"
         case .openCode: "opencode"
         case .harness: "dsh"
+        case .pi, .openClaw, .hermes: agentClient?.icon ?? ""
         case .cpa: "cliproxyapi"
         }
     }
@@ -118,6 +119,9 @@ extension ProxyTarget {
         case .claude: .proxyManagement
         case .openCode: .opencodeManagement
         case .harness: .harnessManagement
+        case .pi: .piManagement
+        case .openClaw: .openClawManagement
+        case .hermes: .hermesManagement
         case .cpa: .subscriptionGateway
         }
     }

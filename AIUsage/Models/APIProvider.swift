@@ -1,3 +1,4 @@
+import AgentTools
 import Foundation
 import QuotaBackend
 
@@ -117,13 +118,31 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
     case openCode
     /// DeepSeek Harness 的 Web / Desktop 配置档。
     case harness
+    case pi
+    case openClaw
+    case hermes
     /// CPA 网关的 API 上游池（非本地代理节点）。
     case cpa
 
     var id: String { rawValue }
 
+    /// Pi、OpenClaw、Hermes 共用一套配置读写。
+    var agentClient: AgentClient? {
+        switch self {
+        case .pi: .pi
+        case .openClaw: .openClaw
+        case .hermes: .hermes
+        default: nil
+        }
+    }
+
+    /// 可以选的目标：前四个客户端和 CPA 一直列出，后加的三个只在本机装了时才出现。
+    @MainActor static var available: [ProxyTarget] {
+        allCases.filter { $0.agentClient.map(AgentPresence.shared.installed.contains) ?? true }
+    }
+
     /// 能用 CPA 网关的客户端。
-    static var localProxyTargets: [ProxyTarget] { [.codex, .claude, .openCode, .harness] }
+    @MainActor static var localProxyTargets: [ProxyTarget] { available.filter { $0 != .cpa } }
 
     var displayName: String {
         switch self {
@@ -131,6 +150,9 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
         case .claude: return "Claude Code"
         case .openCode: return "OpenCode"
         case .harness: return "DeepSeek Harness"
+        case .pi: return "Pi"
+        case .openClaw: return "OpenClaw"
+        case .hermes: return "Hermes"
         case .cpa: return "CPA"
         }
     }
@@ -140,7 +162,7 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
     func supports(_ format: APIFormat) -> Bool {
         switch self {
         case .codex: return format == .openAIResponses
-        case .claude, .openCode, .harness, .cpa: return true
+        case .claude, .openCode, .harness, .pi, .openClaw, .hermes, .cpa: return true
         }
     }
 
@@ -279,11 +301,6 @@ struct APIProvider: Identifiable, Codable, Equatable {
     /// 是否填齐分发所需字段。
     var isComplete: Bool {
         baseURL.nilIfBlank != nil && !models.contains(where: { $0.name.nilIfBlank == nil }) && !models.isEmpty
-    }
-
-    /// 兼容的分发目标。
-    var compatibleTargets: [ProxyTarget] {
-        ProxyTarget.allCases.filter { $0.supports(format) }
     }
 }
 

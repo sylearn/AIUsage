@@ -93,6 +93,9 @@ extension ToolAgent {
         case .claude: .claude
         case .openCode: .opencode
         case .harness: .harness
+        case .pi: .pi
+        case .openClaw: .openclaw
+        case .hermes: .hermes
         }
     }
 }

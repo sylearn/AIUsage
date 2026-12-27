@@ -2,7 +2,7 @@ import AgentTools
 import QuotaBackend
 import SwiftUI
 
-/// 四个客户端现在用谁、还剩多少。要用完时直接给出换过去的按钮。
+/// 各客户端现在用谁、还剩多少。要用完时直接给出换过去的按钮。
 struct DashboardLanes: View {
     let isWide: Bool
     @ObservedObject private var settings = AppSettings.shared
@@ -14,6 +14,7 @@ struct DashboardLanes: View {
     @ObservedObject private var globalOpenCode = GlobalProxyManager.opencode
     @ObservedObject private var balances = NodeBalanceStore.shared
     @State private var harness: HarnessLane?
+    @State private var agents: [MenuBarClient: AgentLane] = [:]
     @State private var flash: AppFlash?
     @Environment(\.quotaShowsUsed) private var showsUsed
     private var stats = StatsPageModel.shared
@@ -21,6 +22,7 @@ struct DashboardLanes: View {
     init(isWide: Bool) { self.isWide = isWide }
 
     private struct HarnessLane { let route: HarnessRoute; let balance: APIKeyBalanceTarget? }
+    private struct AgentLane { let route: AgentRoute; let balance: APIKeyBalanceTarget? }
 
     fileprivate struct Lane: Identifiable {
         let client: MenuBarClient
@@ -35,18 +37,23 @@ struct DashboardLanes: View {
     var body: some View {
         let lanes = lanes
         if !lanes.isEmpty {
-            let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: isWide ? lanes.count : min(2, lanes.count))
+            // 一行最多五个；六个以上排两行，尽量不留空格。
+            let count = !isWide ? min(2, lanes.count) : lanes.count <= 5 ? lanes.count : (lanes.count + 1) / 2
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: count)
             LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(Array(lanes.enumerated()), id: \.element.id) { index, lane in
-                    cell(lane)
-                        .overlay(alignment: .leading) { if index % columns.count > 0 { Rectangle().fill(.separator).frame(width: 1) } }
-                        .overlay(alignment: .top) { if index >= columns.count { Rectangle().fill(.separator).frame(height: 1) } }
+                // 最后一行不满时补空格，分隔线才是完整的。
+                ForEach(0..<((lanes.count + count - 1) / count * count), id: \.self) { index in
+                    Group {
+                        if lanes.indices.contains(index) { cell(lanes[index]).id(lanes[index].id) } else { Color.clear.accessibilityHidden(true) }
+                    }
+                    .overlay(alignment: .leading) { if index % count > 0 { Rectangle().fill(.separator).frame(width: 1) } }
+                    .overlay(alignment: .top) { if index >= count { Rectangle().fill(.separator).frame(height: 1) } }
                 }
             }
             .appPanel()
             .appFlashOverlay(flash)
-            .onAppear(perform: loadHarness)
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in loadHarness() }
+            .onAppear(perform: loadRoutes)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in loadRoutes() }
         }
     }
 
@@ -126,6 +133,9 @@ struct DashboardLanes: View {
         case .claude: .claude
         case .opencode: .opencode
         case .harness: .harness
+        case .pi: .pi
+        case .openclaw: .openclaw
+        case .hermes: .hermes
         }
         return stats.snapshot?.scope(family: family, track: .combined).overall[.today]
     }
@@ -143,6 +153,10 @@ struct DashboardLanes: View {
                 guard let harness else { return nil }
                 let owner = [harness.route.name, harness.route.model].compactMap { $0 }.joined(separator: " · ").nilIfBlank
                 return Lane(client: .harness, owner: owner ?? L("Harness preset", "Harness 预设"), balance: harness.balance)
+            case .pi, .openclaw, .hermes:
+                guard let agent = agents[client] else { return nil }
+                let owner = [agent.route.name, agent.route.model].compactMap { $0 }.joined(separator: " · ").nilIfBlank
+                return Lane(client: client, owner: owner ?? L("Chosen by \(client.title)", "由 \(client.title) 选择"), balance: agent.balance)
             }
         }
     }
@@ -183,6 +197,17 @@ struct DashboardLanes: View {
     }
 
     private func line(_ account: AccountSnapshot) -> String { [account.name, account.plan].compactMap { $0 }.joined(separator: " · ") }
+
+    private func loadRoutes() {
+        loadHarness()
+        agents = MenuBarClient.allCases.reduce(into: [:]) { lanes, client in
+            guard let agent = client.agent, agent.isInstalled(), let profile = try? AgentProfile(agent) else { return }
+            let balance = profile.nodes.first { $0.id == profile.defaultProvider }.flatMap { node in
+                profile.key(for: node).flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) }
+            }
+            lanes[client] = .init(route: AgentRoute(profile), balance: balance)
+        }
+    }
 
     private func loadHarness() {
         guard FileManager.default.fileExists(atPath: HarnessHome.path), let profile = try? HarnessProfile(name: "web") else { harness = nil; return }

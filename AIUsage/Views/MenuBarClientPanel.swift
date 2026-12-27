@@ -20,6 +20,7 @@ struct MenuBarClientPanel: View {
         case .claude: codexClaudePanel(family: .claude)
         case .opencode: openCodePanel()
         case .harness: MenuBarHarnessPanel(close: close)
+        case .pi, .openclaw, .hermes: if let agent = client.agent { MenuBarAgentPanel(client: agent).id(agent) }
         }
     }
 

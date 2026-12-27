@@ -296,7 +296,7 @@ final class ToolBatchAdoptionTests: XCTestCase {
         let files = try await lib.template(for: item("files"))
         for agent in [ToolAgent.codex, .openCode, .harness] { try await lib.apply(lib.preview(files, agent: agent)) }
         let readers = await lib.inventory().locations.filter { $0.name == "files" }
-        XCTAssertEqual(Set(readers.map(\.agent)), Set(ToolAgent.allCases))
+        XCTAssertEqual(Set(readers.map(\.agent)), Set(ToolAgent.allCases.filter { !$0.isOptional }), "没装的 Pi 等客户端不列出")
         XCTAssertTrue(readers.allSatisfy { $0.summary.endpoint == "npx" && $0.summary.arguments == 2 })
         for name in ["secret", "local"] {
             do { _ = try await lib.template(for: item(name)); XCTFail("\(name) 不应自动复制") } catch {}

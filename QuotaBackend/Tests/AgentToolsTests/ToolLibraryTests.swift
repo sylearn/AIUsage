@@ -35,6 +35,11 @@ final class ToolLibraryTests: XCTestCase {
             case .claude: before = "{\"projects\": {\"fixture\": {}}, \"mcpServers\": {\"other\": {\"command\":\"another\"}}}"
             case .openCode: before = "{ // annotations\n \"provider\": {}, \"mcp\": {\"other\": {\"type\":\"local\", \"command\":[\"another\"]},},}"
             case .harness: before = "# 我的配置\n- id: mcp-manager\n  config:\n    servers:\n      other: {transport: stdio, command: another} # 旧写法\n- id: agent-default-model\n  config: {provider: p, model: m}\n"
+            case .pi:
+                try write(home.appendingPathComponent(".pi/agent/settings.json").path, "{}")
+                before = "{\n  // annotations\n  \"mcpServers\": { \"other\": { \"command\": \"another\" } }\n}\n"
+            case .openClaw: before = "{\n  // annotations\n  gateway: { mode: 'local' },\n  mcp: { sessionIdleTtlMs: 1, servers: { other: { command: 'another' } } },\n}\n"
+            case .hermes: before = "# annotations\nmcp_servers:\n  other:\n    command: another # mine\n\n# next\nskills:\n  x: 1\n"
             }
             try write(path, before)
             try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: path)
@@ -55,6 +60,7 @@ final class ToolLibraryTests: XCTestCase {
             XCTAssertFalse(after.contains("example.org"))
             if agent == .codex || agent == .harness { XCTAssertEqual(after, before) }
             if agent == .openCode { XCTAssertTrue(after.contains("// annotations")) }
+            if agent == .pi || agent == .openClaw || agent == .hermes { XCTAssertEqual(after, before) }
             XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int, 0o640)
         }
     }
@@ -121,6 +127,7 @@ final class ToolLibraryTests: XCTestCase {
     }
 
     func testSkillsAllTargetsPreservePackageAndExposeSharedLocations() async throws {
+        for marker in [".pi/agent/settings.json", ".openclaw/openclaw.json", ".hermes/config.yaml"] { try write(home.appendingPathComponent(marker).path, "") }
         let lib = library(); let (tool, bundle) = try fixtureSkill()
         for agent in ToolAgent.allCases {
             let plan = try await lib.preview(tool, agent: agent, bundle: bundle)
@@ -196,5 +203,26 @@ final class ToolLibraryTests: XCTestCase {
         }
         XCTAssertEqual(rows.map(\.payload), [.unavailable("manual"), .http("https://fixture.org/mcp")])
     }
-}
 
+    /// Hermes 自带的技能不算用户安装的；放在分类目录里的只列出，不能在这里删。
+    func testHermesListsOwnSkillsWithoutBundledOnes() async throws {
+        let root = home.appendingPathComponent(".hermes")
+        try write(root.appendingPathComponent("config.yaml").path, "a: 1\n")
+        try write(root.appendingPathComponent("skills/.bundled_manifest").path, "arxiv:abc\n")
+        for path in ["skills/arxiv", "skills/research/arxiv", "skills/research/mine", "skills/top"] {
+            try write(root.appendingPathComponent(path + "/SKILL.md").path, "---\nname: x\ndescription: d\n---\n")
+        }
+        let lib = library(), entries = await lib.inventory().entries.filter { $0.agent == .hermes }
+        XCTAssertEqual(entries.map(\.name), ["mine", "top"])
+        XCTAssertNotNil(entries[0].blocker)
+        XCTAssertNil(entries[1].blocker)
+    }
+
+    func testOptionalClientsNeedToBeSetUpBeforeAddingServers() async throws {
+        let lib = library()
+        await rejects { _ = try await lib.preview(mcp, agent: .openClaw) }
+        await rejects { _ = try await lib.preview(mcp, agent: .hermes) }
+        let none = await lib.targets(for: mcp, in: lib.inventory())
+        XCTAssertFalse(none.contains { [.pi, .openClaw, .hermes].contains($0.agent) })
+    }
+}

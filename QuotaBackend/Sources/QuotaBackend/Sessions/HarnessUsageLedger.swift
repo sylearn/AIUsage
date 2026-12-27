@@ -11,15 +11,22 @@ public final class HarnessUsageLedger: @unchecked Sendable {
 
     struct Tokens: Codable, Equatable {
         var input = 0, output = 0, cacheRead = 0, cacheWrite = 0, requests = 0
+        /// 客户端自己记下的金额（美元）。Harness 不记，恒为 nil。
+        var cost: Double?
         var total: Int { input + output + cacheRead + cacheWrite }
 
         static func += (lhs: inout Tokens, rhs: Tokens) {
             lhs.input += rhs.input; lhs.output += rhs.output
             lhs.cacheRead += rhs.cacheRead; lhs.cacheWrite += rhs.cacheWrite; lhs.requests += rhs.requests
+            if let cost = rhs.cost { lhs.cost = (lhs.cost ?? 0) + cost }
         }
     }
 
-    struct Route: Codable, Hashable { let provider: String, model: String }
+    struct Route: Codable, Hashable {
+        let provider: String, model: String
+        /// 有金额的请求单独归一条，免得和没有金额、要估价的混在一起。
+        var isPriced: Bool?
+    }
     struct Call: Codable, Hashable { let kind: CallKind, name: String }
     struct Tally: Codable, Equatable { var count = 0, known = 0, succeeded = 0, timed = 0, milliseconds = 0.0 }
 
@@ -29,8 +36,19 @@ public final class HarnessUsageLedger: @unchecked Sendable {
     }
 
     struct Snapshot {
+        var source = CallSourceKind.harness
         var isAvailable = false
-        var sessions: [Session] = []
+        var sessions: [Record] = []
+    }
+
+    /// 一个会话已经记下的用量与调用。
+    struct Record: Codable {
+        var days: [String: Day] = [:]
+        /// 子代理会话；它的调用单独归到子代理名下。
+        var isSubagent = false
+        var preset: String?
+        /// 会话开始的那天。没有请求过模型的空会话为 nil。
+        var startedDay: String?
     }
 
     struct Session: Codable {
@@ -97,7 +115,7 @@ public final class HarnessUsageLedger: @unchecked Sendable {
         }
         self.archive = archive
         if changed { save(archive) }
-        return Snapshot(isAvailable: FileManager.default.fileExists(atPath: root), sessions: Array(archive.sessions.values))
+        return Snapshot(isAvailable: FileManager.default.fileExists(atPath: root), sessions: archive.sessions.values.map(\.record))
     }
 
     /// 只更新账本，供后台定时记录。
@@ -160,6 +178,10 @@ extension HarnessUsageLedger.Session {
         "tool/call", "tool/result",
         "tool/ptc-dispatch-start", "tool/ptc-dispatch", "tool/code-dispatch-start", "tool/code-dispatch"
     ]
+
+    fileprivate var record: HarnessUsageLedger.Record {
+        .init(days: days, isSubagent: isSubagent, preset: preset, startedDay: startedDay)
+    }
 
     fileprivate var fingerprint: FileFingerprint? {
         modified == 0 ? nil : FileFingerprint(inode: inode, size: size, modified: modified)
@@ -266,14 +288,14 @@ extension HarnessUsageLedger.Snapshot {
         var result: [String: CallAnalyticsDayBucket] = [:]
         for (day, calls) in tallies {
             result[day, default: .empty].entries = calls.map { key, tally in
-                CallAnalyticsEntry(source: .harness, kind: key.call.kind, name: key.call.name,
+                CallAnalyticsEntry(source: source, kind: key.call.kind, name: key.call.name,
                                    server: key.call.kind == .mcp ? key.call.name.split(separator: "/").first.map(String.init) : nil,
                                    agent: key.agent, dayKey: day, count: tally.count, outcomeKnownCount: tally.known,
                                    successCount: tally.succeeded, durationSampleCount: tally.timed, durationMsTotal: tally.milliseconds)
             }
         }
         for (day, agents) in invocations {
-            result[day, default: .empty].agentInvocations = agents.map { .init(source: .harness, agent: $0.key, count: $0.value) }
+            result[day, default: .empty].agentInvocations = agents.map { .init(source: source, agent: $0.key, count: $0.value) }
         }
         return result
     }

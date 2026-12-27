@@ -118,6 +118,13 @@ final class SessionSQLite {
             return String(cString: text)
         }
 
+        /// 原始字节；文本里夹着 NUL 时也不会截断。
+        func data(_ column: String) -> Data? {
+            guard let index = indexByName[column], sqlite3_column_type(statement, index) != SQLITE_NULL,
+                  let bytes = sqlite3_column_blob(statement, index) else { return nil }
+            return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, index)))
+        }
+
         func int64(_ column: String) -> Int64? {
             guard let index = indexByName[column], sqlite3_column_type(statement, index) != SQLITE_NULL else {
                 return nil

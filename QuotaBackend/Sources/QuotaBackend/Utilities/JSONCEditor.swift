@@ -14,8 +14,9 @@ public enum JSONCEditor {
 
     /// 解析根节点为对象的 JSON/JSONC。发现与编辑共用同一解析器，
     /// 避免“能识别但不能编辑”或“能编辑但被判非法”的口径分裂。
-    public static func parseObject(_ text: String, rejectingDuplicateKeys: Bool = false) -> [String: Any]? {
-        var parser = Parser(chars: Array(text))
+    /// json5：另外接受不带引号的键、单引号字符串等写法（OpenClaw 的配置是 JSON5）。
+    public static func parseObject(_ text: String, rejectingDuplicateKeys: Bool = false, json5: Bool = false) -> [String: Any]? {
+        var parser = Parser(chars: Array(text), json5: json5)
         parser.rejectingDuplicateKeys = rejectingDuplicateKeys
         guard let root = try? parser.parseDocument(), root.kind == .object else { return nil }
         return root.value as? [String: Any]
@@ -23,9 +24,9 @@ public enum JSONCEditor {
 
     /// 把 `baseText` 的 JSONC 文本结构对齐到 `target`，尽量保留注释与格式。
     /// - Returns: 对齐后的 JSONC 文本；当无法安全完成（解析失败/编辑冲突/自校验失败）时返回 nil。
-    public static func merge(baseText: String, target: [String: Any]) -> String? {
+    public static func merge(baseText: String, target: [String: Any], json5: Bool = false) -> String? {
         let chars = Array(baseText)
-        var parser = Parser(chars: chars)
+        var parser = Parser(chars: chars, json5: json5)
         guard let root = try? parser.parseDocument(), root.kind == .object else { return nil }
 
         let indentUnit = detectIndentUnit(chars)
@@ -34,7 +35,7 @@ public enum JSONCEditor {
         guard let patched = applyEdits(chars, edits) else { return nil }
 
         // 写后自校验：重新解析对齐结果，结构必须与目标完全一致，否则放弃（回退结构化写回）。
-        var verifier = Parser(chars: Array(patched))
+        var verifier = Parser(chars: Array(patched), json5: json5)
         guard let verified = try? verifier.parseDocument(),
               jsonEqual(verified.value, target) else { return nil }
         return patched
@@ -420,9 +421,10 @@ public enum JSONCEditor {
     private struct Parser {
         var rejectingDuplicateKeys = false
         let chars: [Character]
+        let json5: Bool
         var i = 0
 
-        init(chars: [Character]) { self.chars = chars }
+        init(chars: [Character], json5: Bool = false) { self.chars = chars; self.json5 = json5 }
 
         mutating func parseDocument() throws -> Node {
             skipTrivia()
@@ -459,11 +461,13 @@ public enum JSONCEditor {
             case "{": return try parseObject()
             case "[": return try parseArray()
             case "\"": return try parseStringNode()
+            case "'" where json5: return try parseStringNode()
             case "t", "f": return try parseBool()
             case "n": return try parseNull()
             default:
                 let c = chars[i]
                 if c == "-" || (c >= "0" && c <= "9") { return try parseNumber() }
+                if json5, c == "+" || c == "." { return try parseNumber() }
                 throw ParseError()
             }
         }
@@ -477,9 +481,8 @@ public enum JSONCEditor {
                 skipTrivia()
                 guard i < chars.count else { throw ParseError() }
                 if chars[i] == "}" { node.contentEnd = i; i += 1; break }
-                guard chars[i] == "\"" else { throw ParseError() }
                 let keyStart = i
-                let key = try parseStringLiteral()
+                let key = try json5 && chars[i] != "\"" && chars[i] != "'" ? parseBareKey() : parseStringLiteral()
                 if rejectingDuplicateKeys && dict[key] != nil { throw ParseError() }
                 skipTrivia()
                 guard i < chars.count, chars[i] == ":" else { throw ParseError() }
@@ -529,8 +532,16 @@ public enum JSONCEditor {
             return node
         }
 
+        mutating func parseBareKey() throws -> String {
+            let start = i
+            while i < chars.count, chars[i].isLetter || chars[i].isNumber || chars[i] == "_" || chars[i] == "$" { i += 1 }
+            guard i > start, !chars[start].isNumber else { throw ParseError() }
+            return String(chars[start..<i])
+        }
+
         mutating func parseStringLiteral() throws -> String {
-            guard i < chars.count, chars[i] == "\"" else { throw ParseError() }
+            guard i < chars.count, chars[i] == "\"" || json5 && chars[i] == "'" else { throw ParseError() }
+            let quote = chars[i]
             i += 1
             var out = ""
             while i < chars.count {
@@ -553,10 +564,12 @@ public enum JSONCEditor {
                         guard let code = UInt32(hex, radix: 16), let scalar = Unicode.Scalar(code) else { throw ParseError() }
                         out.unicodeScalars.append(scalar)
                         i += 4
+                    case "'" where json5: out.append("'")
+                    case "\n" where json5, "\r\n" where json5: break
                     default: throw ParseError()
                     }
                     i += 1
-                } else if c == "\"" {
+                } else if c == quote {
                     i += 1
                     return out
                 } else {
@@ -594,14 +607,17 @@ public enum JSONCEditor {
             var text = ""
             while i < chars.count {
                 let c = chars[i]
-                if c == "-" || c == "+" || c == "." || c == "e" || c == "E" || (c >= "0" && c <= "9") {
+                if c == "-" || c == "+" || c == "." || c == "e" || c == "E" || (c >= "0" && c <= "9")
+                    || json5 && (c == "x" || c == "X" || text.lowercased().hasPrefix("0x") && c.isHexDigit) {
                     text.append(c); i += 1
                 } else { break }
             }
             guard !text.isEmpty else { throw ParseError() }
             let node = Node(kind: .number, start: start, chars: chars)
             node.end = i
-            if let intValue = Int(text) {
+            if json5, text.lowercased().hasPrefix("0x"), let hex = Int(text.dropFirst(2), radix: 16) {
+                node.value = NSNumber(value: hex)
+            } else if let intValue = Int(text) {
                 node.value = NSNumber(value: intValue)
             } else if let doubleValue = Double(text) {
                 node.value = NSNumber(value: doubleValue)

@@ -32,6 +32,20 @@ public struct SessionEnvironment: Sendable {
         override("DSH_HOME") ?? (homeDirectory as NSString).appendingPathComponent(".dsh")
     }
 
+    /// 各工具的数据目录。
+    public func root(of tool: SessionTool) -> String {
+        func path(_ key: String, _ fallback: String) -> String { override(key) ?? (homeDirectory as NSString).appendingPathComponent(fallback) }
+        switch tool {
+        case .claude: return claudeRoot
+        case .codex: return codexRoot
+        case .opencode: return openCodeDataDirectory
+        case .harness: return harnessRoot
+        case .pi: return path("PI_CODING_AGENT_DIR", ".pi/agent")
+        case .openclaw: return path("OPENCLAW_STATE_DIR", ".openclaw")
+        case .hermes: return path("HERMES_HOME", ".hermes")
+        }
+    }
+
     private func override(_ key: String) -> String? {
         guard let value = variables[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
@@ -64,7 +78,7 @@ struct FileFingerprint: Hashable, Sendable {
 }
 
 enum SessionText {
-    /// 没有进程登记的工具（Codex、OpenCode、Harness）按记录推断「进行中」：最后一次动静超过这么久就不算了，
+    /// 没有进程登记的工具（除 Claude Code 外都是）按记录推断「进行中」：最后一次动静超过这么久就不算了，
     /// 免得崩溃后残留的未完成记录一直显示进行中。
     static let activityWindow: TimeInterval = 30 * 60
     static let maxMessageLength = 20_000
@@ -256,22 +270,22 @@ enum ToolStepFactory {
         case "read", "view", "read_file", "read_image", "notebookread":
             kind = .read
             detail = shownPath
-        case "edit", "multiedit", "write", "notebookedit", "patch", "apply_patch", "str_replace_editor", "create":
+        case "edit", "multiedit", "write", "notebookedit", "patch", "apply_patch", "str_replace_editor", "create", "write_file":
             kind = .edit
             detail = shownPath
-        case "bash", "shell", "pwsh", "exec_command", "local_shell", "command", "run":
+        case "bash", "shell", "pwsh", "exec_command", "local_shell", "command", "run", "exec", "terminal", "execute_code", "codemode":
             kind = .command
-            detail = commandText(input["command"] ?? input["cmd"])
-        case "grep", "glob", "search", "list", "ls", "find", "codesearch", "toolsearch":
+            detail = commandText(input["command"] ?? input["cmd"] ?? input["code"])
+        case "grep", "glob", "search", "list", "ls", "find", "codesearch", "toolsearch", "search_files", "session_search":
             kind = .search
             let pattern = (input["pattern"] ?? input["query"]) as? String
             detail = [pattern, shownPath].compactMap { $0 }.joined(separator: "  ")
-        case "webfetch", "web_fetch", "websearch", "web_search", "fetch":
+        case "webfetch", "web_fetch", "websearch", "web_search", "fetch", "web_extract", "browser_navigate":
             kind = .web
             detail = (input["url"] ?? input["query"]) as? String
-        case "task", "agent", "subagent":
+        case "task", "agent", "subagent", "delegate_task", "sessions_spawn":
             kind = .agent
-            detail = (input["description"] ?? input["subagent_type"] ?? input["prompt"]) as? String
+            detail = (input["description"] ?? input["subagent_type"] ?? input["prompt"] ?? input["goal"] ?? input["task"]) as? String
         default:
             kind = .other
             detail = shownPath ?? firstString(in: input)

@@ -74,7 +74,7 @@ struct SessionReaderView: View {
     }
 
     private var subtitle: String {
-        [session.projectName, session.gitBranch, session.model, L("updated \(SessionDateText.short(session.updatedAt))", "\(SessionDateText.short(session.updatedAt)) 更新")]
+        [session.channelName, session.projectName, session.gitBranch, session.model, L("updated \(SessionDateText.short(session.updatedAt))", "\(SessionDateText.short(session.updatedAt)) 更新")]
             .compactMap { $0 }.joined(separator: " · ")
     }
 

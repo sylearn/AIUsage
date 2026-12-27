@@ -19,10 +19,13 @@ final class ProviderRegistryTests: XCTestCase {
                 "droid",
                 "gemini",
                 "harness-cost",
+                "hermes-cost",
                 "kimi",
                 "kiro",
                 "minimax",
+                "openclaw-cost",
                 "opencode",
+                "pi-cost",
                 "warp"
             ]
         )

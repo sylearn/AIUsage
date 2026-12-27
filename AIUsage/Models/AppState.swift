@@ -25,6 +25,8 @@ class AppState: ObservableObject {
     private static let costTrackingSelectionMigrationKey = "selectedProviderIdsMigration.costTracking.v3"
     /// 0.20 新增 Harness 账本。只补选这一项，不把用户关掉的其他账本重新打开。
     private static let harnessSelectionMigrationKey = "selectedProviderIdsMigration.harnessCost"
+    /// 0.21 新增 Pi、OpenClaw、Hermes 账本，同样只补选一次。
+    private static let agentSelectionMigrationKey = "selectedProviderIdsMigration.agentCost"
 
     private static let providerCatalogItems: [ProviderCatalogItem] = [
         ProviderCatalogItem(id: "codex", titleEn: "Codex", titleZh: "Codex", summaryEn: "Official OpenAI subscription windows and quotas", summaryZh: "OpenAI 官方订阅窗口与配额", channel: "cli", kind: .official),
@@ -43,6 +45,9 @@ class AppState: ObservableObject {
         ProviderCatalogItem(id: "codex-cost", titleEn: "Codex", titleZh: "Codex", summaryEn: "Proxy cost ledger plus non-proxy Codex token usage", summaryZh: "Codex 代理费用账本与非代理 Token 用量", channel: "local", kind: .costTracking),
         ProviderCatalogItem(id: "opencode", titleEn: "OpenCode", titleZh: "OpenCode", summaryEn: "Local token and cost ledger from OpenCode sessions", summaryZh: "基于 OpenCode 本地会话的 Token 与费用账本", channel: "local", kind: .costTracking),
         ProviderCatalogItem(id: "harness-cost", titleEn: "DeepSeek Harness", titleZh: "DeepSeek Harness", summaryEn: "Tokens and estimated cost from local DeepSeek Harness sessions", summaryZh: "基于 DeepSeek Harness 本地会话的 Token 与估算费用", channel: "local", kind: .costTracking),
+        ProviderCatalogItem(id: "pi-cost", titleEn: "Pi", titleZh: "Pi", summaryEn: "Tokens and cost from local Pi sessions", summaryZh: "基于 Pi 本地会话的 Token 与费用账本", channel: "local", kind: .costTracking),
+        ProviderCatalogItem(id: "openclaw-cost", titleEn: "OpenClaw", titleZh: "OpenClaw", summaryEn: "Tokens and cost from local OpenClaw sessions", summaryZh: "基于 OpenClaw 本地会话的 Token 与费用账本", channel: "local", kind: .costTracking),
+        ProviderCatalogItem(id: "hermes-cost", titleEn: "Hermes", titleZh: "Hermes", summaryEn: "Tokens and cost from local Hermes sessions", summaryZh: "基于 Hermes 本地会话的 Token 与费用账本", channel: "local", kind: .costTracking),
         ProviderCatalogItem(id: "antigravity-cost", titleEn: "Antigravity", titleZh: "Antigravity", summaryEn: "Token-only ledger from local Antigravity transcripts; no proxy costs", summaryZh: "本地 Antigravity 会话 Token 账本；不包含代理费用", channel: "local", kind: .costTracking)
     ]
 
@@ -81,6 +86,13 @@ class AppState: ObservableObject {
                 defaults.set(providerCatalogItems.map(\.id).filter(merged.contains), forKey: DefaultsKey.selectedProviderIds)
             }
             defaults.set(true, forKey: harnessSelectionMigrationKey)
+        }
+        if !defaults.bool(forKey: agentSelectionMigrationKey) {
+            if hasSavedProviderSelection || !accounts.isEmpty {
+                merged.formUnion(["pi-cost", "openclaw-cost", "hermes-cost"])
+                defaults.set(providerCatalogItems.map(\.id).filter(merged.contains), forKey: DefaultsKey.selectedProviderIds)
+            }
+            defaults.set(true, forKey: agentSelectionMigrationKey)
         }
 
         return InitialState(accounts: accounts, selectedProviderIds: merged)

@@ -1,3 +1,4 @@
+import AgentTools
 import SwiftUI
 
 // MARK: - Sidebar Navigation Model
@@ -33,7 +34,12 @@ enum SidebarNavigation {
         L("Proxies", "代理", key: "nav.group.proxies")
     }
 
-    /// 代理分组上方的主条目。
+    /// 工具库与两张统计页：讲的是所有客户端，不属于某一个，所以单独成组，不混在「代理」里。
+    static var insightsGroupTitle: String {
+        L("Tools & Stats", "工具与统计", key: "nav.group.insights")
+    }
+
+    /// 最上方、没有标题的主条目。
     static let primaryTop: [SidebarNavItem] = [
         SidebarNavItem(section: .dashboard, titleEn: "Dashboard", titleZh: "仪表盘",
                        localizationKey: "nav.dashboard", icon: .system("chart.bar.doc.horizontal"),
@@ -52,7 +58,7 @@ enum SidebarNavigation {
                        tint: .teal, isHideable: true)
     ]
 
-    /// 可折叠的「代理」分组：分组标题已表达“代理”语义，条目只保留应用名。
+    /// 可折叠的「代理」分组：一项对应一个客户端，条目只保留应用名。Pi、OpenClaw、Hermes 装了才显示（AgentPresence）。
     static let proxies: [SidebarNavItem] = [
         SidebarNavItem(section: .codexProxyManagement, titleEn: "Codex", titleZh: "Codex",
                        localizationKey: "nav.codex_proxy_management", icon: .providerAsset("codex"),
@@ -66,10 +72,13 @@ enum SidebarNavigation {
         SidebarNavItem(section: .harnessManagement, titleEn: "DeepSeek Harness", titleZh: "DeepSeek Harness",
                        localizationKey: "nav.harness_management", icon: .providerAsset("dsh"),
                        tint: .primary, isHideable: true)
-    ]
+    ] + AgentClient.allCases.map { client in
+        SidebarNavItem(section: client.section, titleEn: client.displayName, titleZh: client.displayName,
+                       localizationKey: "nav.\(client.rawValue)_management", icon: .providerAsset(client.icon),
+                       tint: .primary, isHideable: true)
+    }
 
-    /// 代理分组下方的主条目。
-    static let primaryBottom: [SidebarNavItem] = [
+    static let insights: [SidebarNavItem] = [
         SidebarNavItem(section: .agentTools, titleEn: "Tool Library", titleZh: "工具库",
                        localizationKey: "nav.agent_tools", icon: .system("books.vertical.fill"),
                        tint: .teal, isHideable: true),
@@ -82,7 +91,7 @@ enum SidebarNavigation {
     ]
 
     /// 分隔线上方的全部主条目（含代理分组，供设置页等平铺场景使用）。
-    static let primary: [SidebarNavItem] = primaryTop + proxies + primaryBottom
+    static let primary: [SidebarNavItem] = primaryTop + insights + proxies
 
     /// 分隔线下方的次分组（消息 + 设置）。
     static let secondary: [SidebarNavItem] = [

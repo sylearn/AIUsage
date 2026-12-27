@@ -318,7 +318,7 @@ struct APIProviderEditorView: View {
             .foregroundStyle(.tertiary)
             .fixedSize(horizontal: false, vertical: true)
 
-            ForEach(ProxyTarget.allCases) { target in
+            ForEach(ProxyTarget.available) { target in
                 distributionRow(target)
             }
         }

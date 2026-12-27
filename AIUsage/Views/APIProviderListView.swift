@@ -11,6 +11,8 @@ struct APIProviderListView: View {
     @ObservedObject private var openCodeStore = OpenCodeNodeStore.shared
     @ObservedObject private var cpaLinks = APIProviderCPALinkStore.shared
     @ObservedObject private var harnessLinks = HarnessLinkStore.shared
+    @ObservedObject private var agentLinks = AgentLinkStore.shared
+    @ObservedObject private var presence = AgentPresence.shared
     @ObservedObject private var gatewayNavigation = CLIProxyGatewayNavigation.shared
 
     @State private var editorContext: EditorContext?
@@ -88,7 +90,7 @@ struct APIProviderListView: View {
         .appPageBackground(scheme)
         .appFlashOverlay(flash)
         .modelSyncFlashOverlay()
-        .onAppear { harnessLinks.refresh() }
+        .onAppear { harnessLinks.refresh(); agentLinks.refresh() }
         .alert(
             L("Stop distributing to \(removal?.target.displayName ?? "")?", "取消分发到 \(removal?.target.displayName ?? "")？"),
             isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } })
@@ -165,8 +167,8 @@ struct APIProviderListView: View {
         if store.providers.isEmpty {
             VStack(spacing: 14) {
                 PanelPlaceholder(icon: "shippingbox", title: L("No API providers yet", "还没有 API 提供商"),
-                                 message: L("Set up an API once, then use it in Codex, Claude, OpenCode, Harness and CPA with one click each.",
-                                            "配置一次，点一下就能用在 Codex、Claude、OpenCode、Harness 和 CPA 里。"))
+                                 message: L("Set up an API once, then use it in every client and in CPA with one click each.",
+                                            "配置一次，点一下就能用在各个客户端和 CPA 里。"))
                 Button(action: createProvider) { Label(L("New Provider", "新增提供商"), systemImage: "plus") }
                     .buttonStyle(AppButtonStyle(kind: .primary)).keyboardShortcut("n", modifiers: .command)
             }
@@ -294,19 +296,8 @@ struct APIProviderListView: View {
     }
 
     private func openDistributedTarget(_ target: ProxyTarget) {
-        switch target {
-        case .codex:
-            appState.selectedSection = .codexProxyManagement
-        case .claude:
-            appState.selectedSection = .proxyManagement
-        case .openCode:
-            appState.selectedSection = .opencodeManagement
-        case .harness:
-            appState.selectedSection = .harnessManagement
-        case .cpa:
-            appState.selectedSection = .subscriptionGateway
-            gatewayNavigation.showAccounts()
-        }
+        appState.selectedSection = target.section
+        if target == .cpa { gatewayNavigation.showAccounts() }
     }
 
     private func showFlash(_ flash: AppFlash) {

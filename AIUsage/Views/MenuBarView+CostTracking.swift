@@ -19,6 +19,7 @@ struct MenuBarCostSection: View {
 
     private static let sources = [("codex-cost", "Codex", "codex"), ("claude", "Claude", "claude"),
                                   ("opencode", "OpenCode", "opencode"), ("harness-cost", "Harness", "dsh"),
+                                  ("pi-cost", "Pi", "pi"), ("openclaw-cost", "OpenClaw", "openclaw"), ("hermes-cost", "Hermes", "hermes"),
                                   ("antigravity-cost", "Antigravity", "antigravity")]
 
     var body: some View {

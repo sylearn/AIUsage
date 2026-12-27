@@ -91,8 +91,8 @@ struct UsageStatsView: View {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 320)
         } else if scope.daily.isEmpty {
             PanelPlaceholder(icon: "chart.bar", title: L("No usage yet", "还没有用量"),
-                             message: L("Usage appears after you use Claude Code, Codex, OpenCode or DeepSeek Harness on this Mac.",
-                                        "在这台 Mac 上用过 Claude Code、Codex、OpenCode 或 DeepSeek Harness 后，这里会显示用量。"))
+                             message: L("Usage appears after you use a coding agent on this Mac.",
+                                        "在这台 Mac 上用过编程工具后，这里会显示用量。"))
                 .appPanel()
         } else {
             let now = Date(), span = UsageDays.span(period, custom: dates, now: now)

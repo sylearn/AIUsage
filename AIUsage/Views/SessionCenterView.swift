@@ -134,9 +134,9 @@ private struct SessionListColumn: View {
         }
     }
 
-    /// 没有 Harness 会话时不占位置，其余三个始终显示。
+    /// 前三个始终显示，其余有会话才占位置。
     private var toolFilter: some View {
-        let tools = SessionTool.sidebarOrder.filter { $0 != .harness || store.toolFilter == .harness || store.count(for: .harness) > 0 }
+        let tools = SessionTool.sidebarOrder.filter { [.codex, .claude, .opencode].contains($0) || store.toolFilter == $0 || store.count(for: $0) > 0 }
         return AppSegmented(segments: [.init(value: SessionTool?.none, title: L("All", "全部", key: "sessions.filter.all"))] + tools.map { tool in
             .init(value: tool, title: tool == .claude ? "Claude" : tool == .harness ? "Harness" : tool.displayName, providerIcon: tool.rawValue)
         }, selection: $store.toolFilter, isCompact: true)
@@ -207,8 +207,8 @@ private struct SessionListColumn: View {
         VStack(spacing: 14) {
             if store.sessions.isEmpty {
                 PanelPlaceholder(icon: "tray", title: L("No sessions yet", "还没有会话记录", key: "sessions.empty.title"),
-                                 message: L("Sessions from Claude Code, Codex, OpenCode and DeepSeek Harness on this Mac appear here.",
-                                            "本机 Claude Code、Codex、OpenCode 和 DeepSeek Harness 的会话会出现在这里。", key: "sessions.empty.hint"))
+                                 message: L("Sessions from the coding agents on this Mac appear here.",
+                                            "本机各个编程工具的会话会出现在这里。", key: "sessions.empty.hint.all"))
             } else {
                 PanelPlaceholder(icon: "magnifyingglass", title: L("No matching sessions", "没有匹配的会话", key: "sessions.empty.filtered"),
                                  message: L("Try another keyword or switch back to All.", "换个关键词，或者切回「全部」。", key: "sessions.empty.filtered_hint"))
@@ -284,7 +284,7 @@ private struct SessionRow: View, Equatable {
     }
 
     private var place: String {
-        let place = [showsProject ? session.projectName : nil, session.gitBranch].compactMap { $0 }.joined(separator: " · ")
+        let place = [session.channelName, showsProject ? session.projectName : nil, session.gitBranch].compactMap { $0 }.joined(separator: " · ")
         return place.isEmpty ? session.tool.displayName : place
     }
 
@@ -337,9 +337,18 @@ extension SessionTool {
     var resumeSymbol: String { resumesInTerminal ? "terminal" : "arrow.up.forward.app" }
 }
 
+extension SessionSummary {
+    /// 从聊天软件里来的对话，写明是哪一个。
+    var channelName: String? {
+        guard let channel else { return nil }
+        return ["whatsapp": "WhatsApp", "imessage": "iMessage", "bluebubbles": "iMessage", "msteams": "Teams", "googlechat": "Google Chat",
+                "wecom": "企业微信", "weixin": "微信", "qqbot": "QQ", "feishu": "飞书", "dingtalk": "钉钉"][channel] ?? channel.prefix(1).uppercased() + channel.dropFirst()
+    }
+}
+
 extension SessionTool {
     /// 与侧栏一致的顺序。
-    static let sidebarOrder: [SessionTool] = [.codex, .claude, .opencode, .harness]
+    static let sidebarOrder: [SessionTool] = [.codex, .claude, .opencode, .harness, .pi, .openclaw, .hermes]
 }
 
 // MARK: - Placeholder

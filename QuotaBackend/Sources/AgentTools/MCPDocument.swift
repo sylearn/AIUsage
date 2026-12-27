@@ -1,14 +1,16 @@
 import Foundation
 import TOMLDecoder
+import Yams
 import QuotaBackend
 
 /// 一种 MCP 配置格式。客户端只需在 ClientLayout 里选用格式；Gemini CLI、Cursor 等
 /// 使用 `mcpServers` JSON 的客户端可以直接复用 `.claudeJSON`。
 struct MCPFormat: Sendable {
-    enum Syntax: Sendable { case toml, json, jsonc, yaml }
+    /// yaml 是 Harness 的补丁写法；yamlMap 是普通的「名称 → 定义」表。
+    enum Syntax: Sendable { case toml, json, jsonc, json5, yaml, yamlMap }
     enum Stdio: Sendable {
         /// `{"type": "stdio", "command": "x", "args": [...]}`
-        case split(type: String)
+        case split(type: String?)
         /// `{"type": "local", "command": ["x", ...]}`
         case commandArray(type: String)
     }
@@ -16,12 +18,16 @@ struct MCPFormat: Sendable {
     /// 服务表所在的键：`mcp_servers`、`mcpServers` 或 `mcp`。
     let section: String
     let remoteType: String
+    /// 写明连接方式的键；nil 表示客户端按有没有 url 自己判断。
+    var typeKey: String? = "type"
     let stdio: Stdio
     /// OpenCode v2 把服务嵌在 `mcp.servers` 下。
     let nestedServers: Bool
     let reservedNames: Set<String>
     /// Claude Code 的 `projects[路径].mcpServers`。
     let projectScopes: Bool
+    /// 服务只可能在 `servers` 下，同级的其他键是别的设置。
+    var alwaysNested = false
 
     static let codexTOML = Self(syntax: .toml, section: "mcp_servers", remoteType: "http", stdio: .split(type: "stdio"),
                                 nestedServers: false, reservedNames: [], projectScopes: false)
@@ -31,6 +37,12 @@ struct MCPFormat: Sendable {
                                     nestedServers: true, reservedNames: ["servers", "timeout"], projectScopes: false)
     static let harnessYAML = Self(syntax: .yaml, section: "transport", remoteType: "streamable-http", stdio: .split(type: "stdio"),
                                   nestedServers: false, reservedNames: [], projectScopes: false)
+    static let piJSON = Self(syntax: .jsonc, section: "mcpServers", remoteType: "http", typeKey: nil, stdio: .split(type: nil),
+                             nestedServers: false, reservedNames: [], projectScopes: false)
+    static let openClawJSON5 = Self(syntax: .json5, section: "mcp", remoteType: "streamable-http", typeKey: "transport", stdio: .split(type: nil),
+                                    nestedServers: true, reservedNames: [], projectScopes: false, alwaysNested: true)
+    static let hermesYAML = Self(syntax: .yamlMap, section: "mcp_servers", remoteType: "http", typeKey: nil, stdio: .split(type: nil),
+                                 nestedServers: false, reservedNames: [], projectScopes: false)
 }
 
 /// 新装的 TOML 服务用标记块管理；纳管的原有条目按其原始声明移除。
@@ -49,7 +61,7 @@ struct MCPDocument {
     }
 
     init(_ data: Data?, format: MCPFormat, modern: Bool) throws {
-        guard let text = data.map({ String(data: $0, encoding: .utf8) }) ?? ([.toml, .yaml].contains(format.syntax) ? "" : "{}") else { throw LibraryIssue.invalid }
+        guard let text = data.map({ String(data: $0, encoding: .utf8) }) ?? ([.toml, .yaml, .yamlMap].contains(format.syntax) ? "" : "{}") else { throw LibraryIssue.invalid }
         self.text = text; self.format = format
         var projects: [String: Object] = [:]
         if format.syntax == .toml {
@@ -63,12 +75,18 @@ struct MCPDocument {
             root = [:]
             entries = try HarnessServers(text).entries
             self.modern = false
+        } else if format.syntax == .yamlMap {
+            guard let value = try YAMLPatch.compose(text).any as? Object else { throw LibraryIssue.invalid }
+            root = value
+            guard value[format.section] == nil || value[format.section] is NSNull || value[format.section] is Object else { throw LibraryIssue.invalid }
+            entries = value[format.section] as? Object ?? [:]
+            self.modern = false
         } else {
             if format.syntax == .json {
                 guard let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? Object else { throw LibraryIssue.invalid }
                 root = value
             } else {
-                guard let value = JSONCEditor.parseObject(text) else { throw LibraryIssue.invalid }
+                guard let value = JSONCEditor.parseObject(text, json5: format.syntax == .json5) else { throw LibraryIssue.invalid }
                 root = value
             }
             if format.projectScopes {
@@ -79,10 +97,10 @@ struct MCPDocument {
             let key = format.section
             guard root[key] == nil || root[key] is Object else { throw LibraryIssue.invalid }
             let section = root[key] as? Object ?? [:]
-            self.modern = format.nestedServers && (modern || (section["servers"] as? Object)?["type"] == nil && section["servers"] is Object)
+            self.modern = format.nestedServers && (format.alwaysNested || modern || (section["servers"] as? Object)?["type"] == nil && section["servers"] is Object)
             if self.modern {
                 guard section["servers"] == nil || section["servers"] is Object else { throw LibraryIssue.invalid }
-                var all = section.filter { !["servers", "timeout"].contains($0.key) }
+                var all = format.alwaysNested ? [:] : section.filter { !["servers", "timeout"].contains($0.key) }
                 if let servers = section["servers"] as? Object { all.merge(servers) { _, upper in upper } }
                 entries = all
             } else { entries = section }
@@ -139,7 +157,8 @@ struct MCPDocument {
 
     func edited(name: String, payload: ToolPayload?, marker: UUID, blockHash: String?, adopted: Bool = false) throws -> Edit {
         guard (adopted && payload == nil) || ToolRules.name(name) else { throw LibraryIssue.unsafe }
-        if adopted, [.json, .jsonc].contains(format.syntax), JSONCEditor.parseObject(text, rejectingDuplicateKeys: true) == nil {
+        if adopted, [.json, .jsonc, .json5].contains(format.syntax),
+           JSONCEditor.parseObject(text, rejectingDuplicateKeys: true, json5: format.syntax == .json5) == nil {
             throw LibraryIssue("This configuration contains ambiguous or unreadable keys.", "此配置有重复键或无法确认的内容，未改动。")
         }
         if payload != nil, entries[name] != nil { throw LibraryIssue.occupied }
@@ -152,13 +171,16 @@ struct MCPDocument {
             }
             switch payload {
             case let .http(url) where ToolRules.https(url):
-                value = ["type": format.remoteType, "url": url]
+                value = ["url": url]
+                if let key = format.typeKey { value?[key] = format.remoteType }
                 toml = "url = " + (try quote(url))
             case let .stdio(command, args) where !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 !([command] + args).contains(where: { $0.contains("\0") }):
                 switch format.stdio {
                 case let .commandArray(type): value = ["type": type, "command": [command] + args]
-                case let .split(type): value = ["type": type, "command": command, "args": args]
+                case let .split(type):
+                    value = ["command": command, "args": args]
+                    if let type { value?["type"] = type }
                 }
                 toml = "command = " + (try quote(command)) + "\nargs = [" + (try args.map(quote)).joined(separator: ", ") + "]"
             default: throw LibraryIssue.unsafe
@@ -167,6 +189,7 @@ struct MCPDocument {
         let result: String, hash: String?, snippet: String?
         var removed: String?
         if format.syntax == .yaml { return try editedHarness(name: name, value: value) }
+        if format.syntax == .yamlMap { return try editedMap(name: name, value: value) }
         if format.syntax == .toml {
             let start = "\n# AIUsage MCP \(marker) begin\n", end = "\n# AIUsage MCP \(marker) end\n"
             if value != nil {
@@ -194,7 +217,7 @@ struct MCPDocument {
                 servers[name] = value; section["servers"] = servers
             } else { section[name] = value }
             target[key] = section
-            guard let merged = JSONCEditor.merge(baseText: text, target: target) else { throw LibraryIssue.invalid }
+            guard let merged = JSONCEditor.merge(baseText: text, target: target, json5: format.syntax == .json5) else { throw LibraryIssue.invalid }
             result = merged; hash = nil
             snippet = value.flatMap { Self.pretty([name: $0]) }
             if value == nil { removed = entries[name].flatMap { Self.pretty([name: $0]) } }
@@ -212,6 +235,10 @@ struct MCPDocument {
             guard let entry else { throw LibraryIssue.invalid }
             return try editedHarness(name: name, value: entry)
         }
+        if format.syntax == .yamlMap {
+            guard let entry else { throw LibraryIssue.invalid }
+            return try editedMap(name: name, value: entry)
+        }
         let result: String
         if format.syntax == .toml {
             guard let toml, !toml.isEmpty else { throw LibraryIssue.invalid }
@@ -224,7 +251,7 @@ struct MCPDocument {
                 servers[name] = entry; section["servers"] = servers
             } else { section[name] = entry }
             target[format.section] = section
-            guard let merged = JSONCEditor.merge(baseText: text, target: target) else { throw LibraryIssue.invalid }
+            guard let merged = JSONCEditor.merge(baseText: text, target: target, json5: format.syntax == .json5) else { throw LibraryIssue.invalid }
             result = merged
         }
         let data = Data(result.utf8), checked = try MCPDocument(data, format: format, modern: modern)
@@ -232,6 +259,19 @@ struct MCPDocument {
         if let entry, JSONSerialization.isValidJSONObject(entry), JSONSerialization.isValidJSONObject(restored),
            !NSDictionary(dictionary: entry).isEqual(to: restored as? Object ?? [:]) { throw LibraryIssue.invalid }
         return Edit(data: data, blockHash: nil, snippet: toml ?? entry.flatMap { Self.pretty([name: $0]) }, removed: nil)
+    }
+
+    /// 普通 YAML 表：只改这一个服务，其余注释与排版不动。
+    private func editedMap(name: String, value: Object?) throws -> Edit {
+        let old = entries[name] as? Object
+        guard value != nil || old != nil else { throw LibraryIssue.external }
+        let node: Node?
+        do { node = try value.flatMap { try Yams.compose(yaml: Yams.dump(object: $0, allowUnicode: true, sortKeys: true)) } } catch { throw LibraryIssue.invalid }
+        let data = Data(try YAMLPatch.setting([format.section, name], to: node, in: text).utf8)
+        let written = try MCPDocument(data, format: format, modern: false).entries[name] as? Object
+        guard value.map({ NSDictionary(dictionary: $0).isEqual(to: written ?? [:]) }) ?? (written == nil) else { throw LibraryIssue.invalid }
+        return Edit(data: data, blockHash: nil, snippet: value.flatMap { try? Yams.dump(object: [name: $0], allowUnicode: true, sortKeys: true) },
+                    removed: value == nil ? old.flatMap { Self.pretty([name: $0]) } : nil)
     }
 
     /// Harness 的条目把连接方式写在 `transport`；value 为 nil 表示移除。

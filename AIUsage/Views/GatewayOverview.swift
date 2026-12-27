@@ -44,6 +44,7 @@ private struct GatewayFlow: View {
     private static let maxSources = 6
 
     private var isOn: Bool { runtime.state.isRunning }
+    @ObservedObject private var presence = AgentPresence.shared
     private var clients: [ProxyTarget] { ProxyTarget.localProxyTargets }
 
     var body: some View {
@@ -231,7 +232,7 @@ private struct GatewayFlow: View {
                 menu(manager.managedOpenCodeProtocol.badgeName, options: OpenCodeProtocol.allCases, name: \.displayName, selected: manager.managedOpenCodeProtocol) {
                     manager.managedOpenCodeProtocol = $0
                 }
-            case .codex, .harness, .cpa: EmptyView()
+            case .codex, .harness, .pi, .openClaw, .hermes, .cpa: EmptyView()
             }
         }
     }

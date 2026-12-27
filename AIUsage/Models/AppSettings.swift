@@ -22,6 +22,9 @@ enum AppSection: String, Hashable {
     case codexProxyManagement
     case opencodeManagement
     case harnessManagement
+    case piManagement
+    case openClawManagement
+    case hermesManagement
     /// Claude Science 代理：免订阅启动 Science（隔离沙箱 + 本地虚拟登录），推理走第三方模型。
     case scienceProxyManagement
     case inbox
@@ -328,7 +331,10 @@ final class AppSettings: ObservableObject {
             stored.insert(AppSection.apiProviders.rawValue)
             defaults.set(Array(stored), forKey: DefaultsKey.hiddenSidebarSections)
         }
-        return stored
+        // Pi、OpenClaw、Hermes 只在本机装了时显示。
+        let visible = AgentPresence.visibility(hidden: stored, installed: AgentPresence.detect(), defaults: defaults)
+        if visible != stored { defaults.set(Array(visible), forKey: DefaultsKey.hiddenSidebarSections) }
+        return visible
     }()
 
     /// 侧边栏「代理」分组是否展开；默认展开，保持与折叠前的可见性一致。

@@ -1,12 +1,12 @@
 import Foundation
 
 // MARK: - Call Analytics Engine
-// 调用分析的后台编排：运行四家来源，合并为一份快照。
+// 调用分析的后台编排：运行各家来源，合并为一份快照。
 // 在 actor 内串行执行（重活在后台线程，不阻塞主线程）；无成本冻结，整份可重建。
 // 设计见 docs/CALL_ANALYTICS_DESIGN.md。
 
 public actor CallAnalyticsEngine {
-    public static let shared = CallAnalyticsEngine(harnessLedger: .shared)
+    public static let shared = CallAnalyticsEngine(harnessLedger: .shared, agentLedgers: AgentUsageLedger.all)
 
     let homeDirectory: String
     let timeZone: TimeZone
@@ -17,12 +17,14 @@ public actor CallAnalyticsEngine {
     private let opencodeLedger: OpenCodeCallLedgerStore
     private let claudeLedger: ClaudeCallLedgerStore
     private let harnessLedger: HarnessUsageLedger
+    private let agentLedgers: [AgentUsageLedger]
 
     public init(
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
         timeZone: TimeZone = .current,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        harnessLedger: HarnessUsageLedger? = nil
+        harnessLedger: HarnessUsageLedger? = nil,
+        agentLedgers: [AgentUsageLedger]? = nil
     ) {
         self.homeDirectory = homeDirectory
         self.timeZone = timeZone
@@ -31,6 +33,9 @@ public actor CallAnalyticsEngine {
         self.opencodeLedger = OpenCodeCallLedgerStore(homeDirectory: homeDirectory)
         self.claudeLedger = ClaudeCallLedgerStore(homeDirectory: homeDirectory)
         self.harnessLedger = harnessLedger ?? HarnessUsageLedger(homeDirectory: homeDirectory, environment: environment, timeZone: timeZone)
+        self.agentLedgers = agentLedgers ?? AgentUsageLedger.tools.map {
+            AgentUsageLedger($0, homeDirectory: homeDirectory, environment: environment, timeZone: timeZone)
+        }
     }
 
     /// 计算调用分析快照。
@@ -130,8 +135,8 @@ public actor CallAnalyticsEngine {
             )
             entries.append(contentsOf: deduped.filter { $0.source != .claude })
         }
-        let harness = harnessLedger.refresh()
-        for (day, bucket) in Array(claude.days) + Array(harness.callDays()) {
+        let ledgers = [harnessLedger.refresh()] + agentLedgers.map { $0.refresh() }
+        for (day, bucket) in Array(claude.days) + ledgers.flatMap({ Array($0.callDays()) }) {
             if let lowerKey, day < lowerKey { continue }
             if let upperKey, day > upperKey { continue }
             entries.append(contentsOf: bucket.entries)
@@ -150,9 +155,9 @@ public actor CallAnalyticsEngine {
 
         // 各源对外展示的「调用次数」以归档展示条目为准，避免页脚 M 次调用与上方 KPI 对不上；
         // available / filesScanned / errorCode 沿用本次实时扫描状态。
-        let rawStatuses = [claude.status, codex.status, opencodeRaw.status,
-                           CallSourceStatus(source: .harness, available: harness.isAvailable, eventCount: 0,
-                                            filesScanned: harness.sessions.count, errorCode: nil)]
+        let rawStatuses = [claude.status, codex.status, opencodeRaw.status] + ledgers.map {
+            CallSourceStatus(source: $0.source, available: $0.isAvailable, eventCount: 0, filesScanned: $0.sessions.count, errorCode: nil)
+        }
         let statuses = rawStatuses.map { status -> CallSourceStatus in
             let count = entries.filter { $0.source == status.source }.reduce(0) { $0 + $1.count }
             return CallSourceStatus(

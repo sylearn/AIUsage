@@ -235,7 +235,7 @@ final class ProviderRefreshCoordinator: ObservableObject {
     func refreshLocalTokenStatsOnly() {
         Task { @MainActor in
             guard !localScanRunning else { return }
-            let active = ["claude", "codex-cost", "opencode", "harness-cost", "antigravity-cost"].filter(selectedProviderIds().contains)
+            let active = (AgentKind.allCases.map(\.costProviderId) + ["antigravity-cost"]).filter(selectedProviderIds().contains)
             guard !active.isEmpty else { return }
             localScanRunning = true
             lastLocalScan = Date()
@@ -254,9 +254,10 @@ final class ProviderRefreshCoordinator: ObservableObject {
                     }
                 }
             }
-            // 价格要联网查，不拖住刷新；查到新价格再重算一次 Harness。
-            if active.contains("harness-cost") {
-                Task { if await HarnessPricing.update() { await self.refreshProviderNow("harness-cost") } }
+            // 价格要联网查，不拖住刷新；查到新价格再把用它估价的几家重算一次。
+            let estimated = [AgentKind.harness, .pi, .openclaw, .hermes].map(\.costProviderId).filter(active.contains)
+            if !estimated.isEmpty {
+                Task { if await HarnessPricing.update() { for id in estimated { await self.refreshProviderNow(id) } } }
             }
         }
     }

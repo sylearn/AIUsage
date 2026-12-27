@@ -10,7 +10,8 @@ extension ToolKind {
 
 extension ToolAgent {
     var libraryAsset: String {
-        switch self { case .codex: "codex"; case .claude: "claude"; case .openCode: "opencode"; case .harness: "dsh" }
+        switch self { case .codex: "codex"; case .claude: "claude"; case .openCode: "opencode"; case .harness: "dsh"
+        case .pi: "pi"; case .openClaw: "openclaw"; case .hermes: "hermes" }
     }
 }
 

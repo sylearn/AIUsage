@@ -17,10 +17,13 @@ public enum ProviderRegistry {
         DroidProvider(),
         GeminiProvider(),
         HarnessCostProvider(),
+        AgentCostProvider(.hermes),
         KimiProvider(),
         KiroProvider(),
         MiniMaxProvider(),
+        AgentCostProvider(.openclaw),
         OpenCodeCostProvider(),
+        AgentCostProvider(.pi),
         WarpProvider()
     ]
 

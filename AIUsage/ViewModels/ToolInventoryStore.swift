@@ -35,6 +35,9 @@ extension CallSourceKind {
         case .codex: .codex
         case .opencode: .opencode
         case .harness: .harness
+        case .pi: .pi
+        case .openclaw: .openclaw
+        case .hermes: .hermes
         }
     }
 }

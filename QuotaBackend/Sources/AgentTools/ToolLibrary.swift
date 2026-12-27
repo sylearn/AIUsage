@@ -60,7 +60,8 @@ public actor ToolLibrary {
         return baseVariables.merging(LoginShellEnvironment.read(Self.locationVariables, shell: loginShell)) { _, shell in shell }
     }()
     static let locationVariables: Set<String> = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "DSH_HOME",
-                                                 "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"]
+                                                 "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT",
+                                                 "PI_CODING_AGENT_DIR", "OPENCLAW_STATE_DIR", "OPENCLAW_CONFIG_PATH", "HERMES_HOME"]
     /// 测试用：在原子交换之前执行，用来模拟第三方程序恰好在这一刻写入。
     private var beforeSwap: (@Sendable (URL) -> Void)?
     func setBeforeSwap(_ hook: (@Sendable (URL) -> Void)?) { beforeSwap = hook }
@@ -77,6 +78,10 @@ public actor ToolLibrary {
     }
 
     private var resolver: OpenCodeConfigResolver { .init(homeDirectory: home.path, environment: variables) }
+    private func override(_ key: String, _ fallback: String, relativeTo base: URL) -> URL {
+        let value = variables[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.hasPrefix("/") ? URL(fileURLWithPath: value) : URL(fileURLWithPath: fallback)
+    }
     private func override(_ key: String, _ fallback: String) -> URL {
         let value = variables[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if value.hasPrefix("~/") { return home.appendingPathComponent(String(value.dropFirst(2))) }
@@ -104,6 +109,28 @@ public actor ToolLibrary {
             let dir = override("DSH_HOME", ".dsh"), skills = dir.appendingPathComponent("skills")
             return .init(scopeKey: "DSH_HOME", config: harnessPatch(harnessProfiles(in: dir).first ?? "web", in: dir), format: .harnessYAML, skillHome: skills,
                          skillRoots: [skills, home.appendingPathComponent(".agents/skills")], markers: [dir])
+        case .pi:
+            let dir = override("PI_CODING_AGENT_DIR", ".pi/agent"), skills = dir.appendingPathComponent("skills")
+            return .init(scopeKey: "PI_CODING_AGENT_DIR", config: dir.appendingPathComponent("mcp.json"), format: .piJSON, skillHome: skills,
+                         skillRoots: [skills, home.appendingPathComponent(".agents/skills")], markers: [dir])
+        case .openClaw:
+            let dir = override("OPENCLAW_STATE_DIR", ".openclaw"), skills = dir.appendingPathComponent("skills")
+            // 换了数据目录后它不再读共享的技能目录。
+            let shared = dir.path == home.appendingPathComponent(".openclaw").path ? [home.appendingPathComponent(".agents/skills")] : []
+            return .init(scopeKey: "OPENCLAW_STATE_DIR", config: override("OPENCLAW_CONFIG_PATH", dir.appendingPathComponent("openclaw.json").path, relativeTo: dir),
+                         format: .openClawJSON5, skillHome: skills, skillRoots: [skills] + shared, markers: [dir])
+        case .hermes:
+            let dir = override("HERMES_HOME", ".hermes"), skills = dir.appendingPathComponent("skills")
+            return .init(scopeKey: "HERMES_HOME", config: dir.appendingPathComponent("config.yaml"), format: .hermesYAML, skillHome: skills,
+                         skillRoots: [skills], markers: [dir])
+        }
+    }
+
+    /// 本机能管理的客户端。
+    private var agents: [ToolAgent] {
+        ToolAgent.allCases.filter { agent in
+            guard let client = agent.client else { return true }
+            return client.isInstalled(SessionEnvironment(homeDirectory: home.path, variables: variables))
         }
     }
 
@@ -136,7 +163,7 @@ public actor ToolLibrary {
 
     private func rootGroups(excluding invalid: Set<ToolAgent> = []) -> [RootGroup] {
         var groups: [RootGroup] = [], index: [String: Int] = [:]
-        for agent in ToolAgent.allCases where !invalid.contains(agent) {
+        for agent in agents where !invalid.contains(agent) {
             for root in layout(agent).skillRoots {
                 let id = directoryID(root)
                 let key = id.map { "id:\($0.device):\($0.inode)" } ?? "path:" + root.standardizedFileURL.path
@@ -293,7 +320,12 @@ public actor ToolLibrary {
             guard fm.fileExists(atPath: url.deletingLastPathComponent().path) else {
                 throw LibraryIssue("Open DeepSeek Harness once first so it creates its profile.", "请先打开一次 DeepSeek Harness，让它建好配置档。")
             }
-        case .claude: break
+        case .openClaw, .hermes:
+            // 从零写一份配置会缺少它们首次设置时生成的内容。
+            guard fm.fileExists(atPath: url.path) else {
+                throw LibraryIssue("Set up \(agent.rawValue) once first so it creates its configuration.", "请先完成一次 \(agent.rawValue) 的初始设置，让它建好配置文件。")
+            }
+        case .claude, .pi: break
         }
     }
 
@@ -334,13 +366,13 @@ public actor ToolLibrary {
     public func inventory() -> ToolInventory {
         var snapshot = ToolInventory()
         var invalid = Set<ToolAgent>()
-        for agent in ToolAgent.allCases {
+        for agent in agents {
             do { try validateScope(agent) } catch {
                 invalid.insert(agent)
                 for kind in ToolKind.allCases { snapshot.notices.append(.init(agent: agent, kind: kind, issue: issue(error))) }
             }
         }
-        for agent in ToolAgent.allCases where !invalid.contains(agent) {
+        for agent in agents where !invalid.contains(agent) {
             if layout(agent).markers.contains(where: { fm.fileExists(atPath: $0.path) }) { snapshot.detected.insert(agent) }
             do { snapshot.entries += try mcpEntries(agent) }
             catch { snapshot.notices.append(.init(agent: agent, kind: .mcp, issue: issue(error))) }
@@ -383,9 +415,16 @@ public actor ToolLibrary {
     private func skillEntries(in group: RootGroup) throws -> [ToolInstall] {
         var result: [ToolInstall] = []
         let directory = group.canonical, blockerForGroup = directoryBlocker(directory)
+        let bundled = bundledSkills(in: directory)
         for folder in try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
             let name = folder.lastPathComponent, marker = folder.appendingPathComponent("SKILL.md")
-            guard fm.fileExists(atPath: marker.path) else { continue }
+            guard fm.fileExists(atPath: marker.path) else {
+                if group.readers == [.hermes] || group.readers == [.openClaw] {
+                    result += categorySkills(in: directory.appendingPathComponent(name), agent: group.readers[0], excluding: bundled)
+                }
+                continue
+            }
+            if bundled.contains(name) { continue }
             // 枚举返回的 URL 在 macOS 上可能把 /var 改写成 /private/var；收据始终使用与安装预览一致的逻辑路径。
             let path = directory.appendingPathComponent(name).path
             let owner = owner(of: path, name: name, readers: group.readers) ?? group.readers[0]
@@ -404,6 +443,26 @@ public actor ToolLibrary {
         return result
     }
 
+    /// Hermes 与 OpenClaw 会把技能按分类放进子目录。这些由它们自己维护，只列出，不改动。
+    private func categorySkills(in category: URL, agent: ToolAgent, excluding bundled: Set<String>) -> [ToolInstall] {
+        ((try? fm.contentsOfDirectory(atPath: category.path)) ?? []).filter { !$0.hasPrefix(".") && !bundled.contains($0) }.compactMap { name in
+            let path = category.appendingPathComponent(name), marker = path.appendingPathComponent("SKILL.md")
+            guard fm.fileExists(atPath: marker.path) else { return nil }
+            var summary = ToolSummary()
+            summary.description = skillDescription(marker)
+            let issue = LibraryIssue("\(agent.rawValue) keeps this skill in its own \(category.lastPathComponent) folder. Manage it in \(agent.rawValue).",
+                                     "\(agent.rawValue) 把它放在自己的 \(category.lastPathComponent) 分类里，请在 \(agent.rawValue) 中管理。")
+            return ToolInstall(name: name, kind: .skill, agent: agent, path: path.path, state: .external, source: nil,
+                               readers: [agent], owner: agent, summary: summary, blocker: issue)
+        }
+    }
+
+    /// Hermes 自带的技能登记在 .bundled_manifest（每行「名称:指纹」），由它自己更新，不算用户安装的。
+    private func bundledSkills(in directory: URL) -> Set<String> {
+        guard let data = fm.contents(atPath: directory.appendingPathComponent(".bundled_manifest").path) else { return [] }
+        return Set(String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { $0.split(separator: ":").first.map(String.init) })
+    }
+
     private func skillDescription(_ marker: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: marker) else { return nil }
         defer { try? handle.close() }
@@ -417,7 +476,7 @@ public actor ToolLibrary {
     /// 规则集中在这里，界面不再比较来源字符串或按名字猜配对：
     /// 同名已安装优先取目标位置那一项；共享目录列出其他读取方；不能安装时给出原因。
     public func targets(for tool: LibraryTool, in inventory: ToolInventory) -> [ToolTarget] {
-        ToolAgent.allCases.map { agent in
+        agents.map { agent in
             let destination = destination(agent, kind: tool.kind, name: tool.name)
             let visible = inventory.entries.filter { $0.agent == agent && $0.kind == tool.kind && $0.name == tool.name && $0.scope == nil }
             let existing = visible.first { $0.path == destination } ?? visible.first

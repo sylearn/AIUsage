@@ -82,6 +82,35 @@ struct StatsPeriodPicker: View {
 }
 
 /// 图例；带数字时兼作各客户端的合计。
+/// 一行放不下时自动换行。图例和客户端数量不固定，用它代替 HStack，免得把整页撑宽。
+struct WrapLayout: Layout {
+    var spacing: CGFloat = 16
+    var lineSpacing: CGFloat = 6
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (origins: [CGPoint], size: CGSize) {
+        var origins: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, line: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { x = 0; y += line + lineSpacing; line = 0 }
+            origins.append(CGPoint(x: x, y: y))
+            widest = max(widest, x + size.width)
+            x += size.width + spacing
+            line = max(line, size.height)
+        }
+        return (origins, CGSize(width: widest, height: y + line))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, origin) in zip(subviews, arrange(subviews, width: bounds.width).origins) {
+            view.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+        }
+    }
+}
+
 struct ChartLegend: View {
     struct Item: Identifiable {
         let id: String
@@ -93,7 +122,7 @@ struct ChartLegend: View {
     let items: [Item]
 
     var body: some View {
-        HStack(spacing: 16) {
+        WrapLayout(spacing: 16) {
             ForEach(items) { item in
                 HStack(spacing: 6) {
                     Circle().fill(item.color).frame(width: 7, height: 7)

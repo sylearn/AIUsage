@@ -4,7 +4,8 @@ import Foundation
 // MARK: - Session Center · Live updates
 // 用 FSEvents 监听各工具的数据目录，会话记录有变化就回调（latency 秒内的变化合并成一次）。
 // 只认会话记录本身：Claude 的 projects/<目录>/<id>.jsonl 与进程登记 sessions/*.json；Codex 的 state_* / thread_history_*
-// 数据库；OpenCode 的 storage/session|message|part 与 opencode.db；Harness 的会话文件与记着置顶、归档的 workspace.json。
+// 数据库；OpenCode 的 storage/session|message|part 与 opencode.db；Harness 的会话文件与记着置顶、归档的 workspace.json；
+// Pi 的会话文件；OpenClaw 的 openclaw-agent.sqlite；Hermes 的 state.db。
 // Codex 的日志库、Claude 的调试日志等每秒都在写，
 // 一律过滤掉，免得白白重扫。-shm 只是共享内存索引，读库时也会变，同样忽略。
 // 目录不存在就不监听；start() 可以反复调用，目录集合变了才重建监听，所以工具装好后下次刷新就能接上。
@@ -15,6 +16,12 @@ public final class SessionSourceMonitor: @unchecked Sendable {
         var codex: String
         var openCode: String
         var harness: String
+        /// Pi 的会话目录可以单独改到别处，这里监听会话目录本身。
+        var pi = ""
+        var openClaw = ""
+        var hermes = ""
+
+        var all: [String] { [claude, codex, openCode, harness, pi, openClaw, hermes].filter { !$0.isEmpty } }
     }
 
     private let environment: SessionEnvironment
@@ -42,7 +49,7 @@ public final class SessionSourceMonitor: @unchecked Sendable {
     public func start() {
         queue.sync {
             let roots = Self.resolvedRoots(environment)
-            let paths = [roots.claude, roots.codex, roots.openCode, roots.harness].filter { path in
+            let paths = roots.all.filter { path in
                 var isDirectory: ObjCBool = false
                 return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
             }
@@ -117,7 +124,10 @@ public final class SessionSourceMonitor: @unchecked Sendable {
             claude: resolve(environment.claudeRoot),
             codex: resolve(environment.codexRoot),
             openCode: resolve(environment.openCodeDataDirectory),
-            harness: resolve(environment.harnessRoot)
+            harness: resolve(environment.harnessRoot),
+            pi: resolve(PiSessionSource.directory(environment)),
+            openClaw: resolve(environment.root(of: .openclaw)),
+            hermes: resolve(environment.root(of: .hermes))
         )
     }
 
@@ -146,6 +156,17 @@ public final class SessionSourceMonitor: @unchecked Sendable {
             // sessions、项目目录、会话目录本身，或会话目录里的记录文件（写入时的临时文件不算）。
             return parts.first == "sessions"
                 && (parts.count <= 3 || (parts.count == 4 && HarnessSessionSource.logVersion(parts[3]) != nil))
+        }
+        if let parts = components(of: path, under: roots.pi) {
+            return parts.count <= 1 || (parts.count == 2 && parts[1].hasSuffix(".jsonl"))
+        }
+        if let parts = components(of: path, under: roots.openClaw) {
+            guard parts.first == "agents", parts.count == 4 else { return false }
+            return parts[2] == "agent" ? parts[3].hasPrefix("openclaw-agent.sqlite") : parts[2] == "sessions" && parts[3].hasSuffix(".jsonl")
+        }
+        if let parts = components(of: path, under: roots.hermes) {
+            // Hermes 的日志、看板库等一直在写，只认会话库。
+            return ["state.db", "state.db-wal"].contains(parts.last) && (parts.count == 1 || (parts.count == 3 && parts[0] == "profiles"))
         }
         return false
     }

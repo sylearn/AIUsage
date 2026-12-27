@@ -147,7 +147,7 @@ struct DashboardUsage: View {
                 StackedBarChart(series: UsageChart.series(families), columns: UsageChart.columns(columns, families: families, byCost: byCost),
                                 ticks: UsageChart.ticks(columns), format: { byCost ? formatCurrency($0) : formatCompactNumber($0) })
             }
-            HStack(spacing: 18) {
+            WrapLayout(spacing: 18) {
                 ForEach(families, id: \.self) { family in
                     let total = columns.reduce(0.0) { $0 + (byCost ? $1.amounts[family]?.usd ?? 0 : Double($1.amounts[family]?.tokens ?? 0)) }
                     HStack(spacing: 6) {
@@ -176,7 +176,7 @@ struct DashboardUsage: View {
     }
 
     private var placeholder: some View {
-        Text(stats.snapshot == nil ? L("Reading local usage…", "正在读取本机用量…") : L("Usage appears after you use Claude Code, Codex, OpenCode or DeepSeek Harness on this Mac.", "在这台 Mac 上用过 Claude Code、Codex、OpenCode 或 DeepSeek Harness 后，这里会显示用量。"))
+        Text(stats.snapshot == nil ? L("Reading local usage…", "正在读取本机用量…") : L("Usage appears after you use a coding agent on this Mac.", "在这台 Mac 上用过编程工具后，这里会显示用量。"))
             .font(AppFont.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 150)
     }
 }

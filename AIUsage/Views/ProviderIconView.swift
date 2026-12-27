@@ -18,6 +18,9 @@ struct ProviderIconView: View {
         case "github-copilot": return "copilot"
         case "antigravity-cost": return "antigravity"
         case "harness", "harness-cost": return "dsh"
+        case "pi-cost": return "pi"
+        case "openclaw-cost": return "openclaw"
+        case "hermes-cost": return "hermes"
         default: return providerId
         }
     }

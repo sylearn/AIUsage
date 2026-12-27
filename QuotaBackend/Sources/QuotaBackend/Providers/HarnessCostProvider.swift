@@ -42,7 +42,7 @@ extension HarnessUsageLedger.Snapshot {
             for (day, value) in session.days {
                 for (route, tokens) in value.usage {
                     let price = prices.price(provider: route.provider, model: route.model, day: day)
-                    let cost = price?.cost(tokens) ?? 0
+                    let cost = tokens.cost ?? price?.cost(tokens) ?? 0
                     var bucket = result[day] ?? .empty
                     var model = bucket.models[route.model] ?? CodexModelAggregate(model: route.model)
                     model.inputTokens += tokens.input
@@ -51,7 +51,7 @@ extension HarnessUsageLedger.Snapshot {
                     model.cacheCreateTokens += tokens.cacheWrite
                     model.totalTokens += tokens.total
                     model.estimatedCostUsd += cost
-                    if price == nil { model.unpricedRequests += tokens.requests }
+                    if tokens.cost == nil, price == nil { model.unpricedRequests += tokens.requests }
                     bucket.models[route.model] = model
                     bucket.usageRows += tokens.requests
                     bucket.totalTokens += tokens.total
@@ -66,7 +66,7 @@ extension HarnessUsageLedger.Snapshot {
 
 // MARK: - 价目表
 
-/// Harness 用过的模型各自的单价（美元 / 百万 token），由 App 从公开价目或提供商设置写入。
+/// Harness 等客户端用过、又没有自己记下金额的模型各自的单价（美元 / 百万 token），由 App 从公开价目或提供商设置写入。
 /// 涨价降价时追加一条带起始日的记录，过去的用量仍按当时的价格算。
 public struct HarnessPriceBook: Codable, Equatable, Sendable {
     public struct Price: Codable, Equatable, Sendable {
@@ -127,8 +127,13 @@ public struct HarnessPriceBook: Codable, Equatable, Sendable {
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 
-    /// 账本里出现过的全部模型及其来源。读文件，不要在主线程调用。
-    public static func routes(in ledger: HarnessUsageLedger = .shared) -> Set<Route> {
-        Set(ledger.refresh().sessions.flatMap { $0.days.values.flatMap { $0.usage.keys.map { Route(provider: $0.provider, model: $0.model) } } })
+    /// 账本里出现过、需要估价的全部模型及其来源。读文件，不要在主线程调用。
+    public static func routes(in ledger: HarnessUsageLedger = .shared) -> Set<Route> { routes(in: ledger.refresh()) }
+    public static func routes(in ledger: AgentUsageLedger) -> Set<Route> { routes(in: ledger.refresh()) }
+
+    private static func routes(in snapshot: HarnessUsageLedger.Snapshot) -> Set<Route> {
+        Set(snapshot.sessions.flatMap { $0.days.values.flatMap { day in
+            day.usage.keys.filter { $0.isPriced != true }.map { Route(provider: $0.provider, model: $0.model) }
+        } })
     }
 }

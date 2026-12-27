@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - Session Center · Models
-// 四种编程工具（Claude Code / Codex / OpenCode / DeepSeek Harness）的本地会话统一成「列表摘要 + 正文」两层。
+// 各编程工具（Claude Code / Codex / OpenCode / DeepSeek Harness / Pi / OpenClaw / Hermes）的本地会话统一成「列表摘要 + 正文」两层。
 // 本模块只读，不写也不删原工具的任何文件。设计文档：docs/SESSION_CENTER_DESIGN.md
 
 public enum SessionTool: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -10,6 +10,9 @@ public enum SessionTool: String, CaseIterable, Codable, Sendable, Identifiable {
     case opencode
     /// 原始值同时是图标名与会话 ID 前缀。
     case harness = "dsh"
+    case pi
+    case openclaw
+    case hermes
 
     public var id: String { rawValue }
 
@@ -19,6 +22,9 @@ public enum SessionTool: String, CaseIterable, Codable, Sendable, Identifiable {
         case .codex: return "Codex"
         case .opencode: return "OpenCode"
         case .harness: return "DeepSeek Harness"
+        case .pi: return "Pi"
+        case .openclaw: return "OpenClaw"
+        case .hermes: return "Hermes"
         }
     }
 
@@ -67,6 +73,10 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     let locator: SessionLocator
     /// nil 表示没有在进行。
     public internal(set) var activity: SessionActivity? = nil
+    /// 从哪个聊天渠道来的（telegram、slack…）；在本机直接开的对话为 nil。
+    public internal(set) var channel: String? = nil
+    /// 继续对话时除会话 ID 外还需要的：OpenClaw 的会话键、Hermes 的代理名。
+    var resumeKey: String? = nil
 
     public var projectName: String? {
         guard let directory, !directory.isEmpty else { return nil }
@@ -87,6 +97,10 @@ enum SessionLocator: Hashable, Sendable {
     case openCodeJSON(storageRoot: String)
     case openCodeDatabase(path: String, layout: OpenCodeSessionLayout)
     case harnessLog(String)
+    case piLog(String)
+    case openClaw(database: String)
+    /// 压缩上下文后 Hermes 会另开一条会话接着聊，这里按先后列出整串。
+    case hermes(database: String, chain: [String])
 }
 
 enum OpenCodeSessionLayout: String, Hashable, Sendable {

@@ -1,3 +1,4 @@
+import AgentTools
 import SwiftUI
 
 struct ContentView: View {
@@ -29,8 +30,8 @@ struct ContentView: View {
         SidebarNavigation.visible(SidebarNavigation.proxies, hidden: hiddenSections)
     }
 
-    private var visiblePrimaryBottom: [SidebarNavItem] {
-        SidebarNavigation.visible(SidebarNavigation.primaryBottom, hidden: hiddenSections)
+    private var visibleInsights: [SidebarNavItem] {
+        SidebarNavigation.visible(SidebarNavigation.insights, hidden: hiddenSections)
     }
 
     private var visibleSecondary: [SidebarNavItem] {
@@ -38,7 +39,7 @@ struct ContentView: View {
     }
 
     private var hasVisiblePrimary: Bool {
-        !(visiblePrimaryTop.isEmpty && visibleProxies.isEmpty && visiblePrimaryBottom.isEmpty)
+        !(visiblePrimaryTop.isEmpty && visibleProxies.isEmpty && visibleInsights.isEmpty)
     }
 
     private var proxiesGroupExpanded: Binding<Bool> {
@@ -137,8 +138,14 @@ struct ContentView: View {
             List(selection: sectionBinding) {
                 ForEach(visiblePrimaryTop) { navRow($0) }
 
-                // 四条代理入口收进一个可折叠分组，分组标题表达“代理”语义，
-                // 条目只显示应用名；展开状态持久化，重启后保持。
+                if !visibleInsights.isEmpty {
+                    Section(SidebarNavigation.insightsGroupTitle) {
+                        ForEach(visibleInsights) { navRow($0) }
+                    }
+                }
+
+                // 每个客户端一项，收进可折叠的「代理」分组；放在最后，客户端再多也不会把其他入口挤下去。
+                // 展开状态持久化，重启后保持。
                 if !visibleProxies.isEmpty {
                     Section(isExpanded: proxiesGroupExpanded) {
                         ForEach(visibleProxies) { navRow($0) }
@@ -146,8 +153,6 @@ struct ContentView: View {
                         Text(SidebarNavigation.proxiesGroupTitle)
                     }
                 }
-
-                ForEach(visiblePrimaryBottom) { navRow($0) }
 
                 if hasVisiblePrimary && !visibleSecondary.isEmpty {
                     Divider()
@@ -213,6 +218,12 @@ struct ContentView: View {
                 case .opencodeManagement:
                     OpenCodeManagementView()
                         .navigationTitle(L("OpenCode Proxy", "OpenCode 代理"))
+                case .piManagement, .openClawManagement, .hermesManagement:
+                    if let client = AgentClient.allCases.first(where: { $0.section == appState.selectedSection }) {
+                        AgentManagementView(client: client)
+                            .id(client)
+                            .navigationTitle(client.displayName)
+                    }
                 case .harnessManagement:
                     HarnessManagementView()
                         .navigationTitle("DeepSeek Harness")
