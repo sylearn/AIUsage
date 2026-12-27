@@ -128,7 +128,7 @@ CPA 网关 · CLIProxyAPI
 #### 概览
 
 - 从左到右画出请求走的路：账号（按服务分组，显示可用数）→ 网关（地址、密钥、选号方式）→ 客户端；
-- Codex、Claude Code、OpenCode、DeepSeek Harness 各一个开关，打开即写入网关节点，关闭前确认；Claude Code 与 OpenCode 可选接入协议；
+- Codex、Claude Code、OpenCode、DeepSeek Harness 各一个开关，本机装了的 Pi、OpenClaw、Hermes 也列出，打开即写入网关节点，关闭前确认；Claude Code 与 OpenCode 可选接入协议；
 - 状态来自 `APIProviderDistributor.currentTargets(for:)`，不保存草稿；
 - 「接入其他客户端」按 OpenAI、Anthropic、Gemini 三类列出地址；完整路由和 cURL 示例在行尾菜单里，示例不含真实密钥；
 - 模型按厂商分组，点一下复制名称；各接口名称不同的，在旁边的菜单里分别复制。
@@ -406,6 +406,7 @@ Codex
 Claude Code（同时覆盖既有 Science 消费路径）
 OpenCode
 DeepSeek Harness（Web / Desktop 配置档）
+Pi / OpenClaw / Hermes（各自的配置文件，本机装了才列出）
 ```
 
 应用规则：

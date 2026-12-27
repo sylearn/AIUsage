@@ -1,6 +1,6 @@
 # 用量与计费统计说明
 
-本文说明 AIUsage 里 Codex、Claude Code、OpenCode、DeepSeek Harness 和 Antigravity 的用量从哪里来、token 和费用怎么算、怎样归档，以及已知限制。
+本文说明 AIUsage 里 Codex、Claude Code、OpenCode、DeepSeek Harness、Pi、OpenClaw、Hermes 和 Antigravity 的用量从哪里来、token 和费用怎么算、怎样归档，以及已知限制。
 
 ## 总原则
 
@@ -135,6 +135,28 @@ OpenCode 受管节点的模型键带内部归因前缀 `aiusage-<slug>/<model>`�
 - 分叉会话会带上父会话的历史，这部分只在父会话里计一次。
 - 会话被删除后，已经记下的用量仍然保留。
 - 找不到单价的模型只显示 token。
+
+## Pi、OpenClaw 与 Hermes
+
+三家共用 `AgentUsageLedger`，做法与 Harness 相同：读本机会话，一份账同时记 token 和工具调用，会话删除后已经记下的仍然保留。
+
+```text
+~/.config/aiusage/usage-archive/pi-ledger-v1.json
+~/.config/aiusage/usage-archive/openclaw-ledger-v1.json
+~/.config/aiusage/usage-archive/hermes-ledger-v1.json
+```
+
+| | 来源 | 金额 |
+|---|---|---|
+| Pi | `sessions/**/*.jsonl` 里每条回答的 `usage` | 用 `usage.cost.total` |
+| OpenClaw | 每个代理的 `openclaw-agent.sqlite`，格式与 Pi 相同 | 同上 |
+| Hermes | `state.db` 的 `session_model_usage`，是每个会话每个模型的累计值 | 实际金额，其次是它自己的估算 |
+
+- 客户端记下的金额大于 0 就直接用；为 0 说明它没有这个模型的价格，改按 models.dev 估算，和 Harness 共用同一份价目表。通过 AIUsage 添加的节点会带上提供商里填的价格。
+- Hermes 没有逐条用量。两次读取之间的增量，按这段时间里各天的回答条数分摊，合计不变；第一次导入的历史也是这样分到各天，所以单日数字是近似值。
+- 分叉会话带来的历史、OpenClaw 重写历史时再写一遍的消息，只计一次。
+- OpenClaw 借 Claude Code 或 Codex 命令行完成的回答（记为 `api: "cli"`）不计用量，因为它们自己的日志里已经有了；工具调用照常计入。
+- 子代理、定时任务的用量计入，但不出现在会话列表里。
 
 ## Antigravity
 

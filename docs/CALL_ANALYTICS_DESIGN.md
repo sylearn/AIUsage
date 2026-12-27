@@ -13,6 +13,8 @@
 > 并读取 `agent-<id>.meta.json` 的 `agentType` 把子代理细分到具体类型（Explore / Plan / …）。
 > 下文凡与早期规划不同处均以「实现」为准（旧规划名保留在括注中以便对照 git 历史）。
 >
+> **状态（2026-12，0.21）**：新增 Pi、OpenClaw、Hermes，调用与 token 共用 `AgentUsageLedger`。Pi 与 OpenClaw 没有专门的技能工具，读一份 `SKILL.md` 算用了一次技能；Hermes 按 `skill_view` 计。
+>
 > **状态（2026-12，0.20）**：新增 DeepSeek Harness，调用与 token 共用 `HarnessUsageLedger`。页面改为每日图表加一张可按时间、客户端筛选的表格，
 > 「可以清理」直接使用工具库的清单；下文的热力图、排行卡片和独立清单扫描已移除。
 

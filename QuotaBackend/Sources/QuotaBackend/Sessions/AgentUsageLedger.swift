@@ -6,7 +6,7 @@ import Foundation
 //   • Pi、OpenClaw：每条回答都带用量和客户端算好的金额（没配价格时为 0，改由价目表估算）。
 //   • Hermes：库里只有每个会话、每个模型的累计值。两次读取之间的增量，按这段时间里各天的回答条数分摊。
 // 不重复计：分叉出来的会话带着原会话的历史，早于自己创建时间的内容属于原会话；重写历史时再写一遍的消息也跳过。
-// OpenClaw 借 Claude Code、Codex 的命令行完成的回答，已经记在它们自己的日志里，这里只记调用，不记用量。
+// OpenClaw 借 Claude Code、Codex 的命令行完成的回答，已经记在它们自己的日志里，不再计用量。
 // 存放位置：~/.config/aiusage/usage-archive/<工具>-ledger-v1.json。
 
 public final class AgentUsageLedger: @unchecked Sendable {
@@ -272,9 +272,7 @@ extension AgentUsageLedger.Session {
             open = [:]
             if let skill = PiRecords.expandedSkill(PiRecords.text(message["content"])) { tally(.init(kind: .skill, name: skill), day: day) }
         case "assistant":
-            // 命令行后端完成的回答，用量已经在 Claude Code / Codex 自己的日志里。
-            if !["claude-cli", "codex-cli", "codex-app-server"].contains(message["api"] as? String ?? ""),
-               !((message["provider"] as? String)?.hasSuffix("-cli") ?? false) {
+            if !Self.isLoggedElsewhere(message) {
                 use(message["usage"], provider: message["provider"], model: message["responseModel"] ?? message["model"], day: day)
             }
             for block in message["content"] as? [[String: Any]] ?? [] where block["type"] as? String == "toolCall" {
@@ -295,6 +293,13 @@ extension AgentUsageLedger.Session {
         default:
             break
         }
+    }
+
+    /// OpenClaw 可以借别的命令行工具来回答，记成 `api: "cli"`。Claude Code 和 Codex 自己的日志里已经有这笔用量，
+    /// 其余的（如 Gemini CLI）没有别处统计，照常计入。
+    static func isLoggedElsewhere(_ message: [String: Any]) -> Bool {
+        guard message["api"] as? String == "cli", let provider = message["provider"] as? String else { return false }
+        return ["anthropic", "claude", "openai", "codex"].contains(where: provider.hasPrefix)
     }
 
     private mutating func use(_ usage: Any?, provider: Any?, model: Any?, day: String) {

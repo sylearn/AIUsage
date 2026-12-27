@@ -3,7 +3,7 @@
 <h1 align="center">AIUsage</h1>
 
 <p align="center">
-  <strong>在 Mac 菜单栏里管好 Codex、Claude Code、OpenCode 和 DeepSeek Harness。</strong><br>
+  <strong>在 Mac 菜单栏里管好 Codex、Claude Code、OpenCode、DeepSeek Harness、Pi、OpenClaw 和 Hermes。</strong><br>
   看额度还剩多少，换账号和模型，接着上次的会话做，也清楚钱花在了哪里。
 </p>
 
@@ -13,7 +13,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark-zh.webp">
-  <img src="docs/images/hero-light-zh.webp" alt="AIUsage 仪表盘：四个客户端的现状、额度恢复时间轴、需要处理的账号、本月用量和最近会话；右侧是展开的菜单栏面板。" width="100%">
+  <img src="docs/images/hero-light-zh.webp" alt="AIUsage 仪表盘：七个客户端的现状、额度恢复时间轴、需要处理的账号、本月用量和最近会话；右侧是展开的菜单栏面板。" width="100%">
 </picture>
 
 <p align="center">
@@ -67,7 +67,7 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/menu-bar-still-zh.webp">
-  <img src="docs/images/menu-bar-zh.webp" alt="把 Codex 从 Work 换到 Studio，在 OpenCode 里同时启用 DeepSeek 和 Kimi，再打开 DeepSeek Harness。" width="100%">
+  <img src="docs/images/menu-bar-zh.webp" alt="把 Codex 从 Work 换到 Studio，在 OpenCode 里同时启用 DeepSeek 和 Kimi，再打开 Hermes。" width="100%">
 </picture>
 
 ## 订阅账号
@@ -81,7 +81,7 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 
 ## 会话
 
-四个客户端在本机的会话都在这里，还在运行的排在最前。可以搜标题、项目和提问，开启全文搜索后也能搜回复和工具调用。打开后继续在正文里查找，再回到终端接着做。
+各个客户端在本机的会话都在这里，还在运行的排在最前。在 Telegram 等聊天软件里和 OpenClaw、Hermes 的对话也一起列出。可以搜标题、项目和提问，开启全文搜索后也能搜回复和工具调用。打开后继续在正文里查找，再回到终端接着做。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sessions-still-zh.webp">
@@ -93,7 +93,7 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 
 - **全文搜索默认关闭。** 索引只存在 `~/Library/Caches/AIUsage`，关闭时一并删除。
 - **进行中的会话**会标出「进行中」或「等待输入」。继续这类会话前会先问一句，因为两个进程会同时写同一份记录。
-- **继续对话**支持 Terminal、iTerm2、Ghostty、Warp、WezTerm、Kaku、kitty 和 Alacritty，也可以复制命令或导出 Markdown。Harness 不能直接打开某一个会话，AIUsage 会打开 Harness，由你在里面选择。
+- **继续对话**支持 Terminal、iTerm2、Ghostty、Warp、WezTerm、Kaku、kitty 和 Alacritty，也可以复制命令或导出 Markdown。Harness 不能直接打开某一个会话，AIUsage 会打开 Harness，由你在里面选择。继续 OpenClaw 的会话需要它的网关正在运行。
 - Claude Code 默认只保留 30 天的会话（`settings.json` 里的 `cleanupPeriodDays`）。Codex 只剩压缩归档的会话无法预览，但仍可继续。
 
 </details>
@@ -118,7 +118,7 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
   <img src="docs/images/usage-zh.webp" alt="指向 12 月 22 日查看明细，点击后表格只看这一天，再展开一个模型。" width="100%">
 </picture>
 
-走代理的请求在发生时就算好费用；OpenCode 和 Harness 按 [models.dev](https://models.dev) 的公开价格计算；订阅内的用量只统计 Token。[Token 和费用怎么算](docs/USAGE_AND_BILLING.md)
+走代理的请求在发生时就算好费用；Pi、OpenClaw 和 Hermes 用它们自己记下的金额；OpenCode、Harness 和没有记金额的请求按 [models.dev](https://models.dev) 的公开价格计算；订阅内的用量只统计 Token。[Token 和费用怎么算](docs/USAGE_AND_BILLING.md)
 
 ## 调用分析
 
@@ -175,6 +175,34 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="33%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/pi-dark-zh.webp">
+<img src="docs/images/pi-light-zh.webp" alt="Pi 里两个由 AIUsage 添加的节点，以及一个在 Pi 里添加的提供商" width="100%">
+</picture>
+<br><strong>Pi</strong><br>加上自己的 API，选好新会话用的模型。你在 Pi 里添加的提供商也会列出来。
+</td>
+<td width="33%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/openclaw-dark-zh.webp">
+<img src="docs/images/openclaw-light-zh.webp" alt="OpenClaw 自己的默认模型和一个 DeepSeek 节点" width="100%">
+</picture>
+<br><strong>OpenClaw</strong><br>打开开关就用这个节点，关掉后恢复成之前的模型。
+</td>
+<td width="33%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/hermes-dark-zh.webp">
+<img src="docs/images/hermes-light-zh.webp" alt="Hermes 正在使用 DeepSeek，上方是今天和本月的用量" width="100%">
+</picture>
+<br><strong>Hermes</strong><br>终端和聊天软件里的会话、用量都能看到。配置文件里的注释原样保留。
+</td>
+</tr>
+</table>
+
+Pi、OpenClaw 和 Hermes 装好后会自动出现。
+
 <details>
 <summary>各客户端的协议、端口和注意事项</summary>
 
@@ -186,6 +214,9 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 | **Claude Desktop** | 通过本机 HTTPS 接入，使用单独的密钥。断开后恢复原来的配置。[使用指南](docs/CLAUDE_DESKTOP_USER_GUIDE.md) |
 | **Claude Science** | 在本地工作区运行，会话、技能和 MCP 连接器互相独立。仅限个人学习与研究。[集成说明](docs/CLAUDE_SCIENCE_INTEGRATION.md) |
 | **DeepSeek Harness** | 支持 Chat、Responses、Anthropic Messages 和 Gemini 节点，可用于 Web、桌面版或任意本地配置档。账号登录由 Harness 保管，AIUsage 只查询余额。 |
+| **Pi** | 支持 Chat、Responses、Anthropic Messages 和 Gemini 节点，保存在 `~/.pi/agent/models.json`，在 `/model` 里以 `aiusage-` 开头。 |
+| **OpenClaw** | 协议同上，保存在 `~/.openclaw/openclaw.json`，注释和备用模型都保留。添加节点前需要先完成一次 OpenClaw 的初始设置。 |
+| **Hermes** | 支持 Chat、Responses 和 Anthropic Messages 节点，保存在 `~/.hermes/config.yaml`。会话和用量包含所有命名代理，节点加在默认的那个里。 |
 | **全局代理** | 每个客户端一个固定的本地端口，更换上游不用重启。局域网访问默认关闭。 |
 
 </details>

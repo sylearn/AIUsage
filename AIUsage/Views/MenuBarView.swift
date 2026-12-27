@@ -121,7 +121,7 @@ private struct MenuBarClientBar: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: clients.count > 5 ? 0 : 2) {
             ForEach(Array(clients.enumerated()), id: \.element) { index, client in button(client, index: index) }
         }
         .padding(3)
@@ -144,9 +144,10 @@ private struct MenuBarClientBar: View {
                 // 客户端多时每格放不下账号名，改写客户端的名字；用的是谁在悬停提示里，点开也能看到。
                 Text(clients.count > 5 ? client.title : route.name ?? client.title)
                     .font(.system(size: clients.count > 5 ? 9.5 : 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    .minimumScaleFactor(clients.count > 5 ? 0.85 : 1)
                     .foregroundStyle(route.isShort ? AppSignal.short : route.name == nil ? .secondary : .primary)
             }
-            .frame(maxWidth: .infinity).padding(.horizontal, clients.count > 5 ? 1 : 4).padding(.top, 8).padding(.bottom, 7)
+            .frame(maxWidth: .infinity).padding(.horizontal, clients.count > 5 ? 0 : 4).padding(.top, 8).padding(.bottom, 7)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)

@@ -191,10 +191,14 @@ final class AgentSessionTests: XCTestCase {
                 entry("a2b", "r1", "2026-12-20T01:00:07.000Z", assistant("{\"type\":\"text\",\"text\":\"Old answer\"}"), extra: ",\"supersedesEntryId\":\"a2\""),
                 entry("u5", "a2b", "2026-12-20T01:00:08.000Z", "{\"role\":\"user\",\"content\":\"from another session\",\"provenance\":{\"kind\":\"inter_session\"}}"),
                 // Claude Code 命令行完成的回答已经记在它自己的日志里。
-                entry("a5", "u5", "2026-12-20T01:00:09.000Z", assistant("{\"type\":\"text\",\"text\":\"ok\"}", api: "cli", provider: "claude-cli"))], from: 5)
+                entry("a5", "u5", "2026-12-20T01:00:09.000Z", assistant("{\"type\":\"text\",\"text\":\"ok\"}", api: "cli", provider: "claude-cli")),
+                entry("a6", "a5", "2026-12-20T01:00:10.000Z", assistant("{\"type\":\"text\",\"text\":\"ok\"}", api: "cli", provider: "anthropic")),
+                // 直连 Anthropic 的照常算；Gemini CLI 的用量没有别处统计。
+                entry("a7", "a6", "2026-12-20T01:00:11.000Z", assistant("{\"type\":\"text\",\"text\":\"ok\"}", api: "anthropic-messages", provider: "anthropic")),
+                entry("a8", "a7", "2026-12-20T01:00:12.000Z", assistant("{\"type\":\"text\",\"text\":\"ok\"}", api: "cli", provider: "google-gemini-cli"))], from: 5)
         }
         XCTAssertEqual(source.scan().first?.promptCount, 1)
-        XCTAssertEqual(store.refresh().usageDays(prices: .init())["2026-12-20"]?.totalTokens, 340)
+        XCTAssertEqual(store.refresh().usageDays(prices: .init())["2026-12-20"]?.totalTokens, 680)
     }
 
     /// 30 天没动的会话会搬进压缩归档，库里只剩占位。

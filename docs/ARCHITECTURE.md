@@ -46,6 +46,7 @@ AIUsage/
 │   ├── ProxyViewModel.swift              # Proxy node lifecycle (dual track: Claude + Codex) & process management
 │   ├── CodexConfigManager.swift          # ~/.codex/config.toml surgical merge + backup/restore
 │   ├── NodeProfileStore.swift            # File-based profile CRUD (~/.config/aiusage/profiles/)
+│   ├── AgentLinkStore.swift              # API provider → Pi / OpenClaw / Hermes node links
 │   ├── CLIProxyGatewayManager.swift       # CPA install/update, accounts, model catalog and proxy distribution
 │   └── ClaudeSettingsManager.swift       # ~/.claude/settings.json full write + backup/restore
 └── Views/
@@ -60,6 +61,8 @@ AIUsage/
     ├── GatewayTrafficView.swift    # Request records (shares ProxyTrafficBoard with the proxy pages)
     ├── GatewaySettings.swift       # Running, account order, network, keys, versions, log
     ├── GatewayAddAccount.swift     # Add-account sheet; GatewayImport.swift imports sign-in files
+    ├── AgentManagementView.swift   # Pi / OpenClaw / Hermes page (config access: AgentTools/AgentProfile.swift)
+    ├── NodeEditorSheet.swift       # Node editor shared by Harness, Pi, OpenClaw and Hermes
     ├── CallAnalyticsView.swift     # "Call Analytics" entry (proxy request inspection)
     ├── StatsHubView.swift          # "Usage Stats" entry (thin wrapper over ProxyStatsView)
     ├── ProxyManagementView.swift   # Proxy node list (family-filtered: .claude / .codex) + gesture drag-to-reorder
@@ -192,12 +195,16 @@ the two places.
 | `.codexProxyManagement` | Codex Proxy / Codex 代理     | `CodexProxyManagementView` | hideable |
 | `.opencodeManagement`   | OpenCode Proxy / OpenCode 代理 | `OpenCodeManagementView` | hideable |
 | `.proxyManagement`      | Claude Code Proxy / Claude Code 代理 | `ProxyManagementView` | hideable |
+| `.harnessManagement`    | DeepSeek Harness            | `HarnessManagementView` | hideable |
+| `.piManagement` / `.openClawManagement` / `.hermesManagement` | Pi / OpenClaw / Hermes | `AgentManagementView(client:)` | hideable, shown once found (`AgentPresence`) |
 | `.costTracking`         | Usage Stats / 用量统计       | `StatsHubView` | hideable |
 | `.callAnalytics`        | Call Analytics / 调用分析    | `CallAnalyticsView` | hideable |
 | `.inbox`                | Inbox / 消息                | `InboxView` (unread badge) | hideable |
 | `.settings`             | Settings / 设置             | `SettingsView` | ✅ always |
 
-- **Grouping**: `SidebarNavigation.primary` (dashboard → call analytics) renders above a divider;
+- **Grouping**: an untitled block (dashboard → API providers), then “Tools & Stats / 工具与统计”
+  (`SidebarNavigation.insights`: tool library, usage stats, call analytics), then “Proxies / 代理”
+  with one item per client. These render above a divider;
   `SidebarNavigation.secondary` (inbox + settings) below it.
 - **Three independent proxy entries**: Claude Code / Codex / OpenCode each get their own sidebar item
   (brand icon), matching the three independent proxy tracks (see Proxy Subsystem).

@@ -3,7 +3,7 @@
 <h1 align="center">AIUsage</h1>
 
 <p align="center">
-  <strong>Codex, Claude Code, OpenCode and DeepSeek Harness, from your Mac menu bar.</strong><br>
+  <strong>Codex, Claude Code, OpenCode, DeepSeek Harness, Pi, OpenClaw and Hermes, from your Mac menu bar.</strong><br>
   See how much quota is left, switch accounts and models, pick up any session, and know what it all costs.
 </p>
 
@@ -13,7 +13,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
-  <img src="docs/images/hero-light.webp" alt="The AIUsage dashboard with the four clients, a timeline of quota resets, accounts that need attention, monthly usage and recent sessions. The menu bar panel is open on the right." width="100%">
+  <img src="docs/images/hero-light.webp" alt="The AIUsage dashboard with seven clients, a timeline of quota resets, accounts that need attention, monthly usage and recent sessions. The menu bar panel is open on the right." width="100%">
 </picture>
 
 <p align="center">
@@ -67,7 +67,7 @@ When the account in use won't last until its reset, AIUsage suggests the account
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/menu-bar-still.webp">
-  <img src="docs/images/menu-bar.webp" alt="Switch Codex from Work to Studio, turn on Kimi next to DeepSeek in OpenCode, then open DeepSeek Harness." width="100%">
+  <img src="docs/images/menu-bar.webp" alt="Switch Codex from Work to Studio, turn on Kimi next to DeepSeek in OpenCode, then open Hermes." width="100%">
 </picture>
 
 ## Subscriptions
@@ -81,7 +81,7 @@ Codex, Claude, Copilot, Grok Build (formerly Cursor), Antigravity, Kiro, Warp, K
 
 ## Sessions
 
-Every local session from the four clients, with the ones still running on top. Search titles, projects and prompts, or turn on full-text search to include replies and tool calls. Then find a word inside the conversation and resume it in your terminal.
+Every client's local sessions, with the ones still running on top. Chats with OpenClaw and Hermes from Telegram and other apps are here, too. Search titles, projects and prompts, or turn on full-text search to include replies and tool calls. Then find a word inside the conversation and resume it in your terminal.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sessions-still.webp">
@@ -93,7 +93,7 @@ Every local session from the four clients, with the ones still running on top. S
 
 - **Full-text search is off by default.** The index stays in `~/Library/Caches/AIUsage` and is deleted when you turn it off.
 - **Active sessions** are marked *In progress* or *Waiting for input*. Resuming one asks first, because two processes would write to the same session.
-- **Resume** in Terminal, iTerm2, Ghostty, Warp, WezTerm, Kaku, kitty or Alacritty, copy the command, or export Markdown. Harness has no link to a single session, so AIUsage opens Harness and you pick it there.
+- **Resume** in Terminal, iTerm2, Ghostty, Warp, WezTerm, Kaku, kitty or Alacritty, copy the command, or export Markdown. Harness has no link to a single session, so AIUsage opens Harness and you pick it there. OpenClaw sessions need its gateway to be running.
 - Claude Code deletes sessions after 30 days by default (`cleanupPeriodDays` in `settings.json`). Codex sessions that only remain as compressed archives can't be previewed but can still be resumed.
 
 </details>
@@ -118,7 +118,7 @@ What each day cost, by client and by model. Click a day and the table narrows to
   <img src="docs/images/usage.webp" alt="Point at December 22 for its breakdown, click it to filter the table, then expand a model." width="100%">
 </picture>
 
-Proxy requests are priced when they happen. OpenCode and Harness use public prices from [models.dev](https://models.dev). Usage covered by a subscription shows tokens only. [How tokens and costs are counted](docs/USAGE_AND_BILLING.md)
+Proxy requests are priced when they happen. Pi, OpenClaw and Hermes use the costs they recorded themselves. OpenCode, Harness and requests without a recorded cost use public prices from [models.dev](https://models.dev). Usage covered by a subscription shows tokens only. [How tokens and costs are counted](docs/USAGE_AND_BILLING.md)
 
 ## Call analytics
 
@@ -175,6 +175,34 @@ Save an API once, with its address, key and models. Then click the clients that 
 </tr>
 </table>
 
+<table>
+<tr>
+<td width="33%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/pi-dark.webp">
+<img src="docs/images/pi-light.webp" alt="Pi with two nodes from AIUsage and one that was added in Pi" width="100%">
+</picture>
+<br><strong>Pi</strong><br>Add your own APIs and pick the model for new sessions. Providers you set up in Pi are listed, too.
+</td>
+<td width="33%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/openclaw-dark.webp">
+<img src="docs/images/openclaw-light.webp" alt="OpenClaw with its own default model and one DeepSeek node" width="100%">
+</picture>
+<br><strong>OpenClaw</strong><br>Turn a node on to use it, and off to go back to the model you had before.
+</td>
+<td width="33%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/hermes-dark.webp">
+<img src="docs/images/hermes-light.webp" alt="Hermes using DeepSeek, with today and this month in tokens and cost" width="100%">
+</picture>
+<br><strong>Hermes</strong><br>Usage and sessions from the terminal and from chat apps. Comments in its config stay as they are.
+</td>
+</tr>
+</table>
+
+Pi, OpenClaw and Hermes show up on their own once they're on your Mac.
+
 <details>
 <summary>Protocols, ports and details for each client</summary>
 
@@ -186,6 +214,9 @@ Save an API once, with its address, key and models. Then click the clients that 
 | **Claude Desktop** | Connects through a local HTTPS listener with its own key. Disconnecting restores the previous configuration. [Guide](docs/CLAUDE_DESKTOP_USER_GUIDE.md) |
 | **Claude Science** | Runs in a local workspace with its own conversations, skills and MCP connectors. For personal study and research only. [Details](docs/CLAUDE_SCIENCE_INTEGRATION.md) |
 | **DeepSeek Harness** | Chat, Responses, Anthropic Messages and Gemini nodes for the Web, Desktop or any local profile. Harness keeps the account sign-in; AIUsage only reads the balance. |
+| **Pi** | Chat, Responses, Anthropic Messages and Gemini nodes, saved in `~/.pi/agent/models.json`. In `/model` they start with `aiusage-`. |
+| **OpenClaw** | Same protocols, saved in `~/.openclaw/openclaw.json`. Comments and fallback models are kept. Set OpenClaw up once before adding nodes. |
+| **Hermes** | Chat, Responses and Anthropic Messages nodes, saved in `~/.hermes/config.yaml`. Sessions and usage cover every named agent; nodes go to the default one. |
 | **Global proxy** | One fixed local port per client, so you can change the upstream without restarting. LAN access is off by default. |
 
 </details>
