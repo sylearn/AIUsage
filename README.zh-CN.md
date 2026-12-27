@@ -81,7 +81,7 @@ AIUsage 是用 SwiftUI 开发的原生 Mac 应用。账号凭证保存在 macOS 
 | MCP | [给 Claude Code 添加服务](docs/images/mcp-install.gif) | [PNG](docs/images/tool-library-discover-zh.png) |
 | CPA 网关 | [查找模型 ID](docs/images/cpa-models.gif) | [PNG](docs/images/CPA.png) |
 | CPA 路由实况 | [按渠道查看请求](docs/images/cpa-routing.gif) | [PNG](docs/images/cpa-traffic.png) |
-| API 提供商 | [分发到三个客户端](docs/images/provider-link.gif) | [PNG](docs/images/api-providers.png) |
+| API 提供商 | [分发到四个客户端](docs/images/provider-link.gif) | [PNG](docs/images/api-providers.png) |
 | Codex | [切换订阅与 API](docs/images/codex-switch.gif) | [PNG](docs/images/Codex-Proxy-stats.png) |
 | OpenCode | [同时启用多个节点](docs/images/opencode-nodes.gif) | [PNG](docs/images/Opencode-Proxy-stats.png) |
 | Claude Code | [调整思考强度](docs/images/claude-code.gif) | [PNG](docs/images/Claude-Code.png) |
@@ -128,7 +128,7 @@ AIUsage 是用 SwiftUI 开发的原生 Mac 应用。账号凭证保存在 macOS 
 
 从三张热力图看一年的使用节奏，再按来源和模型拆开看。切换「费用」和「Token」，就能分清哪个模型用得最多、哪个模型花费最高。
 
-![三款工具在 364 天内共使用约 112 亿示例 Token，下方按模型拆分费用、占比和近 30 天趋势。](docs/images/proxy-stats.png)
+![三款工具在 364 天内共使用约 114 亿示例 Token，下方按模型拆分费用、占比和近 30 天趋势。](docs/images/proxy-stats.png)
 
 查看 [Token、缓存与费用的统计口径](docs/USAGE_AND_BILLING.md)。OpenCode 用量来自本机会话账本，按 [models.dev](https://models.dev) 的价格估算。
 
@@ -210,11 +210,11 @@ AIUsage 是用 SwiftUI 开发的原生 Mac 应用。账号凭证保存在 macOS 
 
 ### 统一 API 提供商
 
-**同一个上游，用在不同的工具里。** 在「API 提供商」保存地址、协议、密钥和模型，勾选要分发到的客户端。这里把 Codex 和 OpenCode 已在使用的 OpenAI 配置也分发给 Claude Code。
+**同一个上游，用在不同的工具里。** 在「API 提供商」保存地址、协议、密钥和模型，再点一下客户端图标即可分发。这里把 Codex 和 OpenCode 已在使用的 OpenAI 配置也分发给 Claude Code 和 DeepSeek Harness。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/api-providers.png">
-  <img src="docs/images/provider-link.gif" alt="编辑 OpenAI 提供商，增加 Claude Code 分发目标，保存后显示三个客户端。" width="100%">
+  <img src="docs/images/provider-link.gif" alt="OpenAI 提供商已用于 Codex 和 OpenCode，再依次点亮 Claude Code 和 DeepSeek Harness 图标。" width="100%">
 </picture>
 
 <sub><a href="docs/images/api-providers.png">API 提供商</a> · <a href="docs/images/claude-nodes.png">Claude 节点库</a> · <a href="docs/images/global-proxy.png">全局代理</a></sub>
@@ -248,7 +248,7 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 
 <sub><a href="docs/images/Codex-Proxy-stats.png">高清原图</a> · <a href="docs/images/api-providers.png">API 提供商</a></sub>
 
-打开 **Codex → 新建节点**，填写支持 Responses 的上游并启用。也可以从工具栏导入 cc-switch 节点。
+打开 **Codex → 新建节点**，填写支持 Responses 的上游并启用。也可以从「…」菜单导入 cc-switch 节点。
 
 | 能力 | 说明 |
 |------|------|
@@ -307,7 +307,7 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 
 <sub><a href="docs/images/Claude-Code.png">高清原图</a> · <a href="docs/images/claude-nodes.png">Claude 节点库</a></sub>
 
-先在 **Claude → Node** 新建或导入节点，再到 **Code** 选择上游并接入。智能路由支持热切换，完整节点目录模式需重启 Claude Code。
+先在 **Claude → 节点** 新建或导入节点，再到 **Code** 选择上游并接入。智能路由支持热切换，完整节点目录模式需重启 Claude Code。
 
 | 模式 | 说明 |
 |------|------|

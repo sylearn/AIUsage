@@ -81,7 +81,7 @@ Built with SwiftUI for macOS. AIUsage stores account credentials in Keychain and
 | MCP | [Add a server to Claude Code](docs/images/mcp-install_en.gif) | [PNG](docs/images/tool-library-discover-en.png) |
 | CPA Gateway | [Find a model ID](docs/images/cpa-models_en.gif) | [PNG](docs/images/CPA_en.png) |
 | CPA traffic | [Inspect a route](docs/images/cpa-routing_en.gif) | [PNG](docs/images/cpa-traffic_en.png) |
-| API providers | [Link three clients](docs/images/provider-link_en.gif) | [PNG](docs/images/api-providers_en.png) |
+| API providers | [Link four clients](docs/images/provider-link_en.gif) | [PNG](docs/images/api-providers_en.png) |
 | Codex | [Switch to an API node](docs/images/codex-switch_en.gif) | [PNG](docs/images/Codex-Proxy-stats_en.png) |
 | OpenCode | [Use multiple nodes](docs/images/opencode-nodes_en.gif) | [PNG](docs/images/Opencode-Proxy-stats_en.png) |
 | Claude Code | [Set default effort](docs/images/claude-code_en.gif) | [PNG](docs/images/Claude-Code_en.png) |
@@ -128,7 +128,7 @@ This example includes Codex, Claude, Copilot, Grok Build (formerly Cursor), Anti
 
 Scan a year of activity across Claude, Codex, and OpenCode. Switch between **Cost** and **Tokens** to see which models you use most and which cost the most.
 
-![A sample year with 11.2B tokens, three activity heatmaps, model costs, and 30-day trends.](docs/images/proxy-stats_en.png)
+![A sample year with 11.4B tokens, three activity heatmaps, model costs, and 30-day trends.](docs/images/proxy-stats_en.png)
 
 [How AIUsage counts tokens, cache hits, and costs](docs/USAGE_AND_BILLING.md). OpenCode usage comes from its local session ledger, with cost estimates based on [models.dev](https://models.dev).
 
@@ -210,11 +210,11 @@ Enable collection in **Traffic**. Compare success rate, time to first token, and
 
 ### Unified API Providers
 
-**Reuse a provider across tools.** Save its endpoint, protocol, key, and models in **API Providers**, then choose where to use it. Here, Claude Code joins Codex and OpenCode on the same provider.
+**Reuse a provider across tools.** Save its endpoint, protocol, key, and models in **API Providers**, then click the clients that should use it. Here, Claude Code and DeepSeek Harness join Codex and OpenCode on the same provider.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/api-providers_en.png">
-  <img src="docs/images/provider-link_en.gif" alt="Edit the OpenAI provider, select Claude Code, and verify all three clients after saving." width="100%">
+  <img src="docs/images/provider-link_en.gif" alt="Click the Claude Code and DeepSeek Harness icons on the OpenAI provider, which Codex and OpenCode already use." width="100%">
 </picture>
 
 <sub><a href="docs/images/api-providers_en.png">API providers</a> · <a href="docs/images/claude-nodes_en.png">Claude nodes</a> · <a href="docs/images/global-proxy_en.png">Global proxy</a></sub>
@@ -307,7 +307,7 @@ Set model routes and default effort in **Claude → Code**. The new default appl
 
 <sub><a href="docs/images/Claude-Code_en.png">Full resolution</a> · <a href="docs/images/claude-nodes_en.png">Claude nodes</a></sub>
 
-Create or import a node in **Claude → Node**, then connect it in **Code**. Smart routing supports live changes. Full node catalog mode requires restarting Claude Code.
+Create or import a node in **Claude → Nodes**, then connect it in **Code**. Smart routing supports live changes. Full node catalog mode requires restarting Claude Code.
 
 | Mode | What it does |
 |------|-------------|
