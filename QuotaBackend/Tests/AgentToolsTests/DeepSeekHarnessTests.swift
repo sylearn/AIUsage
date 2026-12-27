@@ -112,6 +112,7 @@ final class DeepSeekHarnessTests: XCTestCase {
         """
         try device.write(to: vault, atomically: true, encoding: .utf8)
         XCTAssertFalse(try profile().isSignedIn())
+        XCTAssertNil(try profile().accountBalance())
         let signedIn = device + """
           deepseek-account-platform/default:
             kind: grant
@@ -123,6 +124,14 @@ final class DeepSeekHarnessTests: XCTestCase {
         """
         try signedIn.write(to: vault, atomically: true, encoding: .utf8)
         XCTAssertTrue(try profile().isSignedIn())
+        XCTAssertEqual(try profile().accountBalance()?.isAccount, true)
+        XCTAssertEqual(try profile().accountBalance()?.rootURL.absoluteString, "https://platform.deepseek.com")
+
+        // 开发环境签发的授权不能发往官方平台。
+        try signedIn.replacingOccurrences(of: "issuer: https://platform.deepseek.com", with: "issuer: http://127.0.0.1:39500")
+            .write(to: vault, atomically: true, encoding: .utf8)
+        XCTAssertNil(try profile().accountBalance())
+        try signedIn.write(to: vault, atomically: true, encoding: .utf8)
 
         try profile().selectAccount(model: "deepseek-flash")
         XCTAssertTrue(try profile().usesAccount)

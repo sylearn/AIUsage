@@ -289,7 +289,7 @@ Open **OpenCode → New Node**, set the protocol, models, and prices, then turn 
 
 Choose **Proxies → DeepSeek Harness**, select Web, Desktop, or an existing local profile, and click **New Node**. Enter an endpoint, key, and model IDs, or copy settings from a saved API provider or running CPA gateway. Choose OpenAI Chat, OpenAI Responses, Anthropic Messages, or Gemini API. Turn a node on, or pick a model on it, to make it the default for new sessions. Turn it off to return to the Harness preset. Existing sessions keep their model.
 
-**Use your DeepSeek account instead of an API key.** Click **Sign In…** to open Harness, choose **Sign in** there, and approve it in the browser. The account then appears as a source you can turn on, with its own model menu. Usage is billed to your DeepSeek balance. Harness keeps the sign-in and uses it only for its own requests; AIUsage only checks whether you are signed in.
+**Use your DeepSeek account instead of an API key.** Click **Sign In…** to open Harness, choose **Sign in** there, and approve it in the browser. The account then appears as a source you can turn on, with its own model menu. Usage is billed to your DeepSeek balance. Harness keeps the sign-in, and only Harness can send messages with it. AIUsage uses it just to show your balance on the account row.
 
 In **API Providers**, click the Harness icon to distribute a provider to your installed Web and Desktop profiles. These nodes follow the provider when it changes.
 

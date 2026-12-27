@@ -4,7 +4,7 @@ import XCTest
 final class APIKeyBalanceTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        StubURLProtocol.install(hosts: ["balance.invalid", "api.deepseek.com", "openrouter.ai"])
+        StubURLProtocol.install(hosts: ["balance.invalid", "api.deepseek.com", "platform.deepseek.com", "openrouter.ai"])
     }
     override func tearDown() {
         StubURLProtocol.uninstall()
@@ -95,6 +95,70 @@ final class APIKeyBalanceTests: XCTestCase {
         let result = await APIKeyBalanceService().fetch(target("https://api.deepseek.com/v1"))
         XCTAssertEqual(result.status, .available)
         XCTAssertEqual(result.amounts, [.init(scope: .account, remaining: -0.25, currency: "CNY"), .init(scope: .account, remaining: 0, currency: "USD")])
+    }
+
+    func testDeepSeekSeparatesGrantedCredit() {
+        let amounts = APIKeyBalanceService.parseDeepSeek(["is_available": true, "balance_infos": [
+            ["currency": "CNY", "total_balance": "110.00", "granted_balance": "10.00", "topped_up_balance": "100.00"],
+            ["currency": "USD", "total_balance": "5.00", "granted_balance": "0.00", "topped_up_balance": "5.00"]
+        ]])
+        XCTAssertEqual(amounts, [.init(scope: .account, remaining: 110, currency: "CNY", granted: 10),
+                                 .init(scope: .account, remaining: 5, currency: "USD")])
+    }
+
+    private let accountURL = "https://platform.deepseek.com/api/v0/users/get_user_summary"
+    private func account(_ token: String = "fixture-token") -> APIKeyBalanceTarget {
+        APIKeyBalanceTarget(deepSeekAccountToken: token, issuer: "https://platform.deepseek.com")!
+    }
+
+    func testDeepSeekAccountAddsGrantedWalletsAndSendsTheTokenOnlyToThePlatform() async {
+        StubURLProtocol.respond(accountURL, body: #"{"code":0,"msg":"","data":{"biz_code":0,"biz_msg":"","biz_data":{"normal_wallets":[{"currency":"CNY","balance":"12.5","token_estimation":"1"},{"currency":"USD","balance":"0E-16"}],"bonus_wallets":[{"currency":"CNY","balance":"3.0000000000000000"}]}}}"#)
+        let result = await APIKeyBalanceService().fetch(account())
+        XCTAssertEqual(result.status, .available)
+        XCTAssertEqual(result.amounts, [.init(scope: .account, remaining: 15.5, currency: "CNY", granted: 3),
+                                        .init(scope: .account, remaining: 0, currency: "USD")])
+        XCTAssertEqual(StubURLProtocol.requestedURLs, [accountURL])
+        let headers = StubURLProtocol.requests[0].headers.reduce(into: [:]) { $0[$1.key.lowercased()] = $1.value }
+        XCTAssertEqual(headers["x-dsh-auth-token"], "fixture-token")
+        XCTAssertNil(headers["authorization"])
+        XCTAssertEqual(StubURLProtocol.requests[0].method, "GET")
+    }
+
+    func testDeepSeekAccountRejectsForeignGrantsAndUnsafeTokens() {
+        XCTAssertNil(APIKeyBalanceTarget(deepSeekAccountToken: "token", issuer: "https://platform.example"))
+        XCTAssertNil(APIKeyBalanceTarget(deepSeekAccountToken: "token", issuer: "http://platform.deepseek.com"))
+        for token in ["", "a b", "a\nb", "令牌"] {
+            XCTAssertNil(APIKeyBalanceTarget(deepSeekAccountToken: token, issuer: "https://platform.deepseek.com"))
+        }
+        XCTAssertTrue(account().isAccount)
+        XCTAssertFalse(target().isAccount)
+        XCTAssertFalse(account().cacheKey.contains("fixture"))
+        XCTAssertNotEqual(account().cacheKey, account("other").cacheKey)
+        XCTAssertNotEqual(account().cacheKey, target("https://platform.deepseek.com", key: "fixture-token").cacheKey)
+    }
+
+    func testDeepSeekAccountFailuresNeverBecomeAZeroBalance() async {
+        let service = APIKeyBalanceService()
+        let cases: [(Int, String, APIKeyBalanceSnapshot.Status)] = [
+            (401, "{}", .unauthorized),
+            (200, #"{"code":40003,"msg":"secret","data":null}"#, .unauthorized),
+            (403, "{}", .failed), (429, "{}", .rateLimited), (500, "{}", .failed), (302, "{}", .failed), (200, "<html>", .failed),
+            (200, #"{"code":0,"data":{"biz_code":7,"biz_data":null}}"#, .failed),
+            (200, #"{"code":0,"data":{"biz_code":0,"biz_data":{"normal_wallets":[],"bonus_wallets":[]}}}"#, .failed),
+            (200, #"{"code":0,"data":{"biz_code":0,"biz_data":{"normal_wallets":[{"currency":"CNY","balance":"NaN"}],"bonus_wallets":[]}}}"#, .failed),
+            (200, #"{"code":0,"data":{"biz_code":0,"biz_data":{"normal_wallets":[{"currency":"CNY","balance":"1"}]}}}"#, .failed)
+        ]
+        for (http, body, status) in cases {
+            StubURLProtocol.respond(accountURL, status: http, body: body)
+            let result = await service.fetch(account(), force: true)
+            XCTAssertEqual(result.status, status, "HTTP \(http) \(body)")
+            XCTAssertTrue(result.amounts.isEmpty)
+        }
+    }
+
+    func testConnectionProblemsAreToldApartFromServerErrors() async {
+        let result = await APIKeyBalanceService().fetch(target("http://127.0.0.1:1"))
+        XCTAssertEqual(result.status, .unreachable)
     }
 
     func testUnsupportedEndpointsAreCachedButManualRefreshCanRetry() async {

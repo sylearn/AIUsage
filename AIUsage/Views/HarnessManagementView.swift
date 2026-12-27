@@ -1,4 +1,5 @@
 import AgentTools
+import QuotaBackend
 import SwiftUI
 
 private extension HarnessNode.API {
@@ -53,6 +54,10 @@ struct HarnessManagementView: View {
     @State private var profiles = ["web", "desktop"]
     @State private var profile: HarnessProfile?
     @State private var isSignedIn = false
+    @State private var accountBalance: APIKeyBalanceTarget?
+    @State private var nodeBalances: [String: APIKeyBalanceTarget] = [:]
+    /// 刚打开过充值页，回到 AIUsage 时不用缓存的余额。
+    @State private var toppingUp = false
     @State private var confirmingSignIn = false
     @State private var editing: HarnessNode?
     @State private var deleting: HarnessNode?
@@ -63,6 +68,12 @@ struct HarnessManagementView: View {
     @State private var flash: AppFlash?
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var providers = APIProviderStore.shared
+    @ObservedObject private var balances = NodeBalanceStore.shared
+
+    /// 令牌还在，但 DeepSeek 已经不认；Harness 下次打开时会自己清掉它。
+    private var signInExpired: Bool {
+        accountBalance.flatMap { balances.results[$0.cacheKey]?.status } == .unauthorized
+    }
 
     private var routeStatus: ProxyRouteStatus {
         guard let profile else { return .init(phase: .failed, text: L("Configuration unavailable", "配置不可用")) }
@@ -71,7 +82,7 @@ struct HarnessManagementView: View {
         }
         let source = profile.usesAccount ? Self.accountTitle : profile.nodes.first { $0.id == profile.defaultProvider }?.name
         let route = [source, model].compactMap { $0 }.joined(separator: "  ›  ")
-        if profile.usesAccount, !isSignedIn {
+        if profile.usesAccount, !isSignedIn || signInExpired {
             return .init(phase: .pending, text: L("Sign in to use \(route)", "登录后可用  ›  \(route)"))
         }
         return .init(phase: .live, text: L("New sessions  ›  \(route)", "新会话  ›  \(route)"))
@@ -143,11 +154,13 @@ struct HarnessManagementView: View {
             }
         }
         .appFlashOverlay(flash)
-        .onAppear { reload() }
+        .onAppear { reload(); refreshAccountBalance() }
         .onChange(of: name) { expandedID = nil; reload() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // 用户可能刚在 Harness 里改过设置；编辑中不刷新，交给保存时的冲突检查。
             if editing == nil { reload() }
+            refreshAccountBalance(force: toppingUp)
+            toppingUp = false
         }
         .sheet(item: $editing) { node in
             if let profile { HarnessNodeEditor(profile: profile, node: node) { didSave(L("Node saved", "节点已保存")) } }
@@ -156,8 +169,8 @@ struct HarnessManagementView: View {
             Button(L("Open Harness", "打开 Harness")) { openHarness() }
             Button(L("Cancel", "取消"), role: .cancel) {}
         } message: {
-            Text(L("AIUsage opens Harness. Choose “Sign in” there, approve it in the browser, then come back. If the desktop app isn't installed, the web version starts in your terminal and may ask to download first.\n\nHarness keeps the sign-in. AIUsage only checks whether you are signed in.",
-                   "AIUsage 会打开 Harness。请在那里点「登录」，在浏览器中授权后回到这里。没有安装桌面版时，会在终端启动网页版，首次可能询问是否下载。\n\n登录信息由 Harness 保存，AIUsage 只检查是否已登录。"))
+            Text(L("AIUsage opens Harness. Choose “Sign in” there, approve it in the browser, then come back. If the desktop app isn't installed, the web version starts in your terminal and may ask to download first.\n\nHarness keeps the sign-in. AIUsage uses it only to show your balance.",
+                   "AIUsage 会打开 Harness。请在那里点「登录」，在浏览器中授权后回到这里。没有安装桌面版时，会在终端启动网页版，首次可能询问是否下载。\n\n登录信息由 Harness 保存，AIUsage 只用它查询余额。"))
         }
         .alert(L("Remove node?", "移除节点？"), isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
@@ -180,10 +193,10 @@ struct HarnessManagementView: View {
     private func accountSection(_ profile: HarnessProfile) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ProxySectionHeader(title: L("Account", "账号"))
-            if isSignedIn {
+            if isSignedIn, !signInExpired {
                 accountRow(profile)
             } else {
-                HarnessSignInRow(isDefault: profile.usesAccount, signIn: { confirmingSignIn = true }) {
+                HarnessSignInRow(isDefault: profile.usesAccount, isExpired: signInExpired, signIn: { confirmingSignIn = true }) {
                     apply(L("Default restored to the preset", "已恢复预设")) { try profile.clearSelection() }
                 }
             }
@@ -206,7 +219,8 @@ struct HarnessManagementView: View {
                 tint: ProxyTint.harness,
                 isOn: profile.usesAccount,
                 toggleHelp: profile.usesAccount ? L("Return new sessions to the Harness preset", "新会话恢复 Harness 预设")
-                    : L("Use for new sessions", "用于新会话")
+                    : L("Use for new sessions", "用于新会话"),
+                balance: accountBalance
             ),
             onToggle: {
                 if profile.usesAccount {
@@ -217,8 +231,12 @@ struct HarnessManagementView: View {
             },
             onSelectModel: { selectAccount($0, in: profile) },
             menu: {
+                NodeBalanceMenu(target: accountBalance)
                 Button(L("Usage", "查看用量"), systemImage: "chart.bar") { openPlatform("usage") }
-                Button(L("Top up", "充值"), systemImage: "creditcard") { openPlatform("top_up") }
+                Button(L("Top up", "充值"), systemImage: "creditcard") {
+                    toppingUp = true
+                    openPlatform("top_up")
+                }
                 Divider()
                 Button(L("Manage in Harness", "在 Harness 中管理"), systemImage: "arrow.up.forward.app", action: openHarness)
             },
@@ -228,6 +246,11 @@ struct HarnessManagementView: View {
 
     private func selectAccount(_ model: String, in profile: HarnessProfile) {
         apply(L("New sessions use \(model)", "新会话将使用 \(model)")) { try profile.selectAccount(model: model) }
+    }
+
+    private func refreshAccountBalance(force: Bool = false) {
+        guard let accountBalance else { return }
+        Task { await balances.refresh(accountBalance, force: force) }
     }
 
     private func openPlatform(_ page: String) {
@@ -263,6 +286,7 @@ struct HarnessManagementView: View {
                 toggleHelp: isDefault ? L("Return new sessions to the Harness preset", "新会话恢复 Harness 预设")
                     : L("Use for new sessions", "用于新会话"),
                 connectivity: connectivity[node.id],
+                balance: nodeBalances[node.id],
                 isExpanded: expandedID == node.id
             ),
             onToggle: {
@@ -277,6 +301,7 @@ struct HarnessManagementView: View {
             onEdit: { edit(node, linkedTo: source) },
             onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == node.id ? nil : node.id } },
             menu: {
+                NodeBalanceMenu(target: nodeBalances[node.id])
                 if node.api.probeProtocol != nil {
                     Button(L("Test connectivity", "测试连通性"), systemImage: "bolt.horizontal.circle") { test(node, in: profile) }
                 }
@@ -329,31 +354,44 @@ struct HarnessManagementView: View {
             let loaded = try HarnessProfile(name: name)
             profile = loaded
             isSignedIn = loaded.isSignedIn()
+            accountBalance = loaded.accountBalance()
+            nodeBalances = loaded.nodes.reduce(into: [:]) { targets, node in
+                targets[node.id] = loaded.key(for: node).flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) }
+            }
             problem = nil
         } catch {
             profile = nil
+            accountBalance = nil
+            nodeBalances = [:]
             problem = harnessMessage(error)
         }
     }
 }
 
-/// 还没登录 DeepSeek 账号时的入口。默认来源已经是账号却没登录时，新会话会报错，直接在这里说明。
+/// 还没登录 DeepSeek 账号、或登录已失效时的入口。默认来源已经是账号却没登录时，新会话会报错，直接在这里说明。
 private struct HarnessSignInRow: View {
     let isDefault: Bool
+    let isExpired: Bool
     let signIn: () -> Void
     let restore: () -> Void
     @Environment(\.colorScheme) private var scheme
+
+    private var message: String {
+        if isExpired { return L("Your sign-in has expired. Sign in again in Harness.", "登录已失效，请在 Harness 中重新登录。") }
+        if isDefault {
+            return L("New sessions use this account, but Harness isn't signed in.", "新会话默认使用这个账号，但 Harness 还没有登录。")
+        }
+        return L("Sign in instead of pasting an API key. Usage is billed to your DeepSeek balance.",
+                 "登录后不用填 API Key，费用从 DeepSeek 账户余额扣。")
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             UpstreamIcon(name: "DeepSeek", baseURL: "https://api.deepseek.com")
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("DeepSeek account", "DeepSeek 账号")).font(.system(size: 14, weight: .semibold))
-                Text(isDefault
-                     ? L("New sessions use this account, but Harness isn't signed in.", "新会话默认使用这个账号，但 Harness 还没有登录。")
-                     : L("Sign in instead of pasting an API key. Usage is billed to your DeepSeek balance.",
-                         "登录后不用填 API Key，费用从 DeepSeek 账户余额扣。"))
-                    .font(.caption).foregroundStyle(isDefault ? Color.orange : .secondary)
+                Text(message)
+                    .font(.caption).foregroundStyle(isDefault || isExpired ? Color.orange : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
@@ -364,7 +402,7 @@ private struct HarnessSignInRow: View {
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(AppSurface.card(scheme), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .strokeBorder(isDefault ? Color.orange.opacity(0.4) : AppStroke.card(scheme)))
+            .strokeBorder(isDefault || isExpired ? Color.orange.opacity(0.4) : AppStroke.card(scheme)))
         .accessibilityElement(children: .contain)
     }
 }

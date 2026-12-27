@@ -7,6 +7,8 @@ public struct APIKeyBalanceTarget: Sendable {
     public let rootURL: URL
     let apiKey: String
     public let cacheKey: String
+    /// 用账号登录的授权查询，而不是 API Key。
+    public let isAccount: Bool
 
     public init?(baseURL: String, apiKey: String) {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -25,8 +27,25 @@ public struct APIKeyBalanceTarget: Sendable {
         self.rootURL = root
         self.apiKey = key
         // 不把 Key 写入日志、UI 标识或持久缓存；同上游同 Key 跨产品共享查询。
-        self.cacheKey = SHA256.hash(data: Data((root.absoluteString + "\n" + key).utf8))
-            .map { String(format: "%02x", $0) }.joined()
+        self.cacheKey = Self.digest(root.absoluteString + "\n" + key)
+        self.isAccount = false
+    }
+
+    /// 官方平台签发 DeepSeek 账号授权的来源，也是唯一会收到该令牌的地址。
+    static let deepSeekPlatform = URL(string: "https://platform.deepseek.com")!
+
+    /// DeepSeek 账号登录后的授权。由其他来源签发的授权不发往官方平台。
+    public init?(deepSeekAccountToken token: String, issuer: String) {
+        guard !token.isEmpty, token.utf8.allSatisfy({ (0x21...0x7e).contains($0) }),
+              issuer == Self.deepSeekPlatform.absoluteString else { return nil }
+        rootURL = Self.deepSeekPlatform
+        apiKey = token
+        cacheKey = Self.digest("deepseek-account\n" + token)
+        isAccount = true
+    }
+
+    private static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     public var supportsLookup: Bool {
@@ -41,14 +60,17 @@ public struct APIKeyBalanceAmount: Sendable, Equatable {
     /// nil 表示原始额度单位；不得默认套用站点的人民币或美元倍率。
     public let currency: String?
     public let uncapped: Bool
+    /// `remaining` 里属于赠金的部分；没有赠金时为 nil。
+    public let granted: Double?
 
-    public init(scope: Scope, remaining: Double?, currency: String?, uncapped: Bool = false) {
+    public init(scope: Scope, remaining: Double?, currency: String?, uncapped: Bool = false, granted: Double? = nil) {
         self.scope = scope; self.remaining = remaining; self.currency = currency; self.uncapped = uncapped
+        self.granted = granted
     }
 }
 
 public struct APIKeyBalanceSnapshot: Sendable, Equatable {
-    public enum Status: Sendable, Equatable { case available, unsupported, unauthorized, rateLimited, failed }
+    public enum Status: Sendable, Equatable { case available, unsupported, unauthorized, rateLimited, unreachable, failed }
     public let status: Status
     public let amounts: [APIKeyBalanceAmount]
     public let checkedAt: Date
@@ -82,6 +104,7 @@ public actor APIKeyBalanceService {
     }
 
     private static func lookup(_ target: APIKeyBalanceTarget) async -> APIKeyBalanceSnapshot {
+        if target.isAccount { return await lookupAccount(target) }
         guard target.supportsLookup else { return .init(status: .unsupported) }
         let host = target.rootURL.host?.lowercased() ?? ""
         let kind: String
@@ -126,9 +149,22 @@ public actor APIKeyBalanceService {
             guard let amounts, !amounts.isEmpty else { return .init(status: .failed) }
             return .init(status: .available, amounts: amounts)
         } catch {
-            // 不回显服务端正文、底层错误或包含配置/凭据的地址。
-            return .init(status: .failed)
+            // 只有传输失败会抛到这里。不回显底层错误或包含配置/凭据的地址。
+            return .init(status: .unreachable)
         }
+    }
+
+    /// 与 Harness 账号设置页同一个接口。只有 401 和响应码 40003 表示授权失效，其他拒绝不能当成需要重新登录。
+    private static func lookupAccount(_ target: APIKeyBalanceTarget) async -> APIKeyBalanceSnapshot {
+        do {
+            let (json, status) = try await get(target.rootURL.appendingPathComponent("api/v0/users/get_user_summary"),
+                                               headers: ["x-dsh-auth-token": target.apiKey])
+            if status == 401 || number(json?["code"]) == 40003 { return .init(status: .unauthorized) }
+            if status == 429 { return .init(status: .rateLimited) }
+            guard (200..<300).contains(status), let json, let amounts = parseDeepSeekAccount(json),
+                  !amounts.isEmpty else { return .init(status: .failed) }
+            return .init(status: .available, amounts: amounts)
+        } catch { return .init(status: .unreachable) }
     }
 
     /// 旧 One API 兼容接口不声明数据是账号余额还是 Key 限额，单独标成上游报告额度。
@@ -152,7 +188,7 @@ public actor APIKeyBalanceService {
                   usage["error"] == nil, let cents = number(usage["total_usage"]), cents >= 0,
                   let amount = legacyAmount(limit: limit, used: cents) else { return .init(status: .failed) }
             return .init(status: .available, amounts: [amount])
-        } catch { return .init(status: .failed) }
+        } catch { return .init(status: .unreachable) }
     }
 
     static func legacyAmount(limit: Double, used: Double) -> APIKeyBalanceAmount? {
@@ -161,10 +197,14 @@ public actor APIKeyBalanceService {
     }
 
     private static func get(_ url: URL, key: String?) async throws -> ([String: Any]?, Int) {
+        try await get(url, headers: key.map { ["Authorization": "Bearer \($0)"] } ?? [:])
+    }
+
+    private static func get(_ url: URL, headers: [String: String]) async throws -> ([String: Any]?, Int) {
         var request = QuotaHTTP.request(url: url, timeout: 12)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await QuotaHTTP.data(for: request, allowRedirects: false)
         guard let http = response as? HTTPURLResponse else { return (nil, 0) }
         guard data.count <= 1_048_576 else { return (nil, http.statusCode) }
@@ -186,9 +226,34 @@ public actor APIKeyBalanceService {
         for info in infos {
             guard let currency = info["currency"] as? String, ["USD", "CNY"].contains(currency),
                   let balance = number(info["total_balance"]) else { return nil }
-            result.append(.init(scope: .account, remaining: balance, currency: currency))
+            result.append(.init(scope: .account, remaining: balance, currency: currency,
+                                granted: number(info["granted_balance"]).flatMap { $0 > 0 ? $0 : nil }))
         }
         return result
+    }
+
+    /// 平台把充值和赠金分成两组钱包；合计后与 API Key 接口的 `total_balance` 口径一致。
+    static func parseDeepSeekAccount(_ json: [String: Any]) -> [APIKeyBalanceAmount]? {
+        guard number(json["code"]) == 0, let data = json["data"] as? [String: Any], number(data["biz_code"]) == 0,
+              let summary = data["biz_data"] as? [String: Any],
+              let paid = wallets(summary["normal_wallets"]), let granted = wallets(summary["bonus_wallets"]) else { return nil }
+        return ["CNY", "USD"].compactMap { currency in
+            guard paid[currency] != nil || granted[currency] != nil else { return nil }
+            let bonus = granted[currency] ?? 0
+            return .init(scope: .account, remaining: (paid[currency] ?? 0) + bonus, currency: currency,
+                         granted: bonus > 0 ? bonus : nil)
+        }
+    }
+
+    private static func wallets(_ value: Any?) -> [String: Double]? {
+        guard let items = value as? [[String: Any]] else { return nil }
+        var totals: [String: Double] = [:]
+        for item in items {
+            guard let currency = item["currency"] as? String, ["USD", "CNY"].contains(currency),
+                  let balance = number(item["balance"]) else { return nil }
+            totals[currency, default: 0] += balance
+        }
+        return totals
     }
 
     static func parseOpenRouter(_ json: [String: Any]) -> [APIKeyBalanceAmount]? {

@@ -289,7 +289,7 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 
 在「代理 → DeepSeek Harness」选择 Web、Desktop 或本机已有的配置档，点「新建节点」。可手填地址、密钥和模型，也可从 API 提供商或运行中的 CPA 填入一份副本。支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 和 Gemini API。打开节点开关或在节点上选择模型，即可设为新会话默认模型；关闭开关恢复 Harness 预设。已有会话继续使用原模型。
 
-**用 DeepSeek 账号代替 API Key。** 点「登录…」打开 Harness，在那里点「登录」并在浏览器中授权。登录后，账号会作为一个来源出现，可以打开开关并选择模型，费用从 DeepSeek 账户余额扣。登录信息由 Harness 保存，也只供它自己使用；AIUsage 只检查是否已登录。
+**用 DeepSeek 账号代替 API Key。** 点「登录…」打开 Harness，在那里点「登录」并在浏览器中授权。登录后，账号会作为一个来源出现，可以打开开关并选择模型，费用从 DeepSeek 账户余额扣。登录信息由 Harness 保存，发消息时也只有它自己能用；AIUsage 只用它查询余额，显示在账号这一行。
 
 在「API 提供商」点击 Harness 图标，可以把提供商直接分发到已安装的 Web 和 Desktop 配置档。这类节点会随提供商更新。
 

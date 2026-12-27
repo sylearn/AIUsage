@@ -1,4 +1,5 @@
 import Foundation
+import QuotaBackend
 import Yams
 
 /// 每个节点在一个配置档中注册一条 llm-pi-ai 路由，凭据使用独立的全局引用。
@@ -124,7 +125,7 @@ public struct HarnessProfile: Sendable {
             .filter { !["headless", "sdk-minimal", "cua-mcp"].contains($0) }.sorted()
     }
 
-    /// 节点当前的密钥，仅供连通性测试使用。
+    /// 节点当前的密钥，仅供连通性测试和余额查询使用。
     public func key(for node: HarnessNode) -> String? {
         guard let data = try? read(vault),
               let root = try? Yams.compose(yaml: String(decoding: data, as: UTF8.self)) else { return nil }
@@ -132,11 +133,19 @@ public struct HarnessProfile: Sendable {
     }
 
     /// Harness 里有没有已登录的 DeepSeek 账号。令牌被服务器拒绝时 Harness 会自己删掉这条记录。
-    public func isSignedIn() -> Bool {
+    public func isSignedIn() -> Bool { grant()?["token"]?.string?.isEmpty == false }
+
+    /// 查询账号余额用的目标，令牌不会经过界面。没登录，或授权不是官方平台签发的，返回 nil。
+    public func accountBalance() -> APIKeyBalanceTarget? {
+        guard let grant = grant(), let token = grant["token"]?.string, let issuer = grant["issuer"]?.string else { return nil }
+        return APIKeyBalanceTarget(deepSeekAccountToken: token, issuer: issuer)
+    }
+
+    private func grant() -> Node? {
         guard let data = try? read(vault),
               let root = try? Yams.compose(yaml: String(decoding: data, as: UTF8.self)),
-              let record = root["records"]?[HarnessAccount.record] else { return false }
-        return record["kind"]?.string == "grant" && record["payload"]?["token"]?.string?.isEmpty == false
+              let record = root["records"]?[HarnessAccount.record], record["kind"]?.string == "grant" else { return nil }
+        return record["payload"]
     }
 
     public var usesAccount: Bool { defaultProvider == HarnessAccount.provider }
