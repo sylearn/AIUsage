@@ -263,6 +263,7 @@
 		C0DECB000000000000000002 /* CodexResetCreditsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DECA000000000000000002 /* CodexResetCreditsCoordinator.swift */; };
 		C0DECB000000000000000003 /* CodexResetCreditsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DECA000000000000000003 /* CodexResetCreditsView.swift */; };
 		BABA33000000000000000001 /* NodeBalanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABA33000000000000000002 /* NodeBalanceView.swift */; };
+		A630AC0913D5E5653B6F7F21 /* PulsingDot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5970828C932E7C7CED4F6967 /* PulsingDot.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -523,6 +524,7 @@
 		C0DECA000000000000000002 /* CodexResetCreditsCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexResetCreditsCoordinator.swift; sourceTree = "<group>"; };
 		C0DECA000000000000000003 /* CodexResetCreditsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexResetCreditsView.swift; sourceTree = "<group>"; };
 		BABA33000000000000000002 /* NodeBalanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeBalanceView.swift; sourceTree = "<group>"; };
+		5970828C932E7C7CED4F6967 /* PulsingDot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulsingDot.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -784,6 +786,7 @@
 				5EFAD7492F87AC7100A15674 /* ProviderCard.swift */,
 				C0DECA000000000000000003 /* CodexResetCreditsView.swift */,
 				BABA33000000000000000002 /* NodeBalanceView.swift */,
+				5970828C932E7C7CED4F6967 /* PulsingDot.swift */,
 				5EF0C0D12F95000100A15674 /* ProviderCard+MultiWindowQuota.swift */,
 				5EF0C0D32F95000100A15674 /* ProviderCard+QuotaIndicator.swift */,
 				5EF0C0D52F95000100A15674 /* ProviderCard+ResetCountdown.swift */,
@@ -1074,6 +1077,7 @@
 				5EFAD7752F87AFE700A15674 /* ProviderCard.swift in Sources */,
 				C0DECB000000000000000003 /* CodexResetCreditsView.swift in Sources */,
 				BABA33000000000000000001 /* NodeBalanceView.swift in Sources */,
+				A630AC0913D5E5653B6F7F21 /* PulsingDot.swift in Sources */,
 				5EF0C0D22F95000100A15674 /* ProviderCard+MultiWindowQuota.swift in Sources */,
 				5EF0C0D42F95000100A15674 /* ProviderCard+QuotaIndicator.swift in Sources */,
 				5EF0C0D62F95000100A15674 /* ProviderCard+ResetCountdown.swift in Sources */,

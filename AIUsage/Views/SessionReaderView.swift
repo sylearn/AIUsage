@@ -806,17 +806,10 @@ struct SessionActivityDot: View {
     let activity: SessionActivity
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dimmed = false
 
     var body: some View {
-        Circle()
-            .fill(Self.tint(activity, colorScheme))
+        PulsingDot(color: Self.tint(activity, colorScheme), isPulsing: activity == .working && !reduceMotion)
             .frame(width: 6, height: 6)
-            .opacity(dimmed ? 0.3 : 1)
-            .onAppear {
-                guard activity == .working, !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dimmed = true }
-            }
     }
 
     /// 进行中用绿色；等待输入用琥珀色，提示需要你回去处理。两种外观各调一档，保证文字对比度。

@@ -220,7 +220,7 @@ struct AIUsageApp: App {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var statusItem: NSStatusItem?
     private var popover: NSPopover?
     private var eventMonitor: Any?
@@ -361,6 +361,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentSize = NSSize(width: 420, height: 700)
         popover.behavior = .transient
         popover.animates = true
+        popover.delegate = self
 
         popover.contentViewController = NSHostingController(
             rootView: MenuBarView()
@@ -378,6 +379,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             ProviderActivationManager.shared.detectActiveCodexAccount()
             ProviderActivationManager.shared.detectActiveGeminiAccount()
         }
+    }
+
+    /// 面板关掉就释放内容：否则它会一直留在内存里，跟着每次额度刷新重新计算布局。
+    func popoverDidClose(_ notification: Notification) {
+        guard let closed = notification.object as? NSPopover else { return }
+        closed.contentViewController = nil
+        if closed === popover { popover = nil }
     }
 
     private func showContextMenu(from sender: NSStatusBarButton) {
