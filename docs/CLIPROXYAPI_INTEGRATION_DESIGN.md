@@ -75,7 +75,7 @@ CPA 不是 Codex、Claude Code、OpenCode 之外的“第四条代理”。它�
 3. `APIProviderDistributor` 幂等分发主 Provider 到 Codex、Claude Code、OpenCode，并保留链接节点的 `overriddenKeys`。
 4. `GlobalProxyManager` 和各 CLI config manager 继续负责实际激活、热切换、写入与恢复。
 5. `ProxyPortArbiter` 负责端口冲突判断；CPA 不会因为端口被占用就杀死未知进程。
-6. `AccountCredentialStore` 的 canonical Keychain vault 保存 management key 与 gateway client key。
+6. `AccountCredentialStore` 的加密账号库（`SealedStore`）保存 management key 与 gateway client key。
 7. 现有代理日志仍是请求计量的唯一来源，避免同一请求重复入库。
 
 固定受管 Provider：
@@ -506,7 +506,7 @@ UI 默认遮罩 client key，复制必须由用户显式触发；若剪贴板内
 
 1. **Management key**
    - 仅供 AIUsage 调用 `/v0/management`；
-   - 原文保存在 canonical Keychain vault；
+   - 原文保存在加密账号库；
    - 不写入 API Provider 或下游节点。
 2. **Gateway client key**
    - 供 AIUsage 链接节点和用户显式配置的本机或 LAN 客户端调用 CPA；
@@ -514,7 +514,7 @@ UI 默认遮罩 client key，复制必须由用户显式触发；若剪贴板内
    - UI 默认遮罩；
    - config 和节点配置权限受控。
 
-运行配置更新只替换 `cpa-client-*` 命名空间中的旧托管 key，并去除当前 key 的重复项；其他 CPA client key 原样保留。这样 Keychain 轮换可撤销旧 AIUsage key，同时不会把用户自行添加的 key 当成托管凭据删除。复杂或 inline 的 `api-keys` YAML 不做猜测性重写，而是中止并保留原配置。
+运行配置更新只替换 `cpa-client-*` 命名空间中的旧托管 key，并去除当前 key 的重复项；其他 CPA client key 原样保留。这样轮换可撤销旧 AIUsage key，同时不会把用户自行添加的 key 当成托管凭据删除。复杂或 inline 的 `api-keys` YAML 不做猜测性重写，而是中止并保留原配置。
 
 OAuth token 和第三方上游 API key 由 CPA auth/config store 管理。日志脱敏 Bearer、Authorization/Cookie、OAuth/device code、access/refresh/id token、management key 和 client key。复制到剪贴板的 client key 若仍未被其他内容替换，会在 60 秒后清除。
 
@@ -585,7 +585,7 @@ checking
 - 根目录、`versions/`、`auth/`、`plugins/`、`logs/`：`0700`；
 - config、state、auth file、sync manifest：`0600`；
 - binary：`0755`；
-- management/client key 原文位于 Keychain，不写入 sync manifest；
+- management/client key 原文位于加密账号库，不写入 sync manifest；
 - 诊断包不包含 config 全文、auth file、sync fingerprints 或 secret。
 
 `state.json` 保存非敏感运行设置；版本真值来自 `current` symlink；账号同步真值来自 manifest + 稳定原生身份 + source/CPA canonical fingerprints。manifest 无法完整验证时，保守地停止写入与破坏性迁移，不用目录扫描结果替代清单真值。
@@ -631,7 +631,7 @@ AIUsage/
 职责约束：
 
 - `GatewayView` 只负责页头、四区导航、sheet/alert 编排；
-- 四个 section view 负责各自用户任务，不直接访问 Process、Keychain、YAML 或 HTTP；
+- 四个 section view 负责各自用户任务，不直接访问 Process、账号库、YAML 或 HTTP；
 - `GatewaySupport` 提供导航状态、服务商名称、账号来源和页面顶部提示；
 - `CLIProxyUpstreamCapability` 是账号角色判定的单一事实来源；
 - `CLIProxyAuthImportPlanner` 只做导入识别与去重/冲突规划，不做 I/O，便于回归验证；
@@ -695,7 +695,7 @@ live 回归不能使用或提交个人真实 token。需要真实订阅授权的
 - 侧边栏和页头显示一致的 CPA 网关标识；
 - 页头显示“账号池 → 4 个 AIUsage 应用 + 多协议本地 API”概念关系，概览中不再重复一张无操作的说明卡；
 - 900×600、扩大侧边栏、宽窗口下四区导航、账号分组和添加向导不截断；四个页签的文字、图标、左右留白和上下边缘均一次点击切换；
-- 模型刷新、账号快照生成和 CPA 持续输出日志时，连续往返四个页签仍即时响应；渲染路径不执行 Keychain 或 `Data(contentsOf:)`；
+- 模型刷新、账号快照生成和 CPA 持续输出日志时，连续往返四个页签仍即时响应；渲染路径不读账号库，也不执行 `Data(contentsOf:)`；
 - 四个概览指标保持紧凑；模型目录按规范模型计数，厂商分组与 Logo 正确，协议别名不重复占卡；列表不显示会挤压名称的兼容 API 标签，搜索任一路由 ID 都能命中，详情可分别查看兼容 API 并复制真实 ID；
 - 深色/浅色/提高对比度、全键盘和 VoiceOver 走通主路径，sheet 内失败结果可见；
 - 已同步账号不再在“AIUsage 候选”和“CPA 账号池”重复出现；

@@ -32,7 +32,7 @@ class APIService {
         self.baseURL = url.hasSuffix("/") ? String(url.dropLast()) : url
     }
 
-    // 只有远程请求和远程设置才读钥匙串；两条路径共享一次成功读取。
+    // 只有远程请求和远程设置才读令牌；两条路径共享一次成功读取。
     func remoteAccessToken() throws -> String? {
         if case .loaded(let value) = remoteToken { return value }
         let now = ProcessInfo.processInfo.systemUptime

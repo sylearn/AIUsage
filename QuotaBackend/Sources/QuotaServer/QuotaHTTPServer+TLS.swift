@@ -92,41 +92,52 @@ extension QuotaHTTPServer {
 
     // MARK: - Identity Loading
 
-    private func loadTLSIdentity(from path: String) throws -> (SecIdentity, [SecCertificate]) {
+    /// 证书和私钥只留在内存里。导入登录钥匙串的话，每次更新后系统都会为 QuotaServer 再要一次密码。
+    func loadTLSIdentity(from path: String) throws -> (SecIdentity, [SecCertificate]) {
+        if #available(macOS 15.0, *) {
+            return try Self.importIdentity(path, options: [kSecImportToMemoryOnly as String: true])
+        }
+        // macOS 14 的 PKCS#12 导入一定会写进钥匙串，改用同目录的 PEM 直接组成身份；缺文件才退回旧办法。
+        return try Self.identityFromPEM(besides: path) ?? Self.importIdentity(path, options: [:])
+    }
+
+    static func identityFromPEM(besides path: String) -> (SecIdentity, [SecCertificate])? {
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        func items(_ name: String) -> [AnyObject] {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(name)) else { return [] }
+            var result: CFArray?
+            // 不传目标钥匙串，结果只在内存里。
+            guard SecItemImport(data as CFData, name as CFString, nil, nil, [], nil, nil, &result) == errSecSuccess
+            else { return [] }
+            return result as? [AnyObject] ?? []
+        }
+        func certificate(_ name: String) -> SecCertificate? {
+            items(name).first { CFGetTypeID($0) == SecCertificateGetTypeID() }.map { $0 as! SecCertificate } // swiftlint:disable:this force_cast
+        }
+        guard let key = items("server-key.pem").first(where: { CFGetTypeID($0) == SecKeyGetTypeID() }),
+              let leaf = certificate("server-cert.pem"),
+              let identity = SecIdentityCreate(nil, leaf, key as! SecKey) // swiftlint:disable:this force_cast
+        else { return nil }
+        return (identity, [leaf] + [certificate("ca-cert.pem")].compactMap { $0 })
+    }
+
+    private static func importIdentity(
+        _ path: String, options: [String: Any]
+    ) throws -> (SecIdentity, [SecCertificate]) {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
-
-        let password = "aiusage-proxy-tls"
         var importItems: CFArray?
-        let importParams: [String: Any] = [
-            kSecImportExportPassphrase as String: password
-        ]
-        let status = SecPKCS12Import(data as CFData, importParams as CFDictionary, &importItems)
-
+        let parameters = options.merging([kSecImportExportPassphrase as String: "aiusage-proxy-tls"]) { $1 }
+        let status = SecPKCS12Import(data as CFData, parameters as CFDictionary, &importItems)
         guard status == errSecSuccess else {
             throw TLSSetupError.identityLoadFailed(status)
         }
 
-        guard let array = importItems as? [[String: Any]],
-              let first = array.first else {
+        guard let first = (importItems as? [[String: Any]])?.first,
+              let identity = first[kSecImportItemIdentity as String] else {
             throw TLSSetupError.identityLoadFailed(errSecItemNotFound)
         }
-
         let chain = first[kSecImportItemCertChain as String] as? [SecCertificate] ?? []
-
-        if let identity = first[kSecImportItemIdentity as String] {
-            return (identity as! SecIdentity, chain) // swiftlint:disable:this force_cast
-        }
-
-        guard let cert = chain.first else {
-            throw TLSSetupError.identityLoadFailed(errSecItemNotFound)
-        }
-
-        var identityRef: SecIdentity?
-        let matchStatus = SecIdentityCreateWithCertificate(nil, cert, &identityRef)
-        guard matchStatus == errSecSuccess, let identity = identityRef else {
-            throw TLSSetupError.identityLoadFailed(matchStatus)
-        }
-        return (identity, chain)
+        return (identity as! SecIdentity, chain) // swiftlint:disable:this force_cast
     }
 }
 

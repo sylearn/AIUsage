@@ -161,7 +161,7 @@ git push origin v<version> --force
 
 ## 代码签名（稳定自签名证书）
 
-发布产物用**一张固定不变的自签名证书**签名（不是 ad-hoc）。原因：ad-hoc 签名指纹每次构建都变，macOS 钥匙串把指纹记在每个条目的 ACL 里，更新后旧的「始终允许」全部失效，用户每次更新都要重新授权（issue #35）。每次用同一张证书签，App 的 designated requirement 恒定（`certificate leaf = H"..."`），「始终允许」就能跨版本保留。
+发布产物用**一张固定不变的自签名证书**签名（不是 ad-hoc），App 的 designated requirement 恒定（`certificate leaf = H"..."`），Sparkle 的更新组件也与 App 共用这张证书（见下面的 P0）。
 
 工作机制（已写进发布管线，自动生效，无需手动操作）：
 
@@ -181,7 +181,19 @@ git push origin v<version> --force
 # 把打印的密码和 .p12.base64 内容分别填进上面两个 secret
 ```
 
-> ⚠️ 不要重新生成证书。换证书 = 换指纹 = 所有用户被多问一次「始终允许」。务必把 `dist/aiusage-signing.p12` 和密码离线备份好，长期复用。
+> ⚠️ 不要重新生成证书。换证书后，从 0.21.0 之前升级的用户会被多问一次授权，已安装版本能否自动更新也没有验证过。务必把 `dist/aiusage-signing.p12` 和密码离线备份好，长期复用。
+
+### 为什么密钥交给系统工具保管
+
+稳定证书**不能**让钥匙串的「始终允许」跨版本保留。钥匙串除了核对 designated requirement，还核对条目的 partition list；没有 Apple Team ID 的 App 在里面记的是 `cdhash:<这一版的指纹>`，每次更新、每个条目都要重新输一次登录密码。
+
+0.21.0 起，App 不再自己创建钥匙串条目：
+
+- 主密钥只有一把，由 `/usr/bin/security` 创建和读取（partition 是 `apple-tool:`，不随 AIUsage 版本变化），数据加密存成文件，全部经 `SealedStore` 读写。**不要再用 `SecItemAdd` 新增条目**，否则每次更新又会弹框。
+- `QuotaServer` 的 HTTPS 身份只在内存里导入，不写钥匙串。
+- 只有 App 本体能打开加密仓库；QuotaServer、测试和脚本用内存仓库。
+- 用不存在或已锁定的钥匙串测试 `security` 会弹出系统对话框，测试里要模拟失败请换掉 `SystemKeychainTool.executable`。
+- 从 0.21.0 退回旧版本需要重新登录账号：旧条目在搬迁后的下一次启动时删除。
 
 ## 关键坑点
 
@@ -198,7 +210,7 @@ git push origin v<version> --force
 - helper 必须位于标准 nested-code 路径 `AIUsage.app/Contents/Helpers/QuotaServer`；旧的 `Contents/Resources/Helpers/QuotaServer` 只作为历史迁移路径，发布包不得保留
 - helper 必须在外层 App 之前使用同一 identity 单独签名，并通过 `codesign --verify --strict`；`--deep` 只用于最终递归验证，不用于递归签名
 - **P0 · Sparkle 自动更新**：自签名且无 Apple Team ID 时，`Sparkle.framework` 内的 `Autoupdate` / `Updater.app` / `Installer.xpc` / `Downloader.xpc` **必须与外层 App 使用同一张稳定证书（同一 certificate leaf）**。只签外层 framework、或把这些工具留成 SPM 自带的 ad-hoc，会导致已安装版本更新时报 `An error occurred while running the updater`（0.14.3 回归）。打包脚本与 CI 会硬失败校验 Autoupdate leaf == App leaf。不要为了「对齐 Sparkle 官方 ad-hoc 偏好」而破坏这条自洽布局。
-- 外层 App 的 designated requirement 必须继续钉住稳定证书 leaf，否则钥匙串「始终允许」会在每次更新后失效（issue #35）
+- 外层 App 的 designated requirement 必须继续钉住稳定证书 leaf，更新组件的证书校验也以它为准
 
 ### 3. `appcast.xml` 的最终版本在远端
 
@@ -232,7 +244,7 @@ resource fork, Finder information, or similar detritus not allowed
 ### 6. 签名证书必须长期复用同一张
 
 - 发布用稳定自签名证书（见「代码签名」一节），不是 ad-hoc
-- **绝不重新生成证书**：换证书 = 用户被多问一次「始终允许」
+- **绝不重新生成证书**：会改变 App 的身份，自动更新是否受影响没有验证过
 - 证书或 secret 丢了：先找回备份，找不到再重生成（并预期老用户多授权一次）
 - CI 若误回退 ad-hoc，`package-release.sh` 会 `exit 1`，不会静默发车
 

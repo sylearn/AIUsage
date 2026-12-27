@@ -3,11 +3,10 @@
 # Generate a STABLE self-signed code signing certificate for release builds.
 #
 # Why: release builds used ad-hoc signing (`codesign -s -`), whose signature
-# fingerprint changes on every build. The macOS Keychain records the previous
-# fingerprint in each item's ACL, so a user's "Always Allow" grant is voided on
-# every update and they get re-prompted (issue #35). Signing every release with
-# the SAME certificate keeps the designated requirement constant, so the grant
-# survives updates.
+# fingerprint changes on every build, so each update looks like a different app
+# (issue #35). Signing every release with the SAME certificate keeps the
+# designated requirement constant. Keychain prompts are handled separately: see
+# SealedStore.swift.
 #
 # This is NOT an Apple Developer ID certificate (no paid account, still
 # unnotarized — Gatekeeper behavior is unchanged vs ad-hoc). Its only job is to
@@ -66,4 +65,4 @@ echo "  MACOS_CERT_PASSWORD   = $PASSWORD"
 echo "  MACOS_CERT_P12_BASE64 = (paste the full contents of $B64_PATH)"
 echo
 echo "Keep $P12_PATH and the password safe; reuse the same certificate for every"
-echo "release so the Keychain 'Always Allow' grant keeps working across updates."
+echo "release so every version keeps the same identity."

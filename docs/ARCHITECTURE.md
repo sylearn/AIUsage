@@ -19,7 +19,7 @@ AIUsage/
 │   └── NodeProfile.swift         # File-based node profile (_metadata + full settings.json)
 ├── Services/
 │   ├── APIService.swift          # HTTP client for remote QuotaServer
-│   ├── SecureAccountVault.swift  # Account registry; folded into AccountCredentialStore's single keychain item (one-time migration)
+│   ├── SecureAccountVault.swift  # Account registry; stored inside AccountCredentialStore's encrypted vault
 │   ├── SystemProxyDetector.swift # Detects macOS system proxy (Codex no_proxy fix)
 │   ├── CodexNoProxyFixer.swift   # Writes/removes managed route, API identity, and no_proxy block in ~/.codex/.env
 │   ├── CLIProxyBinaryStore.swift # Versioned official CPA install, validation, activation and rollback
@@ -85,7 +85,8 @@ QuotaBackend/Sources/
 │   ├── Engine/
 │   │   ├── ProviderEngine.swift          # Concurrent provider orchestration
 │   │   ├── ProviderRegistry.swift        # Static provider list
-│   │   ├── AccountCredentialStore.swift  # Keychain credential storage
+│   │   ├── AccountCredentialStore.swift  # Credential vault (one SealedStore entry)
+│   │   ├── SealedStore.swift             # Encrypted files; master key via /usr/bin/security
 │   │   └── BrowserDiscovery.swift        # Browser profile helpers
 │   ├── Providers/
 │   │   ├── ClaudeProvider.swift         # Claude proxy usage archive reader
@@ -142,7 +143,7 @@ graph TD
 |-----------|---------------|
 | **AppState** | UI navigation state, selected providers, read-through forwarding, `objectWillChange` aggregation |
 | **AppSettings** | UserDefaults-backed preferences: theme, language, refresh intervals, backend mode |
-| **AccountStore** | Account registry, credential lifecycle, normalization/dedup, Keychain persistence |
+| **AccountStore** | Account registry, credential lifecycle, normalization/dedup, vault persistence |
 | **ProviderRefreshCoordinator** | Refresh timers, `ProviderEngine` orchestration, local/remote fetch, data merging |
 | **ProviderActivationManager** | CLI active account detection (Codex/Gemini), auth file I/O |
 | **CLIProxyGatewayManager** | CPA release lifecycle, account-pool operations, manifest/native-identity reconciliation, canonical model catalog, provider plugin management and distribution into existing proxy tracks |
@@ -273,7 +274,8 @@ Claude Code / Codex 的用量统计、计费、缓存和归档口径见 [USAGE_A
 | Location | Content |
 |----------|---------|
 | **UserDefaults** | App preferences, selected providers, hidden sidebar sections, stats |
-| **Keychain** (single item, owned by `AccountCredentialStore`) | Provider credentials (cookies, tokens, API keys) **plus** the account registry metadata (emails, notes, IDs) folded in as an auxiliary blob. Consolidated into one item in v0.12.1 so the app shows at most one "Always Allow" prompt; `SecureAccountVault` migrates its old standalone item once on first access. |
+| `~/Library/Application Support/AIUsage/Vault/accounts.sealed` (owned by `AccountCredentialStore`) | AES-GCM encrypted: provider credentials (cookies, tokens, API keys) **plus** the account registry (emails, notes, IDs) as an auxiliary blob. `share-host-token`, `share-remote-token` and `cpa-client-keys` are separate files next to it. Written only through `SealedStore`; Debug builds use `Vault-<bundle id>`, and QuotaServer, tests and scripts get an in-memory store. |
+| **Keychain** `com.aiusage.desktop.vaultKey` | The one master key for the vault, created and read through `/usr/bin/security` so updates never prompt (see “Why the system tool” in RELEASE_PLAYBOOK). Items written before 0.21.0 are moved into the vault on first read and deleted on the following launch. |
 | `~/.config/aiusage/profiles/*.json` | Node profile files (`_metadata` + full `settings.json` content) |
 | `~/.claude/settings.json` | Claude Code configuration (full replacement on activation) |
 | `~/.claude/settings.backup.json` | Backup of `settings.json` before activation |
@@ -288,7 +290,7 @@ Claude Code / Codex 的用量统计、计费、缓存和归档口径见 [USAGE_A
 | `~/.codex/.env` | Managed local `OPENAI_BASE_URL`, proxy client key, and optional loopback `no_proxy`; removed on deactivation |
 | `~/Library/Application Support/AIUsage/CLIProxyAPI/` | CPA versioned binaries, `current` symlink, preserved `config.yaml`, auth directory, stable plugin data, settings and account-sync manifest. Duplicate-auth rollback payloads are memory-only; no second token-bearing backup directory is created. |
 | `~/Library/Application Support/AIUsage/CLIProxyAPI/account-sync-manifest.json` | Mode, file linkage, optional provider-prefixed native-identity digest, timestamps and one-way content fingerprints; never credential JSON or token material. Existing v1 records without native identity remain readable. |
-| **Keychain** (`CLIProxySecretStore`) | Separate CPA client and management keys; management key is never displayed or reused as a client credential |
+| Credential vault (`CLIProxySecretStore`) | Separate CPA client and management keys; management key is never displayed or reused as a client credential |
 | `~/.codex/sessions/**/*.jsonl`, `~/.codex/archived_sessions/**/*.jsonl` | Codex mixed account/API session logs; proxy archive coverage is subtracted before the remainder enters the non-proxy token track (overridable via `$CODEX_HOME`) |
 | `~/.config/aiusage/codex-session-provider-migration-v1.json` | Journal/cutoff map for the one-time in-place migration of AIUsage-owned `aiusage-proxy` rollout metadata to built-in `openai` |
 | `~/Library/Caches/AIUsage/codex-cost-file-cache-v*.json` | CodexCostFileScanCache — per-file scan results, keyed on size + mtime so reopened sessions skip re-parsing |

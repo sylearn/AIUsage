@@ -48,7 +48,7 @@ final class TLSCertificateManager {
     }
 
     func ensureCertificate() async throws {
-        if hasValidCertificate { return }
+        if hasValidCertificate { return restrictKeyAccess() }
         log.info("Certificate missing or outdated, regenerating...")
         try await regenerateCertificate()
     }
@@ -60,12 +60,22 @@ final class TLSCertificateManager {
         try await generateCertificateChain()
     }
 
+    /// CA 私钥能签出本机信任的证书，只允许当前用户读。旧版本生成的文件也在这里收紧。
+    private func restrictKeyAccess() {
+        let fm = FileManager.default
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: tlsDirectory.path)
+        for url in [caKeyPath, serverKeyPath, identityPath] {
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        }
+    }
+
     // MARK: - Certificate Chain Generation
 
     private func generateCertificateChain() async throws {
         try FileManager.default.createDirectory(
             at: tlsDirectory, withIntermediateDirectories: true
         )
+        restrictKeyAccess()
 
         let dir = tlsDirectory
         let caKey = caKeyPath
@@ -90,6 +100,7 @@ final class TLSCertificateManager {
             }
         }
 
+        restrictKeyAccess()
         try Self.currentVersion.write(to: versionPath, atomically: true, encoding: .utf8)
 
         await installCATrust()

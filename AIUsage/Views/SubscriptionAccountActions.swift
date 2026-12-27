@@ -11,15 +11,15 @@ enum SubscriptionAccountActionCopy {
 
     static var deleteMessage: String {
         L(
-            "Permanently deletes this account from monitoring and removes its Keychain credential if linked. This cannot be restored from Hidden Accounts.",
-            "将永久删除该监控账号；若绑定了凭证，也会从钥匙串移除。无法从「已隐藏账号」恢复。"
+            "Permanently deletes this account from monitoring and removes its saved credential if linked. This cannot be restored from Hidden Accounts.",
+            "将永久删除该监控账号；若绑定了凭证，保存的凭证也会删除。无法从「已隐藏账号」恢复。"
         )
     }
 
     static func batchDeleteMessage(count: Int) -> String {
         L(
-            "Permanently delete \(count) account(s) from monitoring? Linked Keychain credentials are removed. This cannot be restored from Hidden Accounts.",
-            "将永久删除 \(count) 个监控账号；绑定的钥匙串凭证也会移除。无法从「已隐藏账号」恢复。"
+            "Permanently delete \(count) account(s) from monitoring? Linked saved credentials are removed. This cannot be restored from Hidden Accounts.",
+            "将永久删除 \(count) 个监控账号；绑定的凭证也会删除。无法从「已隐藏账号」恢复。"
         )
     }
 

@@ -5,14 +5,13 @@ import QuotaBackend
 private let vaultLog = Logger(subsystem: "com.aiusage.desktop", category: "SecureAccountVault")
 
 /// Stores the provider account registry as an auxiliary blob inside the single
-/// credential vault item owned by `AccountCredentialStore` (so the whole app keeps
-/// exactly one keychain item and at most one "Always Allow" prompt). Migration
+/// encrypted credential vault owned by `AccountCredentialStore`. Migration
 /// from any older standalone keychain item is handled once by `LegacyKeychainCutover`;
 /// this type only ever reads/writes the unified vault's auxiliary blob.
 final class SecureAccountVault: @unchecked Sendable {
     nonisolated static let shared = SecureAccountVault()
 
-    /// Key under which the registry blob lives inside the unified vault item.
+    /// Key under which the registry blob lives inside the unified vault.
     private static let auxiliaryKey = "providerAccounts.registry"
 
     private init() {}

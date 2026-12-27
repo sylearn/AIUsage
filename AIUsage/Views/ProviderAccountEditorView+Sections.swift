@@ -30,7 +30,7 @@ extension ProviderAccountEditorView {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Label(L("Credentials stay in this Mac's Keychain.", "凭证只保存在本机钥匙串。"), systemImage: "lock.shield")
+            Label(L("Credentials are encrypted and stay on this Mac.", "凭证加密保存，只留在本机。"), systemImage: "lock.shield")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

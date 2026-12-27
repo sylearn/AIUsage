@@ -1,66 +1,36 @@
 import Foundation
 import Combine
 import Darwin
-import Security
 import QuotaBackend
 
 // MARK: - Quota Share (host side)
 // 「共享给其他设备」：本机处于本地后端模式时，把当前已显示的额度快照只读地提供给远程模式的其它 AIUsage。
 // 读取方只拿快照，不会让本机重新抓取、登录或刷新 OAuth 令牌——账号始终只在本机这一处活动。
 
-/// 共享令牌：主机端令牌（自动生成）与客户端填写的远程令牌各存一条独立 Keychain 条目。
+/// 共享令牌：主机端令牌（自动生成）与客户端填写的远程令牌，各是 SealedStore 里独立的一份。
 nonisolated enum QuotaShareTokenStore {
     enum Slot: String {
-        case host = "quota-share.host-token.v1"
-        case remote = "quota-share.remote-token.v1"
-    }
+        case host = "share-host-token"
+        case remote = "share-remote-token"
 
-    private static let keychainService: String = {
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.aiusage.desktop"
-        return "\(bundleID).quotaShare"
-    }()
+        /// 0.21.0 之前 App 自己创建的钥匙串条目。
+        var legacy: LegacyKeychainItem {
+            LegacyKeychainItem(
+                service: "\(Bundle.main.bundleIdentifier ?? "com.aiusage.desktop").quotaShare",
+                account: self == .host ? "quota-share.host-token.v1" : "quota-share.remote-token.v1"
+            )
+        }
+    }
 
     static func load(_ slot: Slot) throws -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: slot.rawValue,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-        guard let data = result as? Data, let token = String(data: data, encoding: .utf8)?.nilIfBlank else {
-            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecDecode))
-        }
-        return token
+        guard let data = try SealedStore.shared.load(slot.rawValue, legacy: slot.legacy) else { return nil }
+        return String(data: data, encoding: .utf8)?.nilIfBlank
     }
 
-    /// 传 nil / 空串即删除该条目。
+    /// 传 nil / 空串即删除。
     static func save(_ value: String?, slot: Slot) throws {
-        let baseQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: keychainService,
-            kSecAttrAccount as String: slot.rawValue
-        ]
-        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank else {
-            let status = SecItemDelete(baseQuery as CFDictionary)
-            guard status == errSecSuccess || status == errSecItemNotFound else {
-                throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
-            }
-            return
-        }
-        let update: [String: Any] = [
-            kSecValueData as String: Data(value.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
-        ]
-        var status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            status = SecItemAdd(baseQuery.merging(update) { $1 } as CFDictionary, nil)
-        }
-        guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        let token = value?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+        try SealedStore.shared.save(token.map { Data($0.utf8) }, name: slot.rawValue, legacy: slot.legacy)
     }
 
     static func generateToken() -> String {

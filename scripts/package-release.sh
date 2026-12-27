@@ -14,8 +14,8 @@ VERSION="${1:-${VERSION:-}}"
 REQUIRE_SPARKLE_SIGNING="${REQUIRE_SPARKLE_SIGNING:-0}"
 # When set (release/tag builds), a missing stable signing identity is a hard
 # error instead of silently falling back to ad-hoc. Ad-hoc signatures change
-# fingerprint every build, which voids the user's Keychain "Always Allow" grant
-# and re-prompts them on every update (issue #35). Local dev builds leave this
+# fingerprint every build, so every update would look like a different app
+# (issue #35). Local dev builds leave this
 # unset and may still ad-hoc sign.
 REQUIRE_STABLE_SIGNING="${REQUIRE_STABLE_SIGNING:-0}"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/aiusage-release.XXXXXX")"
@@ -58,8 +58,8 @@ strip_bundle_detritus() {
 # after a full xcodebuild + staging pass.
 if [[ "$REQUIRE_STABLE_SIGNING" == "1" && -z "${MACOS_SIGNING_IDENTITY:-}" ]]; then
   echo "ERROR: REQUIRE_STABLE_SIGNING=1 but no MACOS_SIGNING_IDENTITY is set." >&2
-  echo "Release/tag builds must use the stable self-signed certificate so the" >&2
-  echo "Keychain 'Always Allow' grant survives updates (issue #35). Provide the" >&2
+  echo "Release/tag builds must use the stable self-signed certificate so every" >&2
+  echo "version keeps the same identity (issue #35). Provide the" >&2
   echo "MACOS_CERT_P12_BASE64 / MACOS_CERT_PASSWORD secrets, or run a local dev" >&2
   echo "build without REQUIRE_STABLE_SIGNING to allow ad-hoc signing." >&2
   exit 1
@@ -155,8 +155,8 @@ fi
 # Signing identity:
 #   - When MACOS_SIGNING_IDENTITY is set (release builds in CI), sign with a
 #     STABLE certificate. A stable signature keeps the app's designated
-#     requirement constant across versions, so a user's Keychain "Always Allow"
-#     grant survives updates instead of re-prompting on every release (issue #35).
+#     requirement constant across versions. It does NOT stop Keychain prompts on
+#     its own (grants are per cdhash without a Team ID); SealedStore handles that.
 #   - Otherwise fall back to ad-hoc (local dev builds, or CI without the secret).
 SIGN_IDENTITY="${MACOS_SIGNING_IDENTITY:-}"
 SIGN_KEYCHAIN="${MACOS_SIGNING_KEYCHAIN:-}"
@@ -200,8 +200,7 @@ fi
 #   "An error occurred while running the updater. Please try again later."
 # Do NOT use `codesign --deep` on the outer App (blunt and easy to misuse);
 # sign these Sparkle tools explicitly, then seal the framework, then helper/App.
-# Outer App DR must still pin the stable certificate leaf so Keychain
-# "Always Allow" survives updates (issue #35).
+# Outer App DR must still pin the stable certificate leaf (issue #35).
 echo "Signing Sparkle updater tools with the host identity (P0 auto-update)..."
 for SPARKLE_TOOL in \
   "$SPARKLE_VERSION_DIR/Autoupdate" \
@@ -233,8 +232,8 @@ codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
 # Guarantee: when a stable identity was requested, the output MUST be
 # certificate-signed (designated requirement pins the cert). If it silently fell
-# back to ad-hoc, the Keychain "Always Allow" fix would be lost — so fail loudly
-# instead of shipping a build that re-prompts users on every update (issue #35).
+# back to ad-hoc, updates would no longer share one identity — so fail loudly
+# instead of shipping such a build (issue #35).
 #
 # Also require Sparkle Autoupdate to pin the SAME certificate leaf as the App.
 # Ad-hoc Autoupdate under a self-signed host is a P0 auto-update regression.

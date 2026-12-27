@@ -9,10 +9,11 @@ final class AccountCredentialStoreIdentityTests: XCTestCase {
             let vault = try JSONSerialization.data(withJSONObject: ["credentials": [], "auxiliary": [
                 LegacyKeychainCutover.sentinelAuxiliaryKey: "AQ==", "fixture": "AQ=="
             ]])
-            let store = AccountCredentialStore(readVaultItem: {
+            let store = AccountCredentialStore(readVault: {
                 attempts += 1
-                return attempts == 1 ? (denial, nil) : (errSecSuccess, vault)
-            }, uptime: { now })
+                if attempts == 1 { throw SealedStoreError.keychain(denial) }
+                return vault
+            }, writeVault: { _ in XCTFail("读不到账号库时不能写") }, uptime: { now })
             XCTAssertTrue(store.loadAllCredentials().isEmpty)
             XCTAssertNil(store.loadAuxiliaryData(forKey: "fixture"))
             XCTAssertThrowsError(try store.saveAuxiliaryData(Data(), forKey: "fixture"))
@@ -24,6 +25,30 @@ final class AccountCredentialStoreIdentityTests: XCTestCase {
             XCTAssertEqual(store.loadAuxiliaryData(forKey: "fixture"), Data([1]))
             XCTAssertEqual(attempts, 2)
         }
+    }
+
+    func testUnreadableVaultIsNeverOverwritten() {
+        let store = AccountCredentialStore(
+            readVault: { Data("not json".utf8) },
+            writeVault: { _ in XCTFail("解不开账号库时不能写") },
+            uptime: { 0 }
+        )
+        XCTAssertTrue(store.loadAllCredentials().isEmpty)
+        XCTAssertThrowsError(try store.saveCredential(credential(id: "a", path: "/tmp/a")))
+    }
+
+    func testVaultRoundTripsCredentialsAndAuxiliaryData() throws {
+        let sealed = SealedStore()
+        func launch() -> AccountCredentialStore {
+            AccountCredentialStore(readVault: { try sealed.load("accounts") },
+                                   writeVault: { try sealed.save($0, name: "accounts") }, uptime: { 0 })
+        }
+        let first = launch()
+        try first.saveCredential(credential(id: "a", path: "/tmp/a"))
+        try first.saveAuxiliaryData(Data([7]), forKey: "registry")
+        let second = launch()
+        XCTAssertEqual(second.loadAllCredentials().map(\.id), ["a"])
+        XCTAssertEqual(second.loadAuxiliaryData(forKey: "registry"), Data([7]))
     }
 
     private func credential(

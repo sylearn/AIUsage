@@ -2,22 +2,20 @@ import Foundation
 import QuotaBackend
 import Security
 
-/// 管理 CPA 推理用 client api-keys：默认钥来自 SecretStore，自定义钥存独立 Keychain 条目。
+/// 管理 CPA 推理用 client api-keys：默认钥来自 SecretStore，自定义钥是 SealedStore 里独立的一份。
 /// 不与 AccountCredentialStore 共用 Vault，避免密钥管理误写账号凭据。
 nonisolated struct CLIProxyClientKeyStore: Sendable {
     private enum Key {
-        /// 历史位置：曾折叠进账号 Vault auxiliary；首次读取时迁移到独立条目。
+        /// 历史位置：曾折叠进账号 Vault auxiliary；首次读取时迁移出来。
         static let legacyAuxiliary = "cliproxy.gateway.client-keys.custom.v1"
-        static let keychainAccount = "cliproxy.gateway.client-keys.custom.v2"
+        static let store = "cpa-client-keys"
     }
 
-    private static let keychainService: String = {
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.aiusage.desktop"
-        if bundleID == "com.aiusage.desktop" {
-            return "com.aiusage.desktop.cliproxyClientKeys"
-        }
-        return "\(bundleID).cliproxyClientKeys"
-    }()
+    /// 0.21.0 之前 App 自己创建的钥匙串条目。
+    private static let legacyItem = LegacyKeychainItem(
+        service: "\(Bundle.main.bundleIdentifier ?? "com.aiusage.desktop").cliproxyClientKeys",
+        account: "cliproxy.gateway.client-keys.custom.v2"
+    )
 
     private let secretStore: CLIProxySecretStore
 
@@ -102,16 +100,16 @@ nonisolated struct CLIProxyClientKeyStore: Sendable {
         try saveCustomEntries(custom)
     }
 
-    // MARK: - Independent Keychain storage
+    // MARK: - Storage
 
     private func loadCustomEntries() throws -> [CLIProxyClientKeyEntry] {
-        if let data = try readDedicatedKeychainData() {
+        if let data = try SealedStore.shared.load(Key.store, legacy: Self.legacyItem) {
             return try decodeCustomEntries(data)
         }
         // One-time migrate from the shared credential vault auxiliary blob.
         if let legacy = AccountCredentialStore.shared.loadAuxiliaryData(forKey: Key.legacyAuxiliary) {
             let entries = try decodeCustomEntries(legacy)
-            try writeDedicatedKeychainData(legacy)
+            try SealedStore.shared.save(legacy, name: Key.store, legacy: Self.legacyItem)
             try? AccountCredentialStore.shared.saveAuxiliaryData(nil, forKey: Key.legacyAuxiliary)
             return entries
         }
@@ -121,7 +119,7 @@ nonisolated struct CLIProxyClientKeyStore: Sendable {
     private func saveCustomEntries(_ entries: [CLIProxyClientKeyEntry]) throws {
         do {
             let data = try JSONEncoder().encode(entries)
-            try writeDedicatedKeychainData(data)
+            try SealedStore.shared.save(data, name: Key.store, legacy: Self.legacyItem)
             // Best-effort: drop legacy blob so future reads never touch the vault.
             try? AccountCredentialStore.shared.saveAuxiliaryData(nil, forKey: Key.legacyAuxiliary)
         } catch let error as CLIProxyClientKeyStoreError {
@@ -139,53 +137,6 @@ nonisolated struct CLIProxyClientKeyStore: Sendable {
             throw CLIProxyClientKeyStoreError.storage(
                 "Custom client keys are corrupt and could not be decoded"
             )
-        }
-    }
-
-    private func readDedicatedKeychainData() throws -> Data? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.keychainService,
-            kSecAttrAccount as String: Key.keychainAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        switch status {
-        case errSecSuccess:
-            guard let data = result as? Data else {
-                throw CLIProxyClientKeyStoreError.storage("Keychain read returned empty data")
-            }
-            return data
-        case errSecItemNotFound:
-            return nil
-        default:
-            throw CLIProxyClientKeyStoreError.storage("Keychain read failed (OSStatus: \(status))")
-        }
-    }
-
-    private func writeDedicatedKeychainData(_ data: Data) throws {
-        let baseQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.keychainService,
-            kSecAttrAccount as String: Key.keychainAccount
-        ]
-        let update: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
-        ]
-        let status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            var create = baseQuery
-            create[kSecValueData as String] = data
-            create[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            let addStatus = SecItemAdd(create as CFDictionary, nil)
-            guard addStatus == errSecSuccess else {
-                throw CLIProxyClientKeyStoreError.storage("Keychain write failed (OSStatus: \(addStatus))")
-            }
-        } else if status != errSecSuccess {
-            throw CLIProxyClientKeyStoreError.storage("Keychain write failed (OSStatus: \(status))")
         }
     }
 

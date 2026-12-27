@@ -1,5 +1,4 @@
 import Foundation
-import Security
 import os
 
 public struct AccountCredentialReference: Hashable, Sendable {
@@ -26,68 +25,69 @@ public struct AccountCredentialDeduplicationPlan: Equatable, Sendable {
 
 private let credentialLog = Logger(subsystem: "com.aiusage.desktop", category: "CredentialStore")
 
-/// Secure credential store backed by macOS Keychain.
+/// Secure credential store backed by one encrypted file (see `SealedStore`).
 /// Stores AccountCredential objects (cookies, tokens, auth file paths, API keys)
 /// per provider+account, enabling multi-account and manual auth flows.
 public final class AccountCredentialStore: @unchecked Sendable {
     public static let shared = AccountCredentialStore()
 
-    // 唯一正式凭据仓库：单条 Keychain 条目（文件型 login 钥匙串）。账号注册表等其他
-    // store 的数据以 auxiliary blob 折叠进同一条目，使全 App 只保留一个 Keychain
-    // 条目、至多一次"始终允许"授权。历史布局的迁移与清理全部封装在
-    // `LegacyKeychainCutover`，本类正常路径不含任何旧逻辑。
-    //
-    // 正式版固定 service；Debug（独立 bundle）与测试宿主用各自 service，避免 Agent
-    // Debug 与正式安装共用同一账号库。
-    private static let service: String = {
-        let bundleID = Bundle.main.bundleIdentifier ?? "com.aiusage.desktop"
-        if bundleID == "com.aiusage.desktop" {
-            return "com.aiusage.desktop.providerCredentials"
-        }
-        return "\(bundleID).providerCredentials"
-    }()
-    private static let credentialVaultAccount = "__credential_vault_v2__"
+    // 唯一正式凭据仓库：`SealedStore` 里的一份加密数据。账号注册表等其他 store 的数据以
+    // auxiliary blob 折叠进同一份，读写只有这一个入口。0.21.0 之前它是 App 自己创建的钥匙串
+    // 条目，首次读取时搬过来；更早布局的迁移封装在 `LegacyKeychainCutover`。
+    private static let vaultName = "accounts"
+    private static let legacyItem = LegacyKeychainItem(
+        service: "\(Bundle.main.bundleIdentifier ?? ManagedAuthImportBoundary.productionBundleIdentifier).providerCredentials",
+        account: "__credential_vault_v2__"
+    )
     /// 正式版与 Debug 隔离目录均视为托管导入路径（用于凭据评分，不参与删除）。
     private static let managedAuthImportsPathMarkers = [
         "/Library/Application Support/AIUsage/AuthImports/",
         "/Library/Application Support/AIUsage/AuthImports-"
     ]
-    private static let keychainAccessibility = kSecAttrAccessibleAfterFirstUnlock
     private let lock = NSLock()
     private var cachedCredentialsByStorageKey: [String: AccountCredential]?
-    /// Opaque blobs from other stores folded into the same single keychain item
-    /// (e.g. the account registry from SecureAccountVault), so the whole app keeps
-    /// exactly one keychain item and at most one "Always Allow" prompt.
+    /// Opaque blobs from other stores folded into the same vault
+    /// (e.g. the account registry from SecureAccountVault).
     private var cachedAuxiliary: [String: Data] = [:]
-    /// `true` only after a definitive Keychain read (`errSecSuccess` or
-    /// `errSecItemNotFound`). Permission / decode failures must stay `false`
+    /// `true` only after a definitive read (vault found, or confirmed absent).
+    /// Permission / decode failures must stay `false`
     /// so we never persist an empty stand-in vault over real credentials.
     private var vaultIsAuthoritative = false
 
-    private let readVaultItem: () -> (OSStatus, Data?)
+    private let readVault: () throws -> Data?
+    private let writeVault: (Data) throws -> Void
     private let uptime: () -> TimeInterval
     private var retryVaultAfter: TimeInterval = 0
 
     private convenience init() {
-        self.init(readVaultItem: Self.copyVaultItem, uptime: { ProcessInfo.processInfo.systemUptime })
+        self.init(
+            readVault: { try SealedStore.shared.load(Self.vaultName, legacy: Self.legacyItem) },
+            writeVault: { try SealedStore.shared.save($0, name: Self.vaultName, legacy: Self.legacyItem) },
+            uptime: { ProcessInfo.processInfo.systemUptime }
+        )
     }
 
-    init(readVaultItem: @escaping () -> (OSStatus, Data?), uptime: @escaping () -> TimeInterval) {
-        self.readVaultItem = readVaultItem
+    init(
+        readVault: @escaping () throws -> Data?,
+        writeVault: @escaping (Data) throws -> Void,
+        uptime: @escaping () -> TimeInterval
+    ) {
+        self.readVault = readVault
+        self.writeVault = writeVault
         self.uptime = uptime
     }
 
     private struct CredentialVault: Codable {
         let credentials: [AccountCredential]
-        /// Auxiliary blobs co-located in the same keychain item (key → opaque Data).
+        /// Auxiliary blobs co-located in the same vault (key → opaque Data).
         /// Optional so older vault JSON (credentials only) still decodes unchanged.
         var auxiliary: [String: Data]?
     }
 
-    private enum KeychainVaultRead {
+    private enum VaultRead {
         case found(CredentialVault)
         case notFound
-        case failed(CredentialStoreError)
+        case failed(Error)
     }
 
     // MARK: - CRUD
@@ -102,7 +102,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
         do {
             try saveCredentialVaultUnsafe(vault)
         } catch {
-            credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+            credentialLog.error("Credential vault write failed: \(error.localizedDescription, privacy: .public)")
             throw error
         }
         cachedCredentialsByStorageKey = vault
@@ -139,7 +139,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
         do {
             try saveCredentialVaultUnsafe(vault)
         } catch {
-            credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+            credentialLog.error("Credential vault write failed: \(error.localizedDescription, privacy: .public)")
         }
         cachedCredentialsByStorageKey = vault
     }
@@ -157,7 +157,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
             do {
                 try saveCredentialVaultUnsafe(vault)
             } catch {
-                credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+                credentialLog.error("Credential vault write failed: \(error.localizedDescription, privacy: .public)")
             }
             cachedCredentialsByStorageKey = vault
         }
@@ -175,7 +175,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
             try saveCredentialVaultUnsafe(vault)
             cachedCredentialsByStorageKey = vault
         } catch {
-            credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+            credentialLog.error("Credential vault write failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -200,7 +200,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
             try saveCredentialVaultUnsafe(vault)
             cachedCredentialsByStorageKey = vault
         } catch {
-            credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+            credentialLog.error("Credential vault write failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -215,7 +215,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
         }
     }
 
-    /// Stage credential deduplication without mutating the Keychain vault.
+    /// Stage credential deduplication without mutating the vault.
     /// The returned remap can first be persisted by registry consumers and is
     /// revalidated against current vault state by `commitCredentialDeduplication`.
     public func planCredentialDeduplication(
@@ -269,7 +269,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
         do {
             try saveCredentialVaultUnsafe(vault)
         } catch {
-            credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+            credentialLog.error("Credential vault write failed: \(error.localizedDescription, privacy: .public)")
             return false
         }
         cachedCredentialsByStorageKey = vault
@@ -338,7 +338,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
 
         // 调用方共用这把锁。拒绝或取消授权后，启动期间接连排队的读写不再重复弹框。
         guard uptime() >= retryVaultAfter else { return [:] }
-        switch readVaultFromKeychainUnsafe() {
+        switch readVaultUnsafe() {
         case .found(let vault):
             vaultIsAuthoritative = true
             let dict = applyLoadedVaultUnsafe(vault)
@@ -349,8 +349,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
             let dict = applyLoadedVaultUnsafe(CredentialVault(credentials: [], auxiliary: nil))
             return finishVaultLoadUnsafe(dict)
         case .failed(let error):
-            if case .keychainReadFailed(let status) = error,
-               [errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed].contains(status) {
+            if let error = error as? SealedStoreError, error.isDenied {
                 retryVaultAfter = uptime() + 60
             }
             // Fail closed: do not cache an empty stand-in. Reads look empty for
@@ -359,7 +358,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
             cachedCredentialsByStorageKey = nil
             cachedAuxiliary = [:]
             credentialLog.error(
-                "Keychain vault read failed; refusing to treat vault as empty: \(error.localizedDescription, privacy: .public)"
+                "Credential vault read failed; refusing to treat vault as empty: \(error.localizedDescription, privacy: .public)"
             )
             return [:]
         }
@@ -394,7 +393,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
     private func markLegacyCutoverSkippedForNonProductionUnsafe() {
         cachedAuxiliary[LegacyKeychainCutover.sentinelAuxiliaryKey] = Data([1])
         do {
-            try writeVaultUnsafe(encodeCurrentVaultUnsafe())
+            try writeVault(encodeCurrentVaultUnsafe())
         } catch {
             cachedAuxiliary.removeValue(forKey: LegacyKeychainCutover.sentinelAuxiliaryKey)
             credentialLog.error(
@@ -427,7 +426,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
 
         cachedAuxiliary[LegacyKeychainCutover.sentinelAuxiliaryKey] = Data([1])
         do {
-            try writeVaultUnsafe(encodeCurrentVaultUnsafe())
+            try writeVault(encodeCurrentVaultUnsafe())
             LegacyKeychainCutover.purge()
         } catch {
             cachedAuxiliary.removeValue(forKey: LegacyKeychainCutover.sentinelAuxiliaryKey)
@@ -455,13 +454,12 @@ public final class AccountCredentialStore: @unchecked Sendable {
         )
     }
 
-    // MARK: - Auxiliary blob storage (folded into the single vault item)
+    // MARK: - Auxiliary blob storage (folded into the single vault)
 
-    /// Read an opaque blob co-located in the credential vault item.
-    /// Used by app-side stores (e.g. SecureAccountVault) so the whole app keeps
-    /// a single keychain item and at most one access prompt.
+    /// Read an opaque blob co-located in the credential vault.
+    /// Used by app-side stores (e.g. SecureAccountVault).
     ///
-    /// When Keychain is temporarily unreadable, returns `nil` without poisoning
+    /// When the vault is temporarily unreadable, returns `nil` without poisoning
     /// the in-memory vault. Callers that must mutate storage should use
     /// `saveAuxiliaryData`, which fail-closes instead of writing an empty vault.
     public func loadAuxiliaryData(forKey key: String) -> Data? {
@@ -473,7 +471,7 @@ public final class AccountCredentialStore: @unchecked Sendable {
     }
 
     /// Write (or clear, when `data` is nil) an opaque blob into the credential
-    /// vault item, preserving the stored credentials.
+    /// vault, preserving the stored credentials.
     public func saveAuxiliaryData(_ data: Data?, forKey key: String) throws {
         lock.lock()
         defer { lock.unlock() }
@@ -498,71 +496,24 @@ public final class AccountCredentialStore: @unchecked Sendable {
         }
     }
 
-    private static func copyVaultItem() -> (OSStatus, Data?) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.credentialVaultAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        return (status, result as? Data)
-    }
-
-    private func readVaultFromKeychainUnsafe() -> KeychainVaultRead {
-        let (status, data) = readVaultItem()
-        switch status {
-        case errSecSuccess:
-            guard let data else {
-                return .failed(.keychainReadFailed(status))
+    private func readVaultUnsafe() -> VaultRead {
+        do {
+            guard let data = try readVault() else { return .notFound }
+            guard let vault = try? JSONDecoder().decode(CredentialVault.self, from: data) else {
+                return .failed(CredentialStoreError.vaultDecodeFailed)
             }
-            do {
-                return .found(try JSONDecoder().decode(CredentialVault.self, from: data))
-            } catch {
-                return .failed(.vaultDecodeFailed)
-            }
-        case errSecItemNotFound:
-            return .notFound
-        default:
-            return .failed(.keychainReadFailed(status))
+            return .found(vault)
+        } catch {
+            return .failed(error)
         }
     }
 
     private func saveCredentialVaultUnsafe(_ credentialsByStorageKey: [String: AccountCredential]) throws {
         try requireAuthoritativeVaultForWriteUnsafe()
         let orderedCredentials = credentialsByStorageKey.values.sorted(by: credentialSort)
-        let data = try JSONEncoder().encode(
+        try writeVault(JSONEncoder().encode(
             CredentialVault(credentials: orderedCredentials, auxiliary: cachedAuxiliary.isEmpty ? nil : cachedAuxiliary)
-        )
-        try writeVaultUnsafe(data)
-    }
-
-    private func writeVaultUnsafe(_ data: Data) throws {
-        let baseQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-            kSecAttrAccount as String: Self.credentialVaultAccount
-        ]
-        let update: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: Self.keychainAccessibility
-        ]
-
-        let status = SecItemUpdate(baseQuery as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            var create = baseQuery
-            create[kSecValueData as String] = data
-            create[kSecAttrAccessible as String] = Self.keychainAccessibility
-            let addStatus = SecItemAdd(create as CFDictionary, nil)
-            guard addStatus == errSecSuccess else {
-                throw CredentialStoreError.keychainWriteFailed(addStatus)
-            }
-        } else if status != errSecSuccess {
-            throw CredentialStoreError.keychainWriteFailed(status)
-        }
+        ))
     }
 
     private func canonicalizedCredentials(_ credentials: [AccountCredential]) -> [AccountCredential] {
@@ -963,23 +914,17 @@ public final class AccountCredentialStore: @unchecked Sendable {
 // MARK: - Errors
 
 public enum CredentialStoreError: LocalizedError {
-    case keychainWriteFailed(OSStatus)
-    case keychainReadFailed(OSStatus)
     case vaultDecodeFailed
-    /// Keychain vault could not be loaded authoritatively; refusing to write
+    /// The vault could not be loaded authoritatively; refusing to write
     /// so a transient read failure cannot overwrite real credentials with `[]`.
     case vaultUnavailable
 
     public var errorDescription: String? {
         switch self {
-        case .keychainWriteFailed(let status):
-            return "Keychain write failed (OSStatus: \(status))"
-        case .keychainReadFailed(let status):
-            return "Keychain read failed (OSStatus: \(status))"
         case .vaultDecodeFailed:
-            return "Keychain credential vault is corrupt and could not be decoded"
+            return "Credential vault is corrupt and could not be decoded"
         case .vaultUnavailable:
-            return "Keychain credential vault is temporarily unavailable; write refused"
+            return "Credential vault is temporarily unavailable; write refused"
         }
     }
 }

@@ -263,7 +263,7 @@ Requires macOS 14 or later, on Apple silicon or Intel.
 2. Open **Subscriptions**, click **Add Account** and connect a service.
 3. Pin an account to see its quota in the menu bar.
 
-Account credentials are kept in Keychain. Sessions, usage and calls are read on your Mac and never uploaded.
+Account credentials are encrypted on your Mac, with the key in Keychain. Sessions, usage and calls are read on your Mac and never uploaded.
 
 <sub>All screenshots use sample data.</sub>
 
