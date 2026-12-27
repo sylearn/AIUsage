@@ -64,8 +64,6 @@ root, output = ARGV
 coordinator = File.read(File.join(root, 'AIUsage/ViewModels/CodexResetCreditsCoordinator.swift'))
 abort 'Missing coordinator shared binding' unless coordinator.sub!('static let shared = CodexResetCreditsCoordinator()', 'static var shared: CodexResetCreditsCoordinator { FixtureResetEnvironment.coordinator }')
 File.write(File.join(output, 'PreviewResetCoordinator.swift'), coordinator)
-card = File.read(File.join(root, 'AIUsage/Views/ProviderCard.swift')).split(/^#Preview \{/).first
-File.write(File.join(output, 'PreviewProviderCard.swift'), card)
 subscription = File.read(File.join(root, 'AIUsage/Views/CodexProxyManagementView.swift')).split('struct CodexSubscriptionSection', 2).last.split('// MARK: - Codex Global Config Section', 2).first
 File.write(File.join(output, 'PreviewCodexSubscriptionSection.swift'), "import SwiftUI\nimport Combine\nstruct CodexSubscriptionSection" + subscription)
 toggle = File.read(File.join(root, 'AIUsage/Views/ProxyManagementView+Card.swift')).split('// MARK: - Proxy Activation Toggle Style', 2).last
@@ -86,15 +84,13 @@ RUBY
     "$PROJECT_DIR/AIUsage/Views/ProxyTrafficBoard.swift"
     "$PROJECT_DIR/AIUsage/Views/ProxyNodeKit.swift"
     "$PROJECT_DIR/AIUsage/Views/NodeReorderList.swift"
-    "$REGRESSION_DIR/PreviewProviderCard.swift"
+    "$PROJECT_DIR/AIUsage/Models/AccountSnapshot.swift"
+    "$PROJECT_DIR/AIUsage/Views/AccountViews.swift"
+    "$PROJECT_DIR/AIUsage/Views/PaceMeter.swift"
+    "$PROJECT_DIR/AIUsage/Views/AppControls.swift"
     "$REGRESSION_DIR/PreviewUtilities.swift"
     "$PROJECT_DIR/AIUsage/Views/ProviderIconView.swift"
-    "$PROJECT_DIR/AIUsage/Views/ProviderCard+MultiWindowQuota.swift"
-    "$PROJECT_DIR/AIUsage/Views/ProviderCard+QuotaIndicator.swift"
     "$PROJECT_DIR/AIUsage/Views/SmallProgressView.swift"
-    "$PROJECT_DIR/AIUsage/Views/MenuBarAccountRow.swift"
-    "$PROJECT_DIR/AIUsage/Views/MenuBarRows.swift"
-    "$PROJECT_DIR/AIUsage/Views/MenuBarSupport.swift"
     "$PROJECT_DIR/AIUsage/Views/NodeBalanceView.swift"
     "$REGRESSION_DIR/PreviewCodexSubscriptionSection.swift"
     "$REGRESSION_DIR/PreviewProxyToggle.swift"

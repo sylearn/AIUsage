@@ -348,19 +348,6 @@ struct SubscriptionsView: View {
     }
 }
 
-/// 列表、卡片和详情共用的动作。
-struct AccountActions {
-    let activate: (String) -> Void
-    let refresh: (String) -> Void
-    let togglePin: (String) -> Void
-    let editNote: (String) -> Void
-    /// 参数是服务商 ID。
-    let signIn: (String) -> Void
-    let hide: (String) -> Void
-    let delete: (String) -> Void
-    let show: (String) -> Void
-}
-
 /// 空间不够时只留图标。
 struct AdaptiveLabelStyle: LabelStyle {
     let showsTitle: Bool

@@ -372,19 +372,10 @@ extension SettingsView {
 
     var cardAppearanceSection: some View {
         settingsCard(
-            title: L("Card Appearance", "卡片外观"),
-            subtitle: L("Adjust how quota cards present information.", "调整额度卡片的呈现方式。")
+            title: L("Quota Meter", "余量条"),
+            subtitle: L("The bar is quota, the line is time. Colour appears only when quota runs out faster than time.", "条是额度，竖线是时间。用得比时间快时才会变色。")
         ) {
-            settingsBlock(title: L("Quota card style", "额度卡片样式")) {
-                CapsuleSegmentedPicker(
-                    options: CardQuotaIndicatorStyle.allCases.map { CapsuleSegmentOption($0, title: quotaStyleTitle($0)) },
-                    selection: $settings.quotaIndicatorStyle
-                )
-            }
-
-            Divider()
-
-            settingsBlock(title: L("Progress meaning", "进度语义")) {
+            settingsBlock(title: L("Show", "显示")) {
                 CapsuleSegmentedPicker(
                     options: CardQuotaIndicatorMetric.allCases.map { CapsuleSegmentOption($0, title: quotaMetricTitle($0)) },
                     selection: $settings.quotaIndicatorMetric
@@ -394,14 +385,7 @@ extension SettingsView {
             Divider()
 
             VStack(alignment: .leading, spacing: 12) {
-                Text(L("Preview", "预览"))
-                    .font(.subheadline.weight(.semibold))
-
                 quotaIndicatorPreview
-
-                Text(L("Applies instantly to all provider cards.", "会立即应用到所有服务卡片。"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }

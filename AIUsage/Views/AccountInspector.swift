@@ -214,7 +214,7 @@ private struct AccountWindowDetail: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 if let pace = window.pace {
-                    Text(PaceText.percent(pace)).font(AppFont.number(22)).foregroundStyle(pace.level.textColor)
+                    PacePercent(pace: pace, font: AppFont.number(22))
                 } else {
                     Text(window.value).font(AppFont.number(16)).lineLimit(1)
                 }

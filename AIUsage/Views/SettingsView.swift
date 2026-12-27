@@ -179,9 +179,6 @@ struct SettingsView: View {
         .onChange(of: settings.themeMode) { _, _ in
             settings.saveSettings()
         }
-        .onChange(of: settings.quotaIndicatorStyle) { _, _ in
-            settings.saveSettings()
-        }
         .onChange(of: settings.quotaIndicatorMetric) { _, _ in
             settings.saveSettings()
         }

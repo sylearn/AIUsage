@@ -92,10 +92,6 @@ struct CodexResetCardsRenderer {
             let states = FixtureStates(empty: targets[1], unknown: targets[2], remote: remote,
                                        coordinator: coordinator, scheme: scheme)
             let stateSize = try await render(states, scheme: scheme, width: 1314, to: output.appendingPathComponent("reset-cards-states-\(language)-\(scheme == .dark ? "dark" : "light").png"))
-            let menu = FixtureMenuBar(providers: providers, scheme: scheme)
-                .environmentObject(appState).environmentObject(refresh).environmentObject(activation)
-            _ = try await render(menu, scheme: scheme, width: 420,
-                to: output.appendingPathComponent("menu-bar-codex-\(language)-\(scheme == .dark ? "dark" : "light").png"))
             let subscription = CodexSubscriptionSection(entries: providers.map { ProviderAccountEntry(id: $0.id, providerId: "codex", providerTitle: "Codex", providerSubtitle: nil, liveProvider: $0, storedAccount: nil) })
                 .padding(20).frame(width: 680).background(AppSurface.page(scheme))
                 .environmentObject(appState).environmentObject(refresh)
@@ -126,10 +122,10 @@ struct CodexResetCardsRenderer {
         }
         precondition(!StubURLProtocol.requests.contains { $0.method != "GET" }, "Renderer permits GET fixtures only; zero POST")
         try JSONSerialization.data(withJSONObject: ["rendered": manifest, "requests": StubURLProtocol.requests.count, "postCount": 0,
-            "nativeProviderCard": true, "sharedEntry": true, "polling": false, "userCredentialReads": false,
+            "nativeAccountCard": true, "sharedEntry": true, "polling": false, "userCredentialReads": false,
             "fixtureNow": SharedFormatters.iso8601String(from: now)], options: [.prettyPrinted, .sortedKeys])
             .write(to: output.appendingPathComponent("render-manifest.json"))
-        print("PASS: actual ProviderCard + MultiWindowQuotaView + shared CodexResetCreditsEntry + CodexResetCreditsView; Chinese/dark and English/light; zero POST; no polling or user credential reads")
+        print("PASS: actual AccountCard + PaceMeter + shared CodexResetCreditsEntry + CodexResetCreditsView; Chinese/dark and English/light; zero POST; no polling or user credential reads")
     }
 
     @MainActor static func detailsJSON(now: Date) throws -> String {
@@ -201,8 +197,9 @@ private struct FixtureShowcase: View {
             HStack(alignment: .top, spacing: 26) {
                 VStack(spacing: 12) {
                     ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in
-                        ProviderCard(provider: provider, footerAccountLabelOverride: [L("Studio workspace", "创作工作区"), L("Personal workspace", "个人空间"), L("Backup workspace", "备用空间")][index])
+                        AccountCard(account: AccountSnapshot(fixture: provider, isActive: index == 0), isSelected: index == 0, height: 138, actions: .fixture)
                     }
+                    CodexResetCreditsEntry(count: 8) {}.padding(.horizontal, 14)
                 }
                 .frame(width: 346)
                 VStack(alignment: .leading, spacing: 12) {
@@ -255,26 +252,23 @@ private extension View {
     }
 }
 
-private struct FixtureMenuBar: View {
-    let providers: [ProviderData]
-    let scheme: ColorScheme
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("Menu bar · Codex accounts", "菜单栏 · Codex 账号")).font(.headline)
-            ForEach(providers) { provider in
-                MenuBarAccountRow(
-                    entry: .init(id: provider.id, providerId: "codex", providerTitle: "Codex", providerSubtitle: nil,
-                                 liveProvider: provider, storedAccount: nil),
-                    providerId: "codex", accentColor: .indigo,
-                    codexProxyActive: false, codexGlobalProxyManaged: false,
-                    activationMessage: .constant(nil), activationSuccess: .constant(false))
-            }
-            Text(L("Right-click an account to use its earliest-expiring reset card.", "右键账号可使用最早到期的重置卡。"))
-                .font(.caption).foregroundStyle(.secondary)
+private extension AccountActions {
+    static let fixture = AccountActions(activate: { _ in }, refresh: { _ in }, togglePin: { _ in }, editNote: { _ in },
+                                        signIn: { _ in }, hide: { _ in }, delete: { _ in }, show: { _ in })
+}
+
+private extension AccountSnapshot {
+    @MainActor init(fixture provider: ProviderData, isActive: Bool) {
+        let windows = provider.windows.map { window in
+            Window(label: window.label, pace: window.remainingPercent.map {
+                QuotaPace(remaining: $0, resetAt: window.resetAt.flatMap(SharedFormatters.parseISO8601), duration: window.label == "Weekly" ? 604_800 : 18_000)
+            }, value: window.value, note: window.note)
         }
-        .padding(14)
-        .frame(width: 420)
-        .background(AppSurface.page(scheme))
+        let level = windows.map(\.level).max() ?? .enough
+        self.init(id: provider.id, providerId: provider.providerId, providerTitle: provider.name, name: provider.accountLabel ?? provider.label,
+                  detail: nil, plan: provider.membershipLabel, windows: windows, value: nil,
+                  health: level == .short ? .short : level == .fast ? .fast : .ok, problem: nil, lastKnownPercent: nil, updatedAt: Date(),
+                  isActive: isActive, canSwitch: !isActive, isViewOnly: false, isPinned: false, isRefreshing: false)
     }
 }
 

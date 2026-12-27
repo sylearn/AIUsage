@@ -119,6 +119,7 @@ struct ContentView: View {
                 navigation
             }
         }
+        .environment(\.quotaShowsUsed, preferences.quotaIndicatorMetric == .used)
         .task { await appState.performStartupFlowIfNeeded() }
         .task { sparkle.startLaunchUpdateProbeIfNeeded() }
         .task { StatsPageModel.shared.start() }
@@ -192,7 +193,7 @@ struct ContentView: View {
                     SubscriptionGatewayView()
                         .navigationTitle(L("CPA Gateway", "CPA 网关"))
                 case .apiProviders:
-                    ProvidersView(category: .apiProviders)
+                    ProvidersView()
                         .navigationTitle(L("API Providers", "API 提供商"))
                 case .agentTools:
                     AgentToolLibraryView()

@@ -1,17 +1,24 @@
 import QuotaBackend
 import SwiftUI
 
+extension EnvironmentValues {
+    /// 设置里的「显示剩余 / 已用」，在窗口和菜单栏面板的根视图注入。
+    @Entry var quotaShowsUsed = false
+}
+
 /// 余量条：长度是剩余额度，竖线是剩余时间。条没到竖线，就是用得比时间快。
+/// 选择显示「已用」时两者一起反过来：条超过竖线才是用得快。
 struct PaceMeter: View {
     let pace: QuotaPace
     var height: CGFloat = 5
+    @Environment(\.quotaShowsUsed) private var showsUsed
 
     var body: some View {
         Capsule().fill(AppSignal.track)
-            .overlay { Capsule().fill(pace.level.meterColor).mask { LeadingFraction(value: pace.remaining / 100).fill() } }
+            .overlay { Capsule().fill(pace.level.meterColor).mask { LeadingFraction(value: fraction(pace.remaining)).fill() } }
             .overlay {
                 if let time = pace.timeRemaining {
-                    TimeTick(value: time / 100).fill(Color.primary).padding(.vertical, -3)
+                    TimeTick(value: fraction(time)).fill(Color.primary).padding(.vertical, -3)
                 }
             }
             .frame(height: height)
@@ -20,10 +27,25 @@ struct PaceMeter: View {
             .accessibilityValue(accessibilityText)
     }
 
+    private func fraction(_ remaining: Double) -> Double { (showsUsed ? 100 - remaining : remaining) / 100 }
+
     private var accessibilityText: String {
         let quota = "\(Int(pace.remaining.rounded()))%"
         guard let time = pace.timeRemaining else { return quota }
         return quota + L(", time left \(Int(time.rounded()))%", "，剩余时间 \(Int(time.rounded()))%")
+    }
+}
+
+/// 余量条旁边的百分比，跟着「剩余 / 已用」设置走。
+struct PacePercent: View {
+    let pace: QuotaPace
+    var font = AppFont.number()
+    @Environment(\.quotaShowsUsed) private var showsUsed
+
+    var body: some View {
+        Text("\(Int((showsUsed ? 100 - pace.remaining : pace.remaining).rounded()))%")
+            .font(font).foregroundStyle(pace.level.textColor).lineLimit(1).fixedSize()
+            .accessibilityLabel(showsUsed ? L("Used", "已用") : L("Left", "剩余")).accessibilityValue(PaceText.percent(pace))
     }
 }
 
@@ -67,7 +89,7 @@ extension QuotaPace.Level {
     }
 }
 
-enum PaceText {
+@MainActor enum PaceText {
     static func percent(_ pace: QuotaPace) -> String { "\(Int(pace.remaining.rounded()))%" }
 
     /// 「2 小时 40 分」。超过一天只到小时。

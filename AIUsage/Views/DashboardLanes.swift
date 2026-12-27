@@ -15,6 +15,7 @@ struct DashboardLanes: View {
     @ObservedObject private var balances = NodeBalanceStore.shared
     @State private var harness: HarnessLane?
     @State private var flash: AppFlash?
+    @Environment(\.quotaShowsUsed) private var showsUsed
     private var stats = StatsPageModel.shared
 
     init(isWide: Bool) { self.isWide = isWide }
@@ -84,7 +85,8 @@ struct DashboardLanes: View {
 
     private func headline(_ lane: Lane, pace: QuotaPace?) -> some View {
         let (value, unit): (String, String) = if let pace, let window = lane.account?.tightest {
-            (PaceText.percent(pace), L("left · \(window.label)", "\(window.label)剩余"))
+            (showsUsed ? "\(Int((100 - pace.remaining).rounded()))%" : PaceText.percent(pace),
+             showsUsed ? L("used · \(window.label)", "\(window.label)已用") : L("left · \(window.label)", "\(window.label)剩余"))
         } else if let amount = amount(lane) {
             (NodeBalancePresentation.money(amount), amount.scope == .account ? L("balance", "账号余额") : L("key limit left", "Key 限额剩余"))
         } else if let today = today(lane.client) {

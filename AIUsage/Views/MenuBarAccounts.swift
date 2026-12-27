@@ -280,7 +280,7 @@ struct MenuBarAccountRow: View, Equatable {
                 Button(L("Switch", "切换"), action: activate).buttonStyle(AppButtonStyle(kind: .tinted, isCompact: true))
             } else if let pace = account.tightest?.pace {
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text(PaceText.percent(pace)).font(AppFont.number()).foregroundStyle(pace.level.textColor)
+                    PacePercent(pace: pace)
                     if let left = PaceText.untilReset(pace) { Text(left).font(AppFont.tick).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85) }
                 }
             } else if let value = account.value {
@@ -309,7 +309,7 @@ private struct MenuBarAccountDetail: View {
                         HStack(spacing: 6) {
                             Text([window.label, PaceText.resetClock(pace)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
                             Spacer(minLength: 4)
-                            Text(PaceText.percent(pace)).font(AppFont.number(12)).foregroundStyle(pace.level.textColor)
+                            PacePercent(pace: pace, font: AppFont.number(12))
                         }
                         .font(AppFont.note).lineLimit(1)
                         PaceMeter(pace: pace)

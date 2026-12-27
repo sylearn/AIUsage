@@ -6,17 +6,6 @@ extension SettingsView {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
     }
 
-    func quotaStyleTitle(_ style: CardQuotaIndicatorStyle) -> String {
-        switch style {
-        case .bar:
-            return L("Bar", "条形")
-        case .ring:
-            return L("Ring", "圆环")
-        case .segments:
-            return L("Segments", "分段")
-        }
-    }
-
     func autoRefreshTitle(for interval: Int) -> String {
         switch interval {
         case 0:

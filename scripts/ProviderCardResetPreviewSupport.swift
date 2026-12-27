@@ -3,7 +3,7 @@ import Combine
 import QuotaBackend
 
 // 仅用于独立 renderer。所有系统边界均为内存 stub；不扫描、不轮询、不读用户存储。
-// ProviderCard / MultiWindowQuotaView / ProviderIconView / GatewayChrome 按正式源码编译。
+// AccountCard / PaceMeter / ProviderIconView / CodexResetCreditsView 按正式源码编译。
 @MainActor enum FixtureResetEnvironment {
     static var coordinator: CodexResetCreditsCoordinator!
     static var credentialIDs: [String: String] = [:]
@@ -12,8 +12,6 @@ import QuotaBackend
 final class AppSettings: ObservableObject {
     static let shared = AppSettings() // 独立内存配置，不读取 UserDefaults。
     var backendMode = "local"
-    enum IndicatorStyle { case bar, ring, segments }
-    enum IndicatorMetric { case remaining, used }
     var menuBarPinnedQuotaAccountIds: Set<String> {
         get { [] }
         set {}
@@ -22,15 +20,14 @@ final class AppSettings: ObservableObject {
         get { [] }
         set {}
     }
-    var quotaIndicatorStyle: IndicatorStyle { .bar }
-    var quotaIndicatorMetric: IndicatorMetric { .remaining }
+    @MainActor var language: String { fixtureLanguage }
     static let cnyPerUSD = 7.0
 }
 enum DefaultsKey { static let displayCurrency = "fixture-unused-currency" }
 
 @MainActor final class AppState: ObservableObject {
     enum Section { case subscriptionGateway }
-    var language: String { fixtureLanguage }
+    @MainActor var language: String { fixtureLanguage }
     func presentMainWindow(section: Section) { preconditionFailure("Fixture navigation disabled") }
     func hideAccount(_ account: ProviderAccountEntry) { preconditionFailure("Fixture writes disabled") }
     func deleteAccount(_ account: ProviderAccountEntry) { preconditionFailure("Fixture writes disabled") }
@@ -87,33 +84,12 @@ struct CLIProxyAccountSyncCandidate {
     static let shared = CLIProxyGatewayNavigation()
     func showAccounts() { preconditionFailure("Fixture navigation disabled") }
 }
-struct ProviderDetailView: View {
-    let provider: ProviderData
-    let titleOverride: String?
-    let subtitleOverride: String?
-    let accountDisplayOverride: String?
-    let accountEntry: ProviderAccountEntry?
-    var body: some View { EmptyView() }
-}
 struct AccountNoteEditorView: View {
     let providerTitle: String
     let accountLabel: String
     let note: String?
     let onSave: (String) -> Void
     var body: some View { EmptyView() }
-}
-struct ClaudeSubscriptionAccountActions: View {
-    let directory: String
-    let needsReconnect: Bool
-    var body: some View { EmptyView() }
-}
-struct SubscriptionAccountDestructiveMenuItems: View {
-    let onHide: () -> Void
-    let onRequestDelete: () -> Void
-    var body: some View { EmptyView() }
-}
-extension View {
-    func subscriptionAccountDeleteConfirmation(isPresented: Binding<Bool>, action: @escaping () -> Void) -> some View { self }
 }
 enum SensitiveDataRedactor {
     static func redactedMessage(for error: Error) -> String { "Fixture action disabled" }

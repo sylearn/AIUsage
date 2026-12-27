@@ -135,7 +135,7 @@ struct PrivateQuotaList: View {
                                         }
                                         let pace = QuotaPace(remaining: value, resetAt: nil, duration: nil)
                                         PaceMeter(pace: pace).frame(width: 120)
-                                        Text(PaceText.percent(pace)).font(AppFont.number()).foregroundStyle(pace.level.textColor).frame(width: 48, alignment: .trailing)
+                                        PacePercent(pace: pace).frame(width: 48, alignment: .trailing)
                                     } else {
                                         Text("—")
                                     }

@@ -30,38 +30,3 @@ enum SubscriptionAccountActionCopy {
         )
     }
 }
-
-/// 右键/菜单里的隐藏 + 删除两项（删除只弹出确认，不直接执行）。
-struct SubscriptionAccountDestructiveMenuItems: View {
-    let onHide: () -> Void
-    let onRequestDelete: () -> Void
-
-    var body: some View {
-        Divider()
-        Button(action: onHide) {
-            Label(SubscriptionAccountActionCopy.hideTitle, systemImage: "eye.slash")
-        }
-        Button(role: .destructive, action: onRequestDelete) {
-            Label(SubscriptionAccountActionCopy.deleteTitle, systemImage: "trash")
-        }
-    }
-}
-
-extension View {
-    /// 永久删除确认框；`isPresented` 为 true 时展示。
-    func subscriptionAccountDeleteConfirmation(
-        isPresented: Binding<Bool>,
-        message: String = SubscriptionAccountActionCopy.deleteMessage,
-        onDelete: @escaping () -> Void
-    ) -> some View {
-        alert(
-            SubscriptionAccountActionCopy.deleteConfirmTitle,
-            isPresented: isPresented
-        ) {
-            Button(SubscriptionAccountActionCopy.deleteButton, role: .destructive, action: onDelete)
-            Button(L("Cancel", "取消"), role: .cancel) {}
-        } message: {
-            Text(message)
-        }
-    }
-}

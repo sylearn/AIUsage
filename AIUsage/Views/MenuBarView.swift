@@ -62,6 +62,7 @@ struct MenuBarView: View {
         .frame(width: Self.width)
         .overlay(alignment: .bottom) { if let toast { MenuBarToastView(toast: toast).padding(.bottom, 52) } }
         .animation(.spring(response: 0.3, dampingFraction: 0.86), value: toast)
+        .environment(\.quotaShowsUsed, settings.quotaIndicatorMetric == .used)
         .background(VisualEffectBlur())
         .onExitCommand { if client == nil { (NSApp.delegate as? AppDelegate)?.closePopover() } else { client = nil } }
     }

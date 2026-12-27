@@ -34,12 +34,6 @@ enum AppSection: String, Hashable {
 
 // MARK: - Quota card appearance
 
-enum CardQuotaIndicatorStyle: String, CaseIterable {
-    case bar
-    case ring
-    case segments
-}
-
 enum CardQuotaIndicatorMetric: String, CaseIterable {
     case remaining
     case used
@@ -151,7 +145,6 @@ enum DefaultsKey {
     static let proxyStatsFamily = "proxyStatsFamily"
     static let proxyStatsTrack = "proxyStatsTrack"
     static let quotaIndicatorMetric = "quotaIndicatorMetric"
-    static let quotaIndicatorStyle = "quotaIndicatorStyle"
     static let readAlertIds = "readAlertIds"
     static let remoteHost = "remoteHost"
     static let remotePort = "remotePort"
@@ -227,7 +220,6 @@ final class AppSettings: ObservableObject {
     }()
 
     @Published var language: String = UserDefaults.standard.string(forKey: DefaultsKey.appLanguage) ?? "en"
-    @Published var quotaIndicatorStyle: CardQuotaIndicatorStyle = CardQuotaIndicatorStyle(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.quotaIndicatorStyle) ?? "") ?? .bar
     @Published var quotaIndicatorMetric: CardQuotaIndicatorMetric = CardQuotaIndicatorMetric(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.quotaIndicatorMetric) ?? "") ?? .remaining
 
     /// Claude Gateway ledger threshold. The persisted key retains its legacy
@@ -418,7 +410,6 @@ final class AppSettings: ObservableObject {
             }
             .store(in: &cancellables)
         $language.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.appLanguage) }.store(in: &cancellables)
-        $quotaIndicatorStyle.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.quotaIndicatorStyle) }.store(in: &cancellables)
         $quotaIndicatorMetric.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.quotaIndicatorMetric) }.store(in: &cancellables)
         $claudeDailyThreshold.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.claudeCodeDailyThreshold) }.store(in: &cancellables)
         $cnyExchangeRate.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.cnyExchangeRate) }.store(in: &cancellables)
