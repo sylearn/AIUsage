@@ -190,7 +190,7 @@ struct ContentView: View {
                     SubscriptionsView()
                         .navigationTitle(L("Subscriptions", "订阅账号"))
                 case .subscriptionGateway:
-                    SubscriptionGatewayView()
+                    GatewayView()
                         .navigationTitle(L("CPA Gateway", "CPA 网关"))
                 case .apiProviders:
                     APIProviderListView()

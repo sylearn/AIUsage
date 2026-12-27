@@ -269,7 +269,7 @@ struct HarnessManagementView: View {
 
     private func row(_ node: HarnessNode, in profile: HarnessProfile) -> some View {
         let isDefault = profile.defaultProvider == node.id
-        let source = providers.providers.first { HarnessNode.linkedID(for: $0.id) == node.id }
+        let source = providers.providers.first { HarnessLinkStore.nodeID(for: $0.id) == node.id }
         return ProxyNodeRow(
             content: .init(
                 name: node.name,
@@ -407,6 +407,11 @@ private struct HarnessSignInRow: View {
     }
 }
 
+private struct EditorPanel<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content().padding(14).frame(maxWidth: .infinity, alignment: .leading).appPanel() }
+}
+
 private struct HarnessNodeEditor: View {
     let profile: HarnessProfile
     let saved: () -> Void
@@ -464,7 +469,7 @@ private struct HarnessNodeEditor: View {
                     }
                 }.fixedSize()
             }
-            GatewayCard(padding: 14) {
+            EditorPanel {
                 VStack(spacing: 12) {
                     Picker(L("API", "协议"), selection: $node.api) {
                         ForEach(HarnessNode.API.allCases, id: \.self) { api in
@@ -496,7 +501,7 @@ private struct HarnessNodeEditor: View {
                     self.filledAddress = nil
                 }
             }
-            GatewayCard(padding: 14) {
+            EditorPanel {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Label(L("Models", "模型 ID"), systemImage: "cube").fontWeight(.medium)
@@ -533,7 +538,7 @@ private struct HarnessNodeEditor: View {
                     selection = profile.defaultProvider == node.id ? models.first ?? "" : ""
                 }
             }
-            if let problem { GatewayErrorBanner(message: problem) }
+            if let problem { GatewayNotice(tint: AppSignal.fast, icon: "exclamationmark.triangle.fill", text: problem) {} }
             HStack {
                 Label(L("Key stored in Harness credentials", "密钥存入 Harness 凭据文件"), systemImage: "lock")
                     .foregroundStyle(.secondary).font(.caption)

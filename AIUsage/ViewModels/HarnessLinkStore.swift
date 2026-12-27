@@ -31,26 +31,48 @@ final class HarnessLinkStore: ObservableObject {
         if ids != linkedIDs { linkedIDs = ids }
     }
 
+    /// Harness 节点 id 必须是 UUID。CPA 网关的提供商 id 不是，给它一个固定的。
+    static func nodeID(for providerID: String) -> String? {
+        providerID == CLIProxyGatewayManager.managedProviderID
+            ? "aiusage-c9a00000-0000-4000-8000-000000014420" : HarnessNode.linkedID(for: providerID)
+    }
+
     func isLinked(_ providerID: String) -> Bool {
-        HarnessNode.linkedID(for: providerID).map(linkedIDs.contains) ?? false
+        Self.nodeID(for: providerID).map(linkedIDs.contains) ?? false
+    }
+
+    private func node(_ provider: APIProvider) throws -> HarnessNode {
+        guard let id = Self.nodeID(for: provider.id) else { throw HarnessProfile.Problem.invalid }
+        var node = HarnessNode(id: id, name: provider.displayName, api: provider.format.harnessAPI,
+                               baseURL: provider.baseURL, models: provider.models.map(\.name))
+        node.baseURL = node.endpoint
+        return node
+    }
+
+    /// 本地无鉴权上游没有密钥，但 Harness 要求凭据引用必须能解析。
+    private func key(_ provider: APIProvider) -> String { provider.apiKey.nilIfBlank ?? "none" }
+
+    /// 各配置档里的节点和密钥都已经是最新的，不用再写。
+    func isCurrent(_ provider: APIProvider) -> Bool {
+        guard let node = try? node(provider), let profiles = try? profiles(targetNames), !profiles.isEmpty else { return false }
+        return profiles.allSatisfy { profile in
+            profile.nodes.contains(node) && profile.key(for: node) == key(provider)
+        }
     }
 
     /// 写入或更新链接节点。各配置档自己的默认模型保持不变，只有原默认模型已下架时才换成提供商默认模型。
     func upsert(_ provider: APIProvider) throws {
         defer { refresh() }
-        guard let id = HarnessNode.linkedID(for: provider.id) else { throw HarnessProfile.Problem.invalid }
-        let node = HarnessNode(id: id, name: provider.displayName, api: provider.format.harnessAPI,
-                               baseURL: provider.baseURL, models: provider.models.map(\.name))
+        let node = try node(provider)
         for profile in try profiles(targetNames) {
-            let lostDefault = profile.defaultProvider == id && !node.models.contains(profile.defaultModel ?? "")
-            // 本地无鉴权上游没有密钥，但 Harness 要求凭据引用必须能解析。
-            try profile.save(node, key: provider.apiKey.nilIfBlank ?? "none", select: lostDefault ? provider.effectiveDefaultModel : nil)
+            let lostDefault = profile.defaultProvider == node.id && !node.models.contains(profile.defaultModel ?? "")
+            try profile.save(node, key: key(provider), select: lostDefault ? provider.effectiveDefaultModel : nil)
         }
     }
 
     func remove(_ providerID: String) throws {
         defer { refresh() }
-        guard let id = HarnessNode.linkedID(for: providerID) else { return }
+        guard let id = Self.nodeID(for: providerID) else { return }
         for profile in try profiles(HarnessProfile.installedNames()) {
             if let node = profile.nodes.first(where: { $0.id == id }) { try profile.remove(node) }
         }

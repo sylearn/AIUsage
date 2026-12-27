@@ -168,6 +168,8 @@ struct AppSegmented<Value: Hashable>: View {
 struct AppSearchField: View {
     let prompt: String
     @Binding var text: String
+    /// 嵌在列表里的次要搜索框不占用 ⌘F。
+    var hasShortcut = true
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var scheme
 
@@ -178,7 +180,7 @@ struct AppSearchField: View {
             TextField(prompt, text: $text).textFieldStyle(.plain).font(AppFont.body).focused($focused).lineLimit(1)
                 .onExitCommand { if text.isEmpty { focused = false } else { text = "" } }
             if text.isEmpty {
-                Text("⌘F").font(AppFont.tick).foregroundStyle(AppContent.tertiary(scheme)).accessibilityHidden(true)
+                if hasShortcut { Text("⌘F").font(AppFont.tick).foregroundStyle(AppContent.tertiary(scheme)).accessibilityHidden(true) }
             } else {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AppContent.tertiary(scheme)) }
                     .buttonStyle(.plain).help(L("Clear search", "清除搜索")).accessibilityLabel(L("Clear search", "清除搜索"))
@@ -190,7 +192,7 @@ struct AppSearchField: View {
         .contentShape(shape)
         .onTapGesture { focused = true }
         .background {
-            Button("") { focused = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true)
+            if hasShortcut { Button("") { focused = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
         }
     }
 }
@@ -210,5 +212,58 @@ struct AppTag: View {
             .background(tint.map { $0.opacity(scheme == .dark ? 0.2 : 0.12) } ?? AppSurface.chip(scheme),
                         in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .fixedSize()
+    }
+}
+
+// MARK: - Figures
+
+/// 一个指标：标题在上，数字在下。
+struct StatFigure: View {
+    let title: String
+    let value: String
+    var isHero = false
+    var tint: Color?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(AppFont.note).foregroundStyle(.secondary)
+            Text(value).font(isHero ? AppFont.figure : AppFont.number(17)).foregroundStyle(tint ?? .primary)
+        }
+        .lineLimit(1).fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 占比条，fraction 在 0 到 1 之间。
+struct ShareBar: View {
+    let fraction: Double
+    let tint: Color
+    var height: CGFloat = 5
+
+    var body: some View {
+        Canvas { context, size in
+            let y = (size.height - height) / 2
+            context.fill(Path(roundedRect: CGRect(x: 0, y: y, width: size.width, height: height), cornerRadius: height / 2), with: .color(AppSignal.track))
+            guard fraction > 0 else { return }
+            let width = max(height, size.width * min(1, fraction))
+            context.fill(Path(roundedRect: CGRect(x: 0, y: y, width: width, height: height), cornerRadius: height / 2), with: .color(tint))
+        }
+        .frame(height: 12).accessibilityHidden(true)
+    }
+}
+
+/// 页内的空状态：说明为什么是空的，以及怎么会有内容。
+struct PanelPlaceholder: View {
+    let icon: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 24, weight: .light)).foregroundStyle(.tertiary).padding(.bottom, 4)
+            Text(title).font(AppFont.bodyStrong)
+            Text(message).font(AppFont.note).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+        }
+        .frame(maxWidth: .infinity, minHeight: 180).padding(.vertical, AppSpace.l)
     }
 }

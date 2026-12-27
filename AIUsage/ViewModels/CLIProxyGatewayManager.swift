@@ -69,7 +69,8 @@ final class CLIProxyGatewayManager: ObservableObject {
     @Published private(set) var unavailableModelProtocols: Set<CLIProxyModelProtocol> = []
     @Published private(set) var isRefreshingModels = false
     @Published private(set) var modelCatalogError: String?
-    @Published private(set) var modelCatalogUpdatedAt: Date?
+    /// 只在悬停提示里显示，变化时不必通知界面。
+    private(set) var modelCatalogUpdatedAt: Date?
     @Published private(set) var authFileModels: [String: [CLIProxyModel]] = [:]
     @Published private(set) var authFileModelErrors: [String: String] = [:]
     struct CheckedQuota {
@@ -79,7 +80,12 @@ final class CLIProxyGatewayManager: ObservableObject {
     }
     @Published private(set) var checkedQuotas: [String: CheckedQuota] = [:]
     @Published private(set) var authFileConnectivity: [String: CLIProxyAccountConnectivityState] = [:]
-    @Published private(set) var isManagingAccounts = false
+    /// 用户发起的账号操作正在进行。后台刷新不算，否则开关会每分钟失灵一下。
+    @Published private(set) var isManagingAccounts = false {
+        didSet { if isManagingAccounts { poolRevision += 1 } }
+    }
+    /// 每次账号操作加一。后台刷新拿到结果后先核对，期间有人动过账号就作废。
+    private var poolRevision = 0
     @Published private(set) var oauthProvider: CLIProxyOAuthProvider?
     @Published private(set) var oauthStatusMessage: String?
     @Published private(set) var oauthSession: CLIProxyOAuthSession?
@@ -172,10 +178,6 @@ final class CLIProxyGatewayManager: ObservableObject {
             self.latestRelease = cached.release
             self.lastCheckedAt = cached.fetchedAt
         }
-        if let cached = self.releaseClient.cachedLookup() {
-            self.latestRelease = cached.release
-            self.lastCheckedAt = cached.fetchedAt
-        }
         if let raw = UserDefaults.standard.string(forKey: Self.openCodeProtocolDefaultsKey),
            let proto = OpenCodeProtocol(rawValue: raw) {
             self.managedOpenCodeProtocol = proto
@@ -228,13 +230,13 @@ final class CLIProxyGatewayManager: ObservableObject {
                 guard let self else { return }
                 let current = self.runtime.settings.normalized
                 guard self.runtime.state.isRunning, current.accountModelProbeEnabled else { return }
-                await self.refreshAccounts(refreshCandidates: false)
-                await self.probeAllAccountModels()
+                await self.refreshPoolInBackground()
             }
         }
     }
 
-    func refresh(checkRemote: Bool = true) async {
+    /// `quietly`：已经有账号列表时在后台核对，不锁住开关。
+    func refresh(checkRemote: Bool = true, quietly: Bool = false) async {
         guard runtime.prepareStorageIfNeeded() else { return }
         if !syncManifestHealthy { reloadSyncManifest() }
         await reloadInstalledVersions()
@@ -242,7 +244,7 @@ final class CLIProxyGatewayManager: ObservableObject {
         if runtime.state.isRunning {
             await refreshProviderPlugins(includeStore: false)
             await refreshSyncCandidates()
-            await refreshAccounts(refreshCandidates: false)
+            if quietly, !authFiles.isEmpty { await refreshPoolInBackground() } else { await refreshAccounts(refreshCandidates: false) }
         } else {
             await refreshSyncCandidates()
         }
@@ -412,26 +414,56 @@ final class CLIProxyGatewayManager: ObservableObject {
                 authFiles = try await loadAuthPool(using: activeClient)
                 await refreshModelCatalog(using: activeClient)
             }
-            let validNames = Set(authFiles.map(\.name))
-            authFileModels = authFileModels.filter { validNames.contains($0.key) }
-            authFileModelErrors = authFileModelErrors.filter { validNames.contains($0.key) }
-            let liveIndices = Set(authFiles.compactMap(\.authIndex))
-            checkedQuotas = checkedQuotas.filter { liveIndices.contains($0.key) }
-            authFileConnectivity = authFileConnectivity.filter { validNames.contains($0.key) }
+            pruneAccountCaches()
             await refreshSyncStates(using: activeClient)
             await reconcileManagedDistributionIfNeeded()
         } catch { lastError = error.localizedDescription }
     }
 
-    /// 强制刷新全部账号的本地模型目录。该接口不访问上游，也不证明 OAuth 可用。
-    func probeAllAccountModels() async {
-        guard runtime.state.isRunning else { return }
-        // 清缓存，确保每个账号都会 force 再拉。
-        for file in authFiles {
-            authFileModels[file.name] = nil
-            authFileModelErrors[file.name] = nil
+    /// 定时刷新：不锁住账号开关，不清掉还没看到的错误，内容没变就不通知界面。
+    private func refreshPoolInBackground() async {
+        guard runtime.state.isRunning, !isManagingAccounts, let client = managementClient() else { return }
+        let revision = poolRevision
+        guard let files = try? await loadAuthPool(using: client) else { return }
+        await refreshModelCatalog(using: client, announces: false)
+        let catalogs = await accountCatalogs(for: files, using: client)
+        guard revision == poolRevision, !isManagingAccounts, runtime.state.isRunning else { return }
+        if files != authFiles { authFiles = files }
+        pruneAccountCaches(models: catalogs)
+        // 链接的 API 提供商需要修复时会重启 CPA，这一步要和用户操作互斥。
+        isManagingAccounts = true
+        let repaired = (try? await repairLinkedAPIProviderUpstreams(using: client)) ?? false
+        isManagingAccounts = false
+        if repaired { await refreshAccounts(refreshCandidates: false); return }
+        await refreshSyncStates(using: client)
+        await reconcileManagedDistributionIfNeeded()
+    }
+
+    /// 逐个账号读取本地模型目录，读完一次性返回。该接口不访问上游，也不证明登录有效。
+    private func accountCatalogs(for files: [CLIProxyAuthFile], using client: CLIProxyManagementClient) async -> [String: [CLIProxyModel]] {
+        var result: [String: [CLIProxyModel]] = [:]
+        let names = files.filter { !$0.isAPIConfigRuntime }.map(\.name)
+        for start in stride(from: 0, to: names.count, by: 4) {
+            await withTaskGroup(of: (String, [CLIProxyModel]?).self) { group in
+                for name in names[start..<min(start + 4, names.count)] {
+                    group.addTask { (name, try? await client.models(forAuthFile: name)) }
+                }
+                for await (name, models) in group { result[name] = models.map(Self.normalizedModels) }
+            }
         }
-        await prefetchAuthFileModels(for: authFiles, retryEmpty: true)
+        return result
+    }
+
+    /// 去掉已不在池里的账号的缓存，再合入新读到的模型目录。
+    private func pruneAccountCaches(models fresh: [String: [CLIProxyModel]] = [:]) {
+        let names = Set(authFiles.map(\.name)), indices = Set(authFiles.compactMap(\.authIndex))
+        let models = authFileModels.merging(fresh) { $1 }.filter { names.contains($0.key) }
+        if models != authFileModels { authFileModels = models }
+        let errors = authFileModelErrors.filter { names.contains($0.key) && fresh[$0.key] == nil }
+        if errors != authFileModelErrors { authFileModelErrors = errors }
+        if checkedQuotas.contains(where: { !indices.contains($0.key) }) { checkedQuotas = checkedQuotas.filter { indices.contains($0.key) } }
+        let connectivity = authFileConnectivity.filter { names.contains($0.key) }
+        if connectivity != authFileConnectivity { authFileConnectivity = connectivity }
     }
 
     func refreshSyncCandidates() async {
@@ -658,10 +690,10 @@ final class CLIProxyGatewayManager: ObservableObject {
     /// Refresh only the public model catalog. The overview polls this lightweight
     /// endpoint while visible so account/plugin changes appear without running a
     /// full credential reconciliation pass every time.
-    func refreshAvailableModels() async {
+    func refreshAvailableModels(quietly: Bool = false) async {
         guard runtime.state.isRunning,
               let client = managementClient() else { return }
-        await refreshModelCatalog(using: client)
+        await refreshModelCatalog(using: client, announces: !quietly)
     }
 
     func models(for file: CLIProxyAuthFile) -> [CLIProxyModel] {
@@ -1870,6 +1902,43 @@ final class CLIProxyGatewayManager: ObservableObject {
         }.value
     }
 
+    /// 让一个客户端用上或停用网关，立即生效。返回失败原因，成功为 nil。
+    func setClient(_ target: ProxyTarget, connected: Bool) async -> String? {
+        guard !isApplyingDistribution else { return nil }
+        if connected {
+            guard runtime.state.isRunning else { return L("Turn the gateway on first.", "请先启动网关。") }
+            await upsertManagedProvider(targets: currentDistributionTargets.union([target]))
+            return currentDistributionTargets.contains(target) ? nil : lastError ?? L("Couldn't connect \(target.displayName).", "没能接入 \(target.displayName)。")
+        }
+        // 停用只删除客户端里的节点，网关没在运行也能做。
+        guard let provider = APIProviderStore.shared.provider(id: Self.managedProviderID) else { return nil }
+        isApplyingDistribution = true
+        defer { isApplyingDistribution = false }
+        let error = await Task { @MainActor in await APIProviderDistributor.shared.setTarget(target, enabled: false, for: provider) }.value
+        refreshDistributionState()
+        return error
+    }
+
+    /// 换协议后重写已接入的客户端。
+    func reapplyClients() async {
+        await upsertManagedProvider(targets: currentDistributionTargets)
+    }
+
+    /// 按当前的地址、密钥和模型目录更新网关提供商；还没有模型时返回 nil。
+    /// 只改这几项：价格和生成参数由自动同步或用户填写，不能每次刷新都清空。
+    private func managedProvider(clientKey: String) -> APIProvider? {
+        guard let first = availableModels.first else { return nil }
+        let existing = APIProviderStore.shared.provider(id: Self.managedProviderID)
+        let known = Dictionary((existing?.models ?? []).map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        var provider = existing ?? APIProvider(id: Self.managedProviderID, name: L("CPA Gateway", "CPA 网关"), sortOrder: Int.max)
+        provider.baseURL = runtime.baseURL.appendingPathComponent("v1").absoluteString
+        provider.apiKey = clientKey
+        provider.format = .openAIResponses
+        provider.models = availableModels.map { known[$0.id] ?? .init(name: $0.id) }
+        provider.defaultModel = provider.defaultModel.nilIfBlank ?? first.id
+        return provider
+    }
+
     private func applyManagedProvider(targets: Set<ProxyTarget>) async {
         guard runtime.state.isRunning,
               !isApplyingDistribution,
@@ -1878,29 +1947,14 @@ final class CLIProxyGatewayManager: ObservableObject {
         defer { isApplyingDistribution = false }
         lastError = nil
         do {
-            let models: [CLIProxyModel]
             if availableModels.isEmpty, let client = managementClient() {
-                models = Self.normalizedModels(try await client.availableModels())
-                availableModels = models
-            } else { models = availableModels }
-            let mapped = models.map { ProxyConfiguration.MappedModel(name: $0.id) }
-            guard !mapped.isEmpty else {
+                availableModels = Self.normalizedModels(try await client.availableModels())
+            }
+            guard let provider = managedProvider(clientKey: clientKey) else {
                 throw CLIProxyGatewayError.invalidResponse("CPA did not report any available models")
             }
             let existing = APIProviderStore.shared.provider(id: Self.managedProviderID)
-            let provider = APIProvider(
-                id: Self.managedProviderID,
-                name: L("CPA Gateway", "CPA 网关"),
-                baseURL: runtime.baseURL.appendingPathComponent("v1").absoluteString,
-                apiKey: clientKey,
-                format: .openAIResponses,
-                models: mapped,
-                defaultModel: existing?.defaultModel.nilIfBlank ?? mapped[0].name,
-                createdAt: existing?.createdAt ?? Date(),
-                lastUsedAt: existing?.lastUsedAt,
-                sortOrder: existing?.sortOrder ?? Int.max
-            )
-            let saved = APIProviderStore.shared.upsert(provider)
+            let saved = provider == existing ? provider : APIProviderStore.shared.upsert(provider)
             await APIProviderDistributor.shared.setDistribution(saved, targets: targets)
             refreshDistributionState()
         } catch {
@@ -1910,10 +1964,10 @@ final class CLIProxyGatewayManager: ObservableObject {
     }
 
     func refreshDistributionState() {
-        managedProviderExists = APIProviderStore.shared.provider(id: Self.managedProviderID) != nil
-        currentDistributionTargets = managedProviderExists
-            ? APIProviderDistributor.shared.currentTargets(for: Self.managedProviderID)
-            : []
+        let exists = APIProviderStore.shared.provider(id: Self.managedProviderID) != nil
+        if exists != managedProviderExists { managedProviderExists = exists }
+        let targets = exists ? APIProviderDistributor.shared.currentTargets(for: Self.managedProviderID) : []
+        if targets != currentDistributionTargets { currentDistributionTargets = targets }
         reconcileManagedProviderCredentialIfNeeded()
     }
 
@@ -1953,11 +2007,11 @@ final class CLIProxyGatewayManager: ObservableObject {
         var files = try await filesTask
         files = await reconcileManagedAuthCopies(files, using: client)
         let providers = (try? await providersTask) ?? openAICompatibleProviders
-        openAICompatibleProviders = providers
+        if providers != openAICompatibleProviders { openAICompatibleProviders = providers }
         var keyed = keyedUpstreams
         if let entries = try? await codexKeysTask { keyed[.codex] = entries }
         if let entries = try? await claudeKeysTask { keyed[.claude] = entries }
-        keyedUpstreams = keyed
+        if keyed != keyedUpstreams { keyedUpstreams = keyed }
 
         // CPA lists these config entries nowhere else, so the pool shows a
         // synthesized row per key unless CPA already reported the credential.
@@ -1969,7 +2023,8 @@ final class CLIProxyGatewayManager: ObservableObject {
                    files.contains(where: { $0.authIndex == authIndex }) { continue }
                 let synthetic = CLIProxyAuthFile(keyedUpstream: entry, kind: kind, label: labels[index])
                 files.append(synthetic)
-                authFileModels[synthetic.name] = Self.models(for: entry, kind: kind, ownedBy: synthetic.displayLabel)
+                let models = Self.models(for: entry, kind: kind, ownedBy: synthetic.displayLabel)
+                if authFileModels[synthetic.name] != models { authFileModels[synthetic.name] = models }
             }
         }
 
@@ -1984,7 +2039,7 @@ final class CLIProxyGatewayManager: ObservableObject {
             } else {
                 let synthetic = CLIProxyAuthFile(openAICompatible: provider)
                 files.append(synthetic)
-                authFileModels[synthetic.name] = models
+                if authFileModels[synthetic.name] != models { authFileModels[synthetic.name] = models }
             }
         }
         return files.sorted {
@@ -2635,6 +2690,10 @@ final class CLIProxyGatewayManager: ObservableObject {
         refreshDistributionState()
         guard managedProviderExists else { return }
         let targets = currentDistributionTargets
+        // 地址、密钥、模型和各客户端里的节点都没变时不重写，否则在用的节点会被重启。
+        if let key = runtime.managedProviderClientAPIKey, let next = managedProvider(clientKey: key),
+           next == APIProviderStore.shared.provider(id: Self.managedProviderID),
+           APIProviderDistributor.shared.isCurrent(next, targets: targets) { return }
         await upsertManagedProvider(targets: targets)
     }
 
@@ -2647,7 +2706,8 @@ final class CLIProxyGatewayManager: ObservableObject {
     /// request. The unstructured task is intentionally owned by the manager so
     /// leaving the Overview page cannot cancel the request and publish a false
     /// network error while another account operation is awaiting the same data.
-    private func refreshModelCatalog(using client: CLIProxyManagementClient) async {
+    /// `announces` 为 false 时不显示「正在刷新」，用于后台定时刷新。
+    private func refreshModelCatalog(using client: CLIProxyManagementClient, announces: Bool = true) async {
         let runtimePID: Int32?
         if case .running(let pid) = runtime.state { runtimePID = pid }
         else { runtimePID = nil }
@@ -2666,7 +2726,7 @@ final class CLIProxyGatewayManager: ObservableObject {
         let refreshID = UUID()
         modelCatalogRefreshID = refreshID
         modelCatalogRuntimePID = runtimePID
-        isRefreshingModels = true
+        if announces { isRefreshingModels = true }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
@@ -2674,12 +2734,12 @@ final class CLIProxyGatewayManager: ObservableObject {
                     self.modelCatalogRefreshTask = nil
                     self.modelCatalogRefreshID = nil
                     self.modelCatalogRuntimePID = nil
-                    self.isRefreshingModels = false
+                    if self.isRefreshingModels { self.isRefreshingModels = false }
                 }
             }
             do {
                 self.applyModelCatalog(try await client.modelCatalog())
-                self.modelCatalogError = nil
+                if self.modelCatalogError != nil { self.modelCatalogError = nil }
                 self.modelCatalogUpdatedAt = Date()
             } catch is CancellationError {
                 // Cancellation is a lifecycle event, not a catalog failure.
@@ -2696,11 +2756,12 @@ final class CLIProxyGatewayManager: ObservableObject {
     }
 
     private func applyModelCatalog(_ snapshot: CLIProxyModelCatalogSnapshot) {
-        availableModels = Self.normalizedModels(snapshot.openAIModels)
+        let models = Self.normalizedModels(snapshot.openAIModels)
+        if models != availableModels { availableModels = models }
         // The client already reduced protocol aliases into canonical entries.
         // Keep each API format's route ID intact for the setup detail sheet.
-        modelCatalog = snapshot.entries
-        unavailableModelProtocols = snapshot.unavailableProtocols
+        if snapshot.entries != modelCatalog { modelCatalog = snapshot.entries }
+        if snapshot.unavailableProtocols != unavailableModelProtocols { unavailableModelProtocols = snapshot.unavailableProtocols }
     }
 
     private static func normalizedModels(_ models: [CLIProxyModel]) -> [CLIProxyModel] {
@@ -2841,7 +2902,7 @@ final class CLIProxyGatewayManager: ObservableObject {
             }
         }
 
-        accountSyncStates = states
+        if states != accountSyncStates { accountSyncStates = states }
         if manifestChanged {
             do { try saveSyncManifest() }
             catch { lastError = error.localizedDescription }

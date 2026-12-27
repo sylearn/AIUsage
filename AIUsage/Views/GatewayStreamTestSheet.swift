@@ -62,103 +62,77 @@ struct GatewayStreamTestSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Image(systemName: "waveform").fontWeight(.bold).foregroundStyle(Color.accentColor)
-                Text(L("Stream test", "流式测试")).font(.headline)
-                Spacer()
-                GatewayQuietBadge(text: target.route, tint: .accentColor)
-            }
-            HStack(spacing: 7) {
-                GatewayProviderIcon(providerID: target.icon, size: 22)
-                Text(target.title)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(target.title)
-                if keys.count == 1, let key = keys.first {
-                    GatewayQuietBadge(text: keyLabel(key.apiKey))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                ProviderIconView(gatewayIcon(target.icon), size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Send a test message", "发一条测试消息")).font(AppFont.heading)
+                    Text(target.title + " · " + target.route).font(AppFont.note).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(target.title)
                 }
             }
-            if keys.count > 1 {
-                Picker(L("Key", "密钥"), selection: $keyIndex) {
-                    ForEach(keys.indices, id: \.self) { index in
-                        Text("#\(index + 1) · \(keyLabel(keys[index].apiKey))").tag(index)
-                    }
-                }
-                .disabled(running)
-                .onChange(of: keyIndex) { reset() }
-            }
-            HStack(spacing: 6) {
-                Image(systemName: "cube").foregroundStyle(.secondary)
-                TextField(L("Model ID", "输入模型 ID"), text: $model)
-                    .textFieldStyle(.plain)
-                    .accessibilityLabel(L("Model", "模型"))
-                if !models.isEmpty {
-                    Menu(L("Choose", "选择")) {
-                        ForEach(models, id: \.self) { id in
-                            Button(id) { model = id }
-                        }
-                    }.fixedSize().controlSize(.small)
-                }
-            }
-            .padding(.vertical, 7).padding(.horizontal, 10)
-            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary).allowsHitTesting(false))
-            .disabled(running)
-            .onChange(of: model) { reset() }
-
-            if !status.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
+                GridRow {
+                    Text(L("Model", "模型")).foregroundStyle(.secondary)
                     HStack(spacing: 6) {
-                        if running { ProgressView().controlSize(.small) }
-                        if failed { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-                        if succeeded { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                        Text(status).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if let firstTextMS {
-                            Text(L("First \(firstTextMS) ms", "首字 \(firstTextMS) ms"))
+                        AppField(prompt: L("Model name", "模型名称"), text: $model, isMonospaced: true).accessibilityLabel(L("Model", "模型"))
+                        if !models.isEmpty {
+                            Menu { ForEach(models, id: \.self) { id in Button(id) { model = id } } } label: { Image(systemName: "chevron.up.chevron.down") }
+                                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AppButtonStyle(isCompact: true)).fixedSize()
+                                .help(L("Choose a model", "选择模型")).accessibilityLabel(L("Choose a model", "选择模型"))
                         }
-                        if let elapsedMS {
-                            Text(L("Total \(elapsedMS) ms", "总计 \(elapsedMS) ms"))
-                        }
-                    }
-                    .font(.caption.monospacedDigit())
-                    if !output.isEmpty {
-                        Text(output).textSelection(.enabled).lineLimit(4)
                     }
                 }
-                .padding(10)
-                .background((failed ? Color.orange : succeeded ? .green : .accentColor).opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 10))
+                if keys.count > 1 {
+                    GridRow {
+                        Text(L("Key", "密钥")).foregroundStyle(.secondary)
+                        SettingsMenu(title: L("Key", "密钥"), selection: $keyIndex, options: keys.indices.map { ($0, "#\($0 + 1) · \(keyLabel(keys[$0].apiKey))") })
+                    }
+                }
             }
-
-            HStack {
-                if case .account(let file) = target, file.disabled {
-                    Text(L("Uses quota · stays paused", "消耗额度 · 保持停用"))
-                        .foregroundStyle(.orange)
-                } else {
-                    Text(L("Uses model quota", "消耗模型额度")).foregroundStyle(.secondary)
-                }
+            .font(AppFont.body).disabled(running)
+            .onChange(of: model) { reset() }
+            .onChange(of: keyIndex) { reset() }
+            result
+            HStack(spacing: AppSpace.s) {
+                Text(isPaused ? L("Uses quota. The account stays off.", "会消耗额度，账号保持停用。") : L("Uses a little quota.", "会消耗少量额度。")).font(AppFont.note).foregroundStyle(.secondary)
                 Spacer()
-                Button(L("Close", "关闭")) { task?.cancel(); dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button(L("Close", "关闭")) { task?.cancel(); dismiss() }.buttonStyle(AppButtonStyle()).keyboardShortcut(.cancelAction)
                 if running {
-                    Button(L("Stop", "停止")) { task?.cancel() }
+                    Button(L("Stop", "停止")) { task?.cancel() }.buttonStyle(AppButtonStyle())
                 } else {
-                    Button(L("Send “Hello”", "发送「你好」")) { send() }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(model.nilIfBlank == nil)
+                    Button(L("Send “Hello”", "发送「你好」")) { send() }.buttonStyle(AppButtonStyle(kind: .primary)).keyboardShortcut(.defaultAction).disabled(model.nilIfBlank == nil)
                 }
             }
-            .font(.caption)
         }
-        .padding(18)
-        .frame(width: 400)
+        .padding(20).frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
         .task { await loadChoices() }
         .onDisappear { task?.cancel() }
+    }
+
+    private var isPaused: Bool { if case .account(let file) = target { file.disabled } else { false } }
+
+    /// 回复、首字时间和总耗时。
+    @ViewBuilder
+    private var result: some View {
+        if !status.isEmpty {
+            let tint = failed ? AppSignal.short : succeeded ? AppSignal.good : Color.accentColor
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: AppSpace.s) {
+                    if running { ProgressView().controlSize(.small) } else { Image(systemName: failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(tint) }
+                    Text(status).font(AppFont.body).fixedSize(horizontal: false, vertical: true)
+                }
+                if !output.isEmpty { Text(output).font(AppFont.body).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(4) }
+                if firstTextMS != nil || elapsedMS != nil {
+                    HStack(spacing: 24) {
+                        if let firstTextMS { StatFigure(title: L("First token", "首字时间"), value: "\(formatNumber(firstTextMS)) ms") }
+                        if let elapsedMS { StatFigure(title: L("Total", "总耗时"), value: "\(formatNumber(elapsedMS)) ms") }
+                    }
+                }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous))
+        }
     }
 
     private func loadChoices() async {

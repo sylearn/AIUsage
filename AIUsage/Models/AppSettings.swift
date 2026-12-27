@@ -233,10 +233,8 @@ final class AppSettings: ObservableObject {
     }()
 
     /// Persisted calendar day string (YYYY-MM-DD) for Claude cost alert de-duplication.
-    var lastNotifiedDate: String? {
-        get { UserDefaults.standard.string(forKey: DefaultsKey.claudeCodeLastNotifiedDate) }
-        set { UserDefaults.standard.set(newValue, forKey: DefaultsKey.claudeCodeLastNotifiedDate) }
-    }
+    /// 费用用哪种货币显示：USD 或 CNY。
+    @Published var displayCurrency: String = UserDefaults.standard.string(forKey: DefaultsKey.displayCurrency) ?? "USD"
 
     @Published var privacyMode = UserDefaults.standard.bool(forKey: "privacyMode")
     @Published var showMenuBarOutputRate = UserDefaults.standard.bool(forKey: "showMenuBarOutputRate")
@@ -365,17 +363,6 @@ final class AppSettings: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
 
-    func pruneMenuBarPinnedIds(validQuotaIds: Set<String>, validCostIds: Set<String>) {
-        let cleanedQuota = menuBarPinnedQuotaAccountIds.intersection(validQuotaIds)
-        let cleanedCost = menuBarPinnedCostSourceIds.intersection(validCostIds)
-        if cleanedQuota != menuBarPinnedQuotaAccountIds {
-            menuBarPinnedQuotaAccountIds = cleanedQuota
-        }
-        if cleanedCost != menuBarPinnedCostSourceIds {
-            menuBarPinnedCostSourceIds = cleanedCost
-        }
-    }
-
     private init() {
         autoRefreshInterval = Self.normalizedAutoRefreshInterval(autoRefreshInterval)
         claudeCodeRefreshInterval = Self.normalizedClaudeCodeRefreshInterval(claudeCodeRefreshInterval)
@@ -411,6 +398,8 @@ final class AppSettings: ObservableObject {
             .store(in: &cancellables)
         $language.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.appLanguage) }.store(in: &cancellables)
         $quotaIndicatorMetric.dropFirst().sink { defaults.set($0.rawValue, forKey: DefaultsKey.quotaIndicatorMetric) }.store(in: &cancellables)
+        // 先存后通知：formatCurrency 直接读 UserDefaults，界面重画时要拿到新值。
+        $displayCurrency.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.displayCurrency) }.store(in: &cancellables)
         $claudeDailyThreshold.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.claudeCodeDailyThreshold) }.store(in: &cancellables)
         $cnyExchangeRate.dropFirst().sink { defaults.set($0, forKey: DefaultsKey.cnyExchangeRate) }.store(in: &cancellables)
         $privacyMode.dropFirst().sink { defaults.set($0, forKey: "privacyMode") }.store(in: &cancellables)

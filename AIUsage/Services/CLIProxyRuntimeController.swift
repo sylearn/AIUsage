@@ -5,12 +5,23 @@ import os.log
 
 private let cliProxyRuntimeLog = Logger(subsystem: "com.aiusage.desktop", category: "CLIProxyRuntime")
 
+/// CPA 的运行日志。单独存放：来一行日志只重绘日志窗口，不牵动观察运行状态的页面。
+@MainActor
+final class CLIProxyLogBook: ObservableObject {
+    @Published private(set) var lines: [String] = []
+
+    func append(_ new: [String]) {
+        guard !new.isEmpty else { return }
+        lines = Array((lines + new).suffix(500))
+    }
+}
+
 @MainActor
 final class CLIProxyRuntimeController: ObservableObject {
     static let shared = CLIProxyRuntimeController(paths: CLIProxyPaths())
 
     @Published private(set) var state: CLIProxyRuntimeState = .stopped
-    @Published private(set) var recentLogs: [String] = []
+    let logs = CLIProxyLogBook()
     /// 客户端密钥曾变更且用户尚未重新复制/确认时为 true。
     @Published private(set) var clientKeyNeedsRecopy = false
     @Published var settings: CLIProxyGatewaySettings {
@@ -497,9 +508,7 @@ final class CLIProxyRuntimeController: ObservableObject {
         return redacted
     }
 
-    /// CPA can emit several lines per request. Publish them in short batches so
-    /// views observing runtime state are not invalidated once for every stdout
-    /// line while the gateway is busy.
+    /// CPA can emit several lines per request. Publish them in short batches.
     private func enqueueProcessLogs(_ lines: [String]) {
         pendingProcessLogs.append(contentsOf: lines.filter { !$0.isEmpty })
         guard !pendingProcessLogs.isEmpty, logFlushTask == nil else { return }
@@ -513,9 +522,8 @@ final class CLIProxyRuntimeController: ObservableObject {
     private func flushProcessLogs() {
         logFlushTask = nil
         guard !pendingProcessLogs.isEmpty else { return }
-        recentLogs.append(contentsOf: pendingProcessLogs)
+        logs.append(pendingProcessLogs)
         pendingProcessLogs.removeAll(keepingCapacity: true)
-        if recentLogs.count > 200 { recentLogs.removeFirst(recentLogs.count - 200) }
     }
 
     private func finishPendingProcessLogs() {
@@ -526,8 +534,7 @@ final class CLIProxyRuntimeController: ObservableObject {
 
     private func appendLog(_ line: String) {
         guard !line.isEmpty else { return }
-        recentLogs.append(line)
-        if recentLogs.count > 200 { recentLogs.removeFirst(recentLogs.count - 200) }
+        logs.append([line])
     }
 
     private func writePIDRecord(process: Process, binaryURL: URL) throws {

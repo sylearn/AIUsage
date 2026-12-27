@@ -340,7 +340,7 @@ struct APIProviderEditorView: View {
                 }
             )) {
                 HStack(spacing: 8) {
-                    ProviderIconView(target.gatewayProviderID, size: 16).opacity(enabled ? 1 : 0.4)
+                    ProviderIconView(target.gatewayIcon, size: 16).opacity(enabled ? 1 : 0.4)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(target.displayName)
                             .font(.body)

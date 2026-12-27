@@ -254,7 +254,6 @@ final class ProviderRefreshCoordinator: ObservableObject {
                     }
                 }
             }
-            checkClaudeDailyThreshold()
             // 价格要联网查，不拖住刷新；查到新价格再重算一次 Harness。
             if active.contains("harness-cost") {
                 Task { if await HarnessPricing.update() { await self.refreshProviderNow("harness-cost") } }

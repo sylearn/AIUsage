@@ -206,6 +206,12 @@ struct StatusBarItemView: View, Equatable {
             }
     }
 
+    /// 设置页的预览，和菜单栏用同一份内容。
+    static func preview(_ scheme: ColorScheme) -> Self {
+        let metrics = StatusBarMetrics()
+        return Self(items: metrics.items, displayMode: metrics.settings.menuBarDisplayMode, colorScheme: scheme)
+    }
+
     private var accessibilityText: String {
         (["AIUsage"] + items.map { "\($0.providerId) \($0.kind.text)" }).joined(separator: ", ")
     }

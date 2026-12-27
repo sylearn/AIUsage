@@ -207,7 +207,7 @@ struct AccountInspector: View {
 }
 
 /// 详情里的一条额度窗口：数字、余量条，以及颜色从哪来。
-private struct AccountWindowDetail: View {
+struct AccountWindowDetail: View {
     let window: AccountSnapshot.Window
 
     var body: some View {

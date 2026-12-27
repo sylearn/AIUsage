@@ -76,8 +76,8 @@ final class APIProviderDistributor {
         if let reason = target.incompatibilityReason(for: provider.format) { return reason }
         switch target {
         case .cpa: return APIProviderCPALoopGuard.blockReason(for: provider)
-        case .harness where HarnessNode.linkedID(for: provider.id) == nil:
-            return AppSettings.shared.t("Import CPA from the DeepSeek Harness page instead.", "请在 DeepSeek Harness 页面导入本机 CPA。")
+        case .harness where HarnessLinkStore.nodeID(for: provider.id) == nil:
+            return AppSettings.shared.t("This provider can't be used in DeepSeek Harness.", "这个提供商不能用于 DeepSeek Harness。")
         default: return nil
         }
     }
@@ -95,6 +95,19 @@ final class APIProviderDistributor {
         }
         await upsertChild(provider, target: target)
         return gateway.lastError
+    }
+
+    /// 各客户端里的节点是否都和提供商一致。用于后台核对：一致就什么都不写。
+    func isCurrent(_ provider: APIProvider, targets: Set<ProxyTarget>) -> Bool {
+        targets.allSatisfy { target in
+            switch target {
+            case .codex: codexChild(for: provider.id).map { makeProfile(provider, family: .codex, existing: $0) == $0 } ?? false
+            case .claude: claudeChild(for: provider.id).map { makeProfile(provider, family: .claude, existing: $0) == $0 } ?? false
+            case .openCode: openCodeChild(for: provider.id).map { makeOpenCodeNode(provider, existing: $0) == $0 } ?? false
+            case .harness: harness.isCurrent(provider)
+            case .cpa: true
+            }
+        }
     }
 
     /// 对齐分发集合；返回失败原因（成功为 nil）。
@@ -191,10 +204,13 @@ final class APIProviderDistributor {
         case .codex:
             let existing = codexChild(for: provider.id)
             let profile = makeProfile(provider, family: .codex, existing: existing)
+            // 更新节点会停用再启用它，正在进行的请求会断。内容没变就什么都不做。
+            guard profile != existing else { return }
             if existing != nil { await proxyVM.updateProfile(profile) } else { proxyVM.addProfile(profile) }
         case .claude:
             let existing = claudeChild(for: provider.id)
             let profile = makeProfile(provider, family: .claude, existing: existing)
+            guard profile != existing else { return }
             if existing != nil { await proxyVM.updateProfile(profile) } else { proxyVM.addProfile(profile) }
             // CPA→Claude 从 convert 切到 Anthropic 透传后，正在跑的 Science/Claude 全局代理
             // 需热推上游，否则仍停在旧 convert 进程配置上。
@@ -204,11 +220,13 @@ final class APIProviderDistributor {
         case .openCode:
             let existing = openCodeChild(for: provider.id)
             let node = makeOpenCodeNode(provider, existing: existing)
+            guard node != existing else { return }
             openCodeStore.upsert(node)
             if provider.id == CLIProxyGatewayManager.managedProviderID {
                 await reapplyRunningOpenCodeTrack(for: node.id)
             }
         case .harness:
+            guard !harness.isCurrent(provider) else { return }
             do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
         case .cpa:
             if let reason = APIProviderCPALoopGuard.blockReason(for: provider) {

@@ -561,58 +561,6 @@ extension ProviderRefreshCoordinator {
         return regex.stringByReplacingMatches(in: text, range: range, withTemplate: template)
     }
 
-    // MARK: - Claude threshold + notifications
-
-    func checkClaudeDailyThreshold() {
-        guard settings.claudeDailyThreshold > 0 else {
-            return
-        }
-
-        let today = SharedFormatters.iso8601String(from: Date()).prefix(10)
-        if settings.lastNotifiedDate == String(today) {
-            return
-        }
-
-        guard let claudeProvider = providers.first(where: { $0.baseProviderId == "claude" }),
-              let todayCost = claudeProvider.costSummary?.today?.usd else {
-            return
-        }
-
-        guard todayCost >= settings.claudeDailyThreshold else {
-            return
-        }
-
-        providerRefreshLog.info("Sending Claude threshold notification: $\(todayCost, privacy: .public) > $\(self.settings.claudeDailyThreshold, privacy: .public)")
-        sendClaudeDailyThresholdNotification(cost: todayCost, threshold: settings.claudeDailyThreshold)
-        settings.lastNotifiedDate = String(today)
-    }
-
-    func sendClaudeDailyThresholdNotification(cost: Double, threshold: Double) {
-        let content = UNMutableNotificationContent()
-        content.title = settings.t("Claude daily cost alert", "Claude 每日消费提醒")
-        content.body = settings.t(
-            "Today's cost $\(String(format: "%.2f", cost)) has exceeded the threshold of $\(String(format: "%.2f", threshold))",
-            "今日消费 $\(String(format: "%.2f", cost)) 已超过阈值 $\(String(format: "%.2f", threshold))"
-        )
-        content.sound = .default
-
-        let request = UNNotificationRequest(
-            identifier: "claude-code-threshold-\(Date().timeIntervalSince1970)",
-            content: content,
-            trigger: nil
-        )
-
-        DispatchQueue.main.async {
-            UNUserNotificationCenter.current().add(request) { error in
-                if let error = error {
-                    providerRefreshLog.error("Failed to send notification: \(error.localizedDescription)")
-                } else {
-                    providerRefreshLog.info("Claude threshold notification sent: $\(cost, privacy: .public) > $\(threshold, privacy: .public)")
-                }
-            }
-        }
-    }
-
     func sendErrorNotification(_ message: String) {
         let redactedMessage = SensitiveDataRedactor.redactPaths(in: message)
         providerRefreshLog.error("AIUsage error: \(redactedMessage)")

@@ -8,7 +8,8 @@ final class GatewayTrafficMonitor: ObservableObject {
     static let shared = GatewayTrafficMonitor()
     @Published private(set) var records: [ProxyTraffic] = []
     @Published private(set) var unavailable = false
-    @Published private(set) var lastRead: Date?
+    /// 只记录，不通知界面：每 3 秒读一次队列，没有新请求时页面不该重画。
+    private(set) var lastRead: Date?
     @Published var enabled = UserDefaults.standard.bool(forKey: "cpaTrafficMonitorEnabled") {
         didSet {
             UserDefaults.standard.set(enabled, forKey: "cpaTrafficMonitorEnabled")

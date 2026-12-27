@@ -73,13 +73,11 @@
 		5E55C000000000000000000A /* MenuBarRecentSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55C0000000000000000009 /* MenuBarRecentSessions.swift */; };
 		5E55C0000000000000000008 /* SessionReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55C0000000000000000007 /* SessionReaderView.swift */; };
 		5E55C0000000000000000006 /* SessionCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55C0000000000000000005 /* SessionCenterView.swift */; };
-		A1F1A5C12F99008000A15674 /* GatewayRuntimeControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F1A5C02F99008000A15674 /* GatewayRuntimeControl.swift */; };
 		5EFSNV012F99003300A15674 /* SidebarNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSNV002F99003300A15674 /* SidebarNavigation.swift */; };
 		A711B0012F99003300A15674 /* AgentToolLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0002F99003300A15674 /* AgentToolLibraryView.swift */; };
 		58C4EB4EFD2167A9B5C6C195 /* AgentToolDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00BDD8D5002EABBD8DC92E55 /* AgentToolDetail.swift */; };
 		A711B0112F99003300A15674 /* AgentToolSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0102F99003300A15674 /* AgentToolSheets.swift */; };
 		A711B0212F99003300A15674 /* AgentToolLibraryDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = A711B0202F99003300A15674 /* AgentToolLibraryDesign.swift */; };
-		5EFSSB012F99003400A15674 /* SettingsView+Sidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */; };
 		5EFSAA012F99004000A15674 /* SubscriptionAccountActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */; };
 		7A3790A33E2F7B1157812AA1 /* ScienceRealAdopt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C8773DDEF6B585EC2A61FE2 /* ScienceRealAdopt.swift */; };
 		AB01SCAP01F92000000A15674 /* ScienceAuthProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB01SCAP02F92000000A15674 /* ScienceAuthProxy.swift */; };
@@ -101,15 +99,10 @@
 		A2B3C4D82F96001000A15674 /* ProxyViewModel+Aggregation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D72F96001000A15674 /* ProxyViewModel+Aggregation.swift */; };
 		A2B3C4DA2F96001000A15674 /* ProviderAccountEditorView+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4D92F96001000A15674 /* ProviderAccountEditorView+Sections.swift */; };
 		A2B3C4DC2F96001000A15674 /* ProviderAccountEditorView+Actions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4DB2F96001000A15674 /* ProviderAccountEditorView+Actions.swift */; };
-		A2B3C4EE2F96001000A15674 /* SettingsView+Cards.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4ED2F96001000A15674 /* SettingsView+Cards.swift */; };
-		A2B3C4F02F96001000A15674 /* SettingsView+Chrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4EF2F96001000A15674 /* SettingsView+Chrome.swift */; };
 		A2B3C4F02F9C001000A15674 /* ProxyViewModel+ProxyOnlyMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4EF2F9C001000A15674 /* ProxyViewModel+ProxyOnlyMode.swift */; };
 		A2B3C4F12F96001000A15699 /* ProviderLoginStatusCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4F02F96001000A15699 /* ProviderLoginStatusCard.swift */; };
 		C1A0C0DE0000000000000001 /* ProviderConnectComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0C0DE0000000000000002 /* ProviderConnectComponents.swift */; };
-		A2B3C4F22F96001000A15674 /* SettingsView+Titles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4F12F96001000A15674 /* SettingsView+Titles.swift */; };
 		A2B3C4F32F96001000A15699 /* LoginPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4F22F96001000A15699 /* LoginPhase.swift */; };
-		A2B3C4F42F96001000A15674 /* SettingsView+QuotaPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4F32F96001000A15674 /* SettingsView+QuotaPreview.swift */; };
-		A2B3C4F62F96001000A15674 /* SettingsView+Remote.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3C4F52F96001000A15674 /* SettingsView+Remote.swift */; };
 		A3F510012F97000100A15674 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = A3F510042F97000100A15674 /* Localizable.strings */; };
 		B1AP00012FA1000100A15674 /* APIProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1AP00002FA1000100A15674 /* APIProvider.swift */; };
 		D2PP00B12FC0003000C33333 /* ProviderPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2PP00A12FC0003000C33333 /* ProviderPreset.swift */; };
@@ -161,12 +154,7 @@
 		C1CPA0052FD0003000B26789 /* CLIProxyReleaseClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0042FD0003000B26789 /* CLIProxyReleaseClient.swift */; };
 		C1CPA0072FD0004000B26789 /* CLIProxyBinaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0062FD0004000B26789 /* CLIProxyBinaryStore.swift */; };
 		C1CPA0092FD0005000B26789 /* CLIProxyGatewayManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0082FD0005000B26789 /* CLIProxyGatewayManager.swift */; };
-		C1CPA00B2FD0006000B26789 /* SubscriptionGatewayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA00A2FD0006000B26789 /* SubscriptionGatewayView.swift */; };
-		C1CPA0192FD000D000B26789 /* SubscriptionGatewayComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0182FD000D000B26789 /* SubscriptionGatewayComponents.swift */; };
-		C1CPA01B2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01A2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift */; };
 		DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */; };
-		C1CPA01D2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */; };
-		C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */; };
 		C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */; };
 		A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15ED0422FD0027000B26789 /* HarnessManagementView.swift */; };
 		A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */; };
@@ -177,11 +165,19 @@
 		38613A98F9B8134EA19FDDAD /* StatsKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 763BB27EF783A46AC5278D08 /* StatsKit.swift */; };
 		A6AD80A2AC9A6ED68FB12E16 /* AppDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 692F0AB110ADE4FFBCE9156A /* AppDesign.swift */; };
 		E7FDD11BE211032B49FF0435 /* AppControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20606026CF473F74BE85E12A /* AppControls.swift */; };
+		E25CACBC6D40FB1109B4CDE8 /* SettingsDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A9BDF2982B7775C06B2D527 /* SettingsDevices.swift */; };
+		4D8B123E955E3582F177DC77 /* SettingsMenuBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E183D43481F09690CC2FC5A5 /* SettingsMenuBar.swift */; };
+		790383CA66FF28C0746A5703 /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02689A622644EB5D38F6A5F /* SettingsPages.swift */; };
+		1C31E4C512B1FCB18E104C93 /* GatewayImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52D4E2A97D7C804ED1190703 /* GatewayImport.swift */; };
+		DAF485445FAADA08DB616329 /* GatewayAddAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DF5938B8BDF8DA4624FD98 /* GatewayAddAccount.swift */; };
+		9D3A98AD33B6EA8FDD0DC9DD /* GatewaySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF85AD45874A5E631071B01C /* GatewaySettings.swift */; };
+		ABE4F25B13194AAB895277D4 /* GatewayAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5514EE4FD1960D826AC60B5C /* GatewayAccounts.swift */; };
+		1DE4CC27470552B6C2862F59 /* GatewayOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97C8AD93B88245511B0DCD87 /* GatewayOverview.swift */; };
+		C745FF08911FAEEBBB565E4D /* GatewayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8FD2F9439C9B1C0543AD427 /* GatewayView.swift */; };
+		8F8344F8D659DFFD184031B4 /* GatewaySupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6724C1CF4CCD904E31A99672 /* GatewaySupport.swift */; };
+		5D2B339A52456CBD8AFF6DD7 /* SettingsKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6729617EB333F933167C26F /* SettingsKit.swift */; };
 		A15F34B07E60EF33598FE674 /* NodeReorderList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15E34B07E60EF33598FE674 /* NodeReorderList.swift */; };
 		C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0442FD0028000B26789 /* GatewayChrome.swift */; };
-		C1CPA0412FD0026000B26789 /* GatewayAccountListModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */; };
-		C1CPA01F2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA01E2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift */; };
-		C1CPA0212FD0011000B26789 /* SubscriptionGatewaySettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0202FD0011000B26789 /* SubscriptionGatewaySettingsView.swift */; };
 		C1CPA00D2FD0007000B26789 /* CLIProxySecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA00C2FD0007000B26789 /* CLIProxySecretStore.swift */; };
 		C1CPA00F2FD0008000B26789 /* CLIProxyConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA00E2FD0008000B26789 /* CLIProxyConfigStore.swift */; };
 		C1CPA0112FD0009000B26789 /* CLIProxyRuntimeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0102FD0009000B26789 /* CLIProxyRuntimeController.swift */; };
@@ -196,14 +192,11 @@
 		C1CPA0412FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */; };
 		DA01ABC12FD0025000B26791 /* CodexQuotaRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */; };
 		214B79D5759A17980DB3FE42 /* AccountsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274AB00B8F3971943BB01125 /* AccountsModel.swift */; };
+		C424570F4B113E62948DB3E2 /* QuotaAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A000F3B978C10C64400BD5 /* QuotaAlerts.swift */; };
+		198D473BC2848B8527887D5B /* GatewayPoolModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F2D212F206624EA23F37BFE /* GatewayPoolModel.swift */; };
 		DA02ABC12FD0025000B26792 /* GatewayTrafficMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA02ABC02FD0025000B26792 /* GatewayTrafficMonitor.swift */; };
-				C1CPA0572FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */; };
-		C1CPA0552FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */; };
 		C1CPA0532FD0031000B26789 /* CLIProxyClientKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0522FD0031000B26789 /* CLIProxyClientKeyStore.swift */; };
 		C1CPA0512FD0030000B26789 /* CLIProxyClientKeyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0502FD0030000B26789 /* CLIProxyClientKeyModels.swift */; };
-		C1CPA0372FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0362FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift */; };
-		C1CPA0392FD0024000B26789 /* SubscriptionGatewayImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA0382FD0024000B26789 /* SubscriptionGatewayImportSheet.swift */; };
-		C1CPA03B2FD0025000B26789 /* SubscriptionGatewayAccountDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CPA03A2FD0025000B26789 /* SubscriptionGatewayAccountDetailSheet.swift */; };
 		C1CG10012FB0001000B26789 /* CodexGlobalConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CG10002FB0001000B26789 /* CodexGlobalConfig.swift */; };
 		C1CX00012FB0000100B26789 /* CodexConfigManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CX00002FB0000100B26789 /* CodexConfigManager.swift */; };
 		C1CX00032FB0000200B26789 /* CodexProxyManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CX00022FB0000200B26789 /* CodexProxyManagementView.swift */; };
@@ -252,7 +245,6 @@
 		C1SP00012FB0000500B26789 /* SystemProxyDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1SP00002FB0000500B26789 /* SystemProxyDetector.swift */; };
 		C1SP00032FB0000600B26789 /* CodexNoProxyFixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1SP00022FB0000600B26789 /* CodexNoProxyFixer.swift */; };
 		C1SP00052FB0000700B26789 /* SystemProxyWarningBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1SP00042FB0000700B26789 /* SystemProxyWarningBanner.swift */; };
-		C1SV00022FB0000500B26789 /* SettingsView+MenuBarPins.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1SV00012FB0000500B26789 /* SettingsView+MenuBarPins.swift */; };
 		F1A2B3C4D5E60001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = F1A2B3C4D5E60002 /* Sparkle */; };
 		C0DECB000000000000000001 /* CodexResetRefreshFence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DECA000000000000000001 /* CodexResetRefreshFence.swift */; };
 		C0DECB000000000000000002 /* CodexResetCreditsCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DECA000000000000000002 /* CodexResetCreditsCoordinator.swift */; };
@@ -333,13 +325,11 @@
 		5E55C0000000000000000009 /* MenuBarRecentSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarRecentSessions.swift; sourceTree = "<group>"; };
 		5E55C0000000000000000007 /* SessionReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionReaderView.swift; sourceTree = "<group>"; };
 		5E55C0000000000000000005 /* SessionCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCenterView.swift; sourceTree = "<group>"; };
-		A1F1A5C02F99008000A15674 /* GatewayRuntimeControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayRuntimeControl.swift; sourceTree = "<group>"; };
 		5EFSNV002F99003300A15674 /* SidebarNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarNavigation.swift; sourceTree = "<group>"; };
 		A711B0002F99003300A15674 /* AgentToolLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolLibraryView.swift; sourceTree = "<group>"; };
 		00BDD8D5002EABBD8DC92E55 /* AgentToolDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolDetail.swift; sourceTree = "<group>"; };
 		A711B0102F99003300A15674 /* AgentToolSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolSheets.swift; sourceTree = "<group>"; };
 		A711B0202F99003300A15674 /* AgentToolLibraryDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolLibraryDesign.swift; sourceTree = "<group>"; };
-		5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Sidebar.swift"; sourceTree = "<group>"; };
 		5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionAccountActions.swift; sourceTree = "<group>"; };
 		7EFAD0012F87AC7100A15674 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		82D41358A2C2078B7BFD2F91 /* ScienceProxyManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScienceProxyManager.swift; sourceTree = "<group>"; };
@@ -356,15 +346,10 @@
 		A2B3C4D72F96001000A15674 /* ProxyViewModel+Aggregation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyViewModel+Aggregation.swift"; sourceTree = "<group>"; };
 		A2B3C4D92F96001000A15674 /* ProviderAccountEditorView+Sections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderAccountEditorView+Sections.swift"; sourceTree = "<group>"; };
 		A2B3C4DB2F96001000A15674 /* ProviderAccountEditorView+Actions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderAccountEditorView+Actions.swift"; sourceTree = "<group>"; };
-		A2B3C4ED2F96001000A15674 /* SettingsView+Cards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Cards.swift"; sourceTree = "<group>"; };
-		A2B3C4EF2F96001000A15674 /* SettingsView+Chrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Chrome.swift"; sourceTree = "<group>"; };
 		A2B3C4EF2F9C001000A15674 /* ProxyViewModel+ProxyOnlyMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProxyViewModel+ProxyOnlyMode.swift"; sourceTree = "<group>"; };
 		A2B3C4F02F96001000A15699 /* ProviderLoginStatusCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderLoginStatusCard.swift; sourceTree = "<group>"; };
 		C1A0C0DE0000000000000002 /* ProviderConnectComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderConnectComponents.swift; sourceTree = "<group>"; };
-		A2B3C4F12F96001000A15674 /* SettingsView+Titles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Titles.swift"; sourceTree = "<group>"; };
 		A2B3C4F22F96001000A15699 /* LoginPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginPhase.swift; sourceTree = "<group>"; };
-		A2B3C4F32F96001000A15674 /* SettingsView+QuotaPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+QuotaPreview.swift"; sourceTree = "<group>"; };
-		A2B3C4F52F96001000A15674 /* SettingsView+Remote.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+Remote.swift"; sourceTree = "<group>"; };
 		A3F510022F97000100A15674 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		A3F510032F97000100A15674 /* zh_CN */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = zh_CN; path = zh_CN.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B1AP00002FA1000100A15674 /* APIProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIProvider.swift; sourceTree = "<group>"; };
@@ -416,13 +401,7 @@
 		C1CPA0042FD0003000B26789 /* CLIProxyReleaseClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyReleaseClient.swift; sourceTree = "<group>"; };
 		C1CPA0062FD0004000B26789 /* CLIProxyBinaryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyBinaryStore.swift; sourceTree = "<group>"; };
 		C1CPA0082FD0005000B26789 /* CLIProxyGatewayManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyGatewayManager.swift; sourceTree = "<group>"; };
-		C1CPA00A2FD0006000B26789 /* SubscriptionGatewayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayView.swift; sourceTree = "<group>"; };
-		C1CPA0182FD000D000B26789 /* SubscriptionGatewayComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayComponents.swift; sourceTree = "<group>"; };
-		C1CPA01A2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayOverviewView.swift; sourceTree = "<group>"; };
 		DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayTrafficView.swift; sourceTree = "<group>"; };
-		C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayAccountsView.swift; sourceTree = "<group>"; };
-		C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountListModels.swift; sourceTree = "<group>"; };
-		C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccountRow.swift; sourceTree = "<group>"; };
 		C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayStreamTestSheet.swift; sourceTree = "<group>"; };
 		A15ED0422FD0027000B26789 /* HarnessManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessManagementView.swift; sourceTree = "<group>"; };
 		A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyNodeRow.swift; sourceTree = "<group>"; };
@@ -433,6 +412,17 @@
 		763BB27EF783A46AC5278D08 /* StatsKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsKit.swift; sourceTree = "<group>"; };
 		692F0AB110ADE4FFBCE9156A /* AppDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDesign.swift; sourceTree = "<group>"; };
 		20606026CF473F74BE85E12A /* AppControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppControls.swift; sourceTree = "<group>"; };
+		6A9BDF2982B7775C06B2D527 /* SettingsDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDevices.swift; sourceTree = "<group>"; };
+		E183D43481F09690CC2FC5A5 /* SettingsMenuBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsMenuBar.swift; sourceTree = "<group>"; };
+		F02689A622644EB5D38F6A5F /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
+		52D4E2A97D7C804ED1190703 /* GatewayImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayImport.swift; sourceTree = "<group>"; };
+		B7DF5938B8BDF8DA4624FD98 /* GatewayAddAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAddAccount.swift; sourceTree = "<group>"; };
+		EF85AD45874A5E631071B01C /* GatewaySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewaySettings.swift; sourceTree = "<group>"; };
+		5514EE4FD1960D826AC60B5C /* GatewayAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayAccounts.swift; sourceTree = "<group>"; };
+		97C8AD93B88245511B0DCD87 /* GatewayOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayOverview.swift; sourceTree = "<group>"; };
+		C8FD2F9439C9B1C0543AD427 /* GatewayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayView.swift; sourceTree = "<group>"; };
+		6724C1CF4CCD904E31A99672 /* GatewaySupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewaySupport.swift; sourceTree = "<group>"; };
+		F6729617EB333F933167C26F /* SettingsKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsKit.swift; sourceTree = "<group>"; };
 		A15E34B07E60EF33598FE674 /* NodeReorderList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeReorderList.swift; sourceTree = "<group>"; };
 		C1CPA0442FD0028000B26789 /* GatewayChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatewayChrome.swift; sourceTree = "<group>"; };
 		C1CPA0302FD0020000B26789 /* CLIProxyUpstreamCapability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyUpstreamCapability.swift; sourceTree = "<group>"; };
@@ -441,16 +431,11 @@
 		C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyGatewayManager+SubscriptionBridge.swift"; sourceTree = "<group>"; };
 		DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CodexQuotaRouter.swift"; sourceTree = "<group>"; };
 		274AB00B8F3971943BB01125 /* AccountsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AccountsModel.swift"; sourceTree = "<group>"; };
+		F2A000F3B978C10C64400BD5 /* QuotaAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "QuotaAlerts.swift"; sourceTree = "<group>"; };
+		3F2D212F206624EA23F37BFE /* GatewayPoolModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GatewayPoolModel.swift"; sourceTree = "<group>"; };
 		DA02ABC02FD0025000B26792 /* GatewayTrafficMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GatewayTrafficMonitor.swift"; sourceTree = "<group>"; };
-				C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionGatewayClientKeysPane.swift"; sourceTree = "<group>"; };
-		C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SubscriptionGatewaySettingsRuntimePane.swift"; sourceTree = "<group>"; };
 		C1CPA0522FD0031000B26789 /* CLIProxyClientKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyClientKeyStore.swift"; sourceTree = "<group>"; };
 		C1CPA0502FD0030000B26789 /* CLIProxyClientKeyModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CLIProxyClientKeyModels.swift"; sourceTree = "<group>"; };
-		C1CPA0362FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayAddUpstreamSheet.swift; sourceTree = "<group>"; };
-		C1CPA0382FD0024000B26789 /* SubscriptionGatewayImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayImportSheet.swift; sourceTree = "<group>"; };
-		C1CPA03A2FD0025000B26789 /* SubscriptionGatewayAccountDetailSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayAccountDetailSheet.swift; sourceTree = "<group>"; };
-		C1CPA01E2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewayConnectionsView.swift; sourceTree = "<group>"; };
-		C1CPA0202FD0011000B26789 /* SubscriptionGatewaySettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionGatewaySettingsView.swift; sourceTree = "<group>"; };
 		C1CPA00C2FD0007000B26789 /* CLIProxySecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxySecretStore.swift; sourceTree = "<group>"; };
 		C1CPA00E2FD0008000B26789 /* CLIProxyConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyConfigStore.swift; sourceTree = "<group>"; };
 		C1CPA0102FD0009000B26789 /* CLIProxyRuntimeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLIProxyRuntimeController.swift; sourceTree = "<group>"; };
@@ -507,7 +492,6 @@
 		C1SP00002FB0000500B26789 /* SystemProxyDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProxyDetector.swift; sourceTree = "<group>"; };
 		C1SP00022FB0000600B26789 /* CodexNoProxyFixer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexNoProxyFixer.swift; sourceTree = "<group>"; };
 		C1SP00042FB0000700B26789 /* SystemProxyWarningBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemProxyWarningBanner.swift; sourceTree = "<group>"; };
-		C1SV00012FB0000500B26789 /* SettingsView+MenuBarPins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView+MenuBarPins.swift"; sourceTree = "<group>"; };
 		CB3625A62FC18DD31DE20CB9 /* ScienceSandbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScienceSandbox.swift; sourceTree = "<group>"; };
 		D1605CC60CDCED105310339E /* ScienceVirtualLogin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScienceVirtualLogin.swift; sourceTree = "<group>"; };
 		C0DECA000000000000000001 /* CodexResetRefreshFence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexResetRefreshFence.swift; sourceTree = "<group>"; };
@@ -539,6 +523,8 @@
 				C1CPA0402FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift */,
 				DA01ABC02FD0025000B26791 /* CodexQuotaRouter.swift */,
 				274AB00B8F3971943BB01125 /* AccountsModel.swift */,
+				F2A000F3B978C10C64400BD5 /* QuotaAlerts.swift */,
+				3F2D212F206624EA23F37BFE /* GatewayPoolModel.swift */,
 				DA02ABC02FD0025000B26792 /* GatewayTrafficMonitor.swift */,
 				A2B3C4D12F96001000A15674 /* ClaudeSettingsManager.swift */,
 				C1CX00002FB0000100B26789 /* CodexConfigManager.swift */,
@@ -694,14 +680,7 @@
 			children = (
                 C1CS00020000000000000002 /* ClaudeSubscriptionConnectionView.swift */,
                 C1CS00030000000000000002 /* ClaudeSubscriptionAccountActions.swift */,
-				C1CPA00A2FD0006000B26789 /* SubscriptionGatewayView.swift */,
-				A1F1A5C02F99008000A15674 /* GatewayRuntimeControl.swift */,
-				C1CPA0182FD000D000B26789 /* SubscriptionGatewayComponents.swift */,
-				C1CPA01A2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift */,
 				DA02ABC02FD0025000B26793 /* GatewayTrafficView.swift */,
-				C1CPA01C2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift */,
-				C1CPA0402FD0026000B26789 /* GatewayAccountListModels.swift */,
-				C1CPA0422FD0027000B26789 /* GatewayAccountRow.swift */,
 				C1CPB0422FD0027000B26789 /* GatewayStreamTestSheet.swift */,
 				A15ED0422FD0027000B26789 /* HarnessManagementView.swift */,
 				A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */,
@@ -712,15 +691,19 @@
 				763BB27EF783A46AC5278D08 /* StatsKit.swift */,
 				692F0AB110ADE4FFBCE9156A /* AppDesign.swift */,
 				20606026CF473F74BE85E12A /* AppControls.swift */,
+				6A9BDF2982B7775C06B2D527 /* SettingsDevices.swift */,
+				E183D43481F09690CC2FC5A5 /* SettingsMenuBar.swift */,
+				F02689A622644EB5D38F6A5F /* SettingsPages.swift */,
+				52D4E2A97D7C804ED1190703 /* GatewayImport.swift */,
+				B7DF5938B8BDF8DA4624FD98 /* GatewayAddAccount.swift */,
+				EF85AD45874A5E631071B01C /* GatewaySettings.swift */,
+				5514EE4FD1960D826AC60B5C /* GatewayAccounts.swift */,
+				97C8AD93B88245511B0DCD87 /* GatewayOverview.swift */,
+				C8FD2F9439C9B1C0543AD427 /* GatewayView.swift */,
+				6724C1CF4CCD904E31A99672 /* GatewaySupport.swift */,
+				F6729617EB333F933167C26F /* SettingsKit.swift */,
 				A15E34B07E60EF33598FE674 /* NodeReorderList.swift */,
 				C1CPA0442FD0028000B26789 /* GatewayChrome.swift */,
-				C1CPA0362FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift */,
-				C1CPA0382FD0024000B26789 /* SubscriptionGatewayImportSheet.swift */,
-				C1CPA03A2FD0025000B26789 /* SubscriptionGatewayAccountDetailSheet.swift */,
-				C1CPA01E2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift */,
-				C1CPA0202FD0011000B26789 /* SubscriptionGatewaySettingsView.swift */,
-				C1CPA0542FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift */,
-				C1CPA0562FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift */,
 				5EF87F052F8D0EED002FE291 /* ProxyConfigEditorView.swift */,
 				C1AA000100000000000000A1 /* JSONWebEditorAssets.swift */,
 				C1AA000200000000000000A2 /* ProxyConfigEditorView+JSONTab.swift */,
@@ -806,13 +789,6 @@
 				C1NP00082F9C000500A15674 /* ProfileExportView.swift */,
 				5EFAD7902F87B10600A15674 /* Utilities.swift */,
 				5EFAD74B2F87AC7100A15674 /* SettingsView.swift */,
-				A2B3C4ED2F96001000A15674 /* SettingsView+Cards.swift */,
-				C1SV00012FB0000500B26789 /* SettingsView+MenuBarPins.swift */,
-				5EFSSB002F99003400A15674 /* SettingsView+Sidebar.swift */,
-				A2B3C4EF2F96001000A15674 /* SettingsView+Chrome.swift */,
-				A2B3C4F12F96001000A15674 /* SettingsView+Titles.swift */,
-				A2B3C4F32F96001000A15674 /* SettingsView+QuotaPreview.swift */,
-				A2B3C4F52F96001000A15674 /* SettingsView+Remote.swift */,
 				5EFAD7582F87B00100A15674 /* WebLoginView.swift */,
 				87DC6FD8E42B87DB056A69CB /* ScienceProxyManagementView.swift */,
 			);
@@ -986,13 +962,7 @@
 				C1CPA0052FD0003000B26789 /* CLIProxyReleaseClient.swift in Sources */,
 				C1CPA0072FD0004000B26789 /* CLIProxyBinaryStore.swift in Sources */,
 				C1CPA0092FD0005000B26789 /* CLIProxyGatewayManager.swift in Sources */,
-				C1CPA00B2FD0006000B26789 /* SubscriptionGatewayView.swift in Sources */,
-				C1CPA0192FD000D000B26789 /* SubscriptionGatewayComponents.swift in Sources */,
-				C1CPA01B2FD000E000B26789 /* SubscriptionGatewayOverviewView.swift in Sources */,
 				DA02ABC12FD0025000B26793 /* GatewayTrafficView.swift in Sources */,
-				C1CPA01D2FD000F000B26789 /* SubscriptionGatewayAccountsView.swift in Sources */,
-				C1CPA0412FD0026000B26789 /* GatewayAccountListModels.swift in Sources */,
-				C1CPA0432FD0027000B26789 /* GatewayAccountRow.swift in Sources */,
 				C1CPB0432FD0027000B26789 /* GatewayStreamTestSheet.swift in Sources */,
 				A15ED0432FD0027000B26789 /* HarnessManagementView.swift in Sources */,
 				A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */,
@@ -1003,10 +973,19 @@
 				38613A98F9B8134EA19FDDAD /* StatsKit.swift in Sources */,
 				A6AD80A2AC9A6ED68FB12E16 /* AppDesign.swift in Sources */,
 				E7FDD11BE211032B49FF0435 /* AppControls.swift in Sources */,
+				E25CACBC6D40FB1109B4CDE8 /* SettingsDevices.swift in Sources */,
+				4D8B123E955E3582F177DC77 /* SettingsMenuBar.swift in Sources */,
+				790383CA66FF28C0746A5703 /* SettingsPages.swift in Sources */,
+				1C31E4C512B1FCB18E104C93 /* GatewayImport.swift in Sources */,
+				DAF485445FAADA08DB616329 /* GatewayAddAccount.swift in Sources */,
+				9D3A98AD33B6EA8FDD0DC9DD /* GatewaySettings.swift in Sources */,
+				ABE4F25B13194AAB895277D4 /* GatewayAccounts.swift in Sources */,
+				1DE4CC27470552B6C2862F59 /* GatewayOverview.swift in Sources */,
+				C745FF08911FAEEBBB565E4D /* GatewayView.swift in Sources */,
+				8F8344F8D659DFFD184031B4 /* GatewaySupport.swift in Sources */,
+				5D2B339A52456CBD8AFF6DD7 /* SettingsKit.swift in Sources */,
 				A15F34B07E60EF33598FE674 /* NodeReorderList.swift in Sources */,
 				C1CPA0452FD0028000B26789 /* GatewayChrome.swift in Sources */,
-				C1CPA01F2FD0010000B26789 /* SubscriptionGatewayConnectionsView.swift in Sources */,
-				C1CPA0212FD0011000B26789 /* SubscriptionGatewaySettingsView.swift in Sources */,
 				C1CPA00D2FD0007000B26789 /* CLIProxySecretStore.swift in Sources */,
 				C1CPA00F2FD0008000B26789 /* CLIProxyConfigStore.swift in Sources */,
 				C1CPA0112FD0009000B26789 /* CLIProxyRuntimeController.swift in Sources */,
@@ -1020,14 +999,11 @@
 				C1CPA0412FD0025000B26789 /* CLIProxyGatewayManager+SubscriptionBridge.swift in Sources */,
 				DA01ABC12FD0025000B26791 /* CodexQuotaRouter.swift in Sources */,
 				214B79D5759A17980DB3FE42 /* AccountsModel.swift in Sources */,
+				C424570F4B113E62948DB3E2 /* QuotaAlerts.swift in Sources */,
+				198D473BC2848B8527887D5B /* GatewayPoolModel.swift in Sources */,
 				DA02ABC12FD0025000B26792 /* GatewayTrafficMonitor.swift in Sources */,
 				C1CPA0512FD0030000B26789 /* CLIProxyClientKeyModels.swift in Sources */,
 				C1CPA0532FD0031000B26789 /* CLIProxyClientKeyStore.swift in Sources */,
-				C1CPA0552FD0032000B26789 /* SubscriptionGatewaySettingsRuntimePane.swift in Sources */,
-				C1CPA0572FD0033000B26789 /* SubscriptionGatewayClientKeysPane.swift in Sources */,
-				C1CPA0372FD0023000B26789 /* SubscriptionGatewayAddUpstreamSheet.swift in Sources */,
-				C1CPA0392FD0024000B26789 /* SubscriptionGatewayImportSheet.swift in Sources */,
-				C1CPA03B2FD0025000B26789 /* SubscriptionGatewayAccountDetailSheet.swift in Sources */,
 				5EFAD7732F87AFE700A15674 /* DashboardView.swift in Sources */,
 				0795CB1F323E4F853EF50B78 /* DashboardSections.swift in Sources */,
 				58DB9B7F495B94C494FBFFB4 /* DashboardResets.swift in Sources */,
@@ -1042,7 +1018,6 @@
 				5E55C000000000000000000A /* MenuBarRecentSessions.swift in Sources */,
 				5E55C0000000000000000008 /* SessionReaderView.swift in Sources */,
 				5E55C0000000000000000006 /* SessionCenterView.swift in Sources */,
-				A1F1A5C12F99008000A15674 /* GatewayRuntimeControl.swift in Sources */,
 				5EFSAA012F99004000A15674 /* SubscriptionAccountActions.swift in Sources */,
 				5EFAD7742F87AFE700A15674 /* APIService.swift in Sources */,
 				A5A0E1C12F9A001000A15674 /* QuotaShareService.swift in Sources */,
@@ -1193,13 +1168,6 @@
 				A2B3C4F12F96001000A15699 /* ProviderLoginStatusCard.swift in Sources */,
 				C1A0C0DE0000000000000001 /* ProviderConnectComponents.swift in Sources */,
 				A2B3C4DC2F96001000A15674 /* ProviderAccountEditorView+Actions.swift in Sources */,
-				A2B3C4EE2F96001000A15674 /* SettingsView+Cards.swift in Sources */,
-				C1SV00022FB0000500B26789 /* SettingsView+MenuBarPins.swift in Sources */,
-				5EFSSB012F99003400A15674 /* SettingsView+Sidebar.swift in Sources */,
-				A2B3C4F02F96001000A15674 /* SettingsView+Chrome.swift in Sources */,
-				A2B3C4F22F96001000A15674 /* SettingsView+Titles.swift in Sources */,
-				A2B3C4F42F96001000A15674 /* SettingsView+QuotaPreview.swift in Sources */,
-				A2B3C4F62F96001000A15674 /* SettingsView+Remote.swift in Sources */,
 				5EFREF012F93000100A15674 /* ProviderRefreshCoordinator.swift in Sources */,
 				C0DECB000000000000000002 /* CodexResetCreditsCoordinator.swift in Sources */,
 				C0DECB000000000000000001 /* CodexResetRefreshFence.swift in Sources */,

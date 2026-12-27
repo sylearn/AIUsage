@@ -72,20 +72,15 @@ struct OpenCodeNodeStatisticsSection: View {
         let cacheCreateTokens = (dbStats?.cacheCreateTokens ?? 0) + (global?.cacheCreateTokens ?? 0)
         let totalCost = (dbStats?.costUsd ?? 0) + (global?.costUsd ?? 0)
 
-        HStack(alignment: .top) {
-            if hasUsage {
-                ProxyLedger(requests: totalRequests, input: inputTokens, output: outputTokens,
-                            read: cacheReadTokens, write: cacheCreateTokens, cost: totalCost,
-                            successes: nil, first: nil)
-            } else {
-                Text(L("No usage yet", "暂无累计用量")).foregroundStyle(.secondary)
-                Spacer()
-            }
-            if statsStore.isLoading {
-                ProgressView().controlSize(.small)
-            } else {
-                Button { statsStore.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help(L("Refresh statistics from opencode.db", "从 opencode.db 重新读取统计"))
+        if hasUsage {
+            ProxyLedger(requests: totalRequests, input: inputTokens, output: outputTokens,
+                        read: cacheReadTokens, write: cacheCreateTokens, cost: totalCost,
+                        successes: nil, first: nil, refresh: { statsStore.refresh() }, isRefreshing: statsStore.isLoading)
+        } else {
+            HStack(spacing: AppSpace.s) {
+                Text(statsStore.isLoading ? L("Reading usage…", "正在读取用量…") : L("No usage yet", "还没有用量")).font(AppFont.body).foregroundStyle(.secondary)
+                Button { statsStore.refresh() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(AppButtonStyle(kind: .quiet, isCompact: true)).disabled(statsStore.isLoading)
+                    .help(L("Read again", "重新读取")).accessibilityLabel(L("Read again", "重新读取"))
             }
         }
     }

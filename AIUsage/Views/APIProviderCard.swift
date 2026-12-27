@@ -164,7 +164,7 @@ struct APIProviderCard: View {
     }
 
     private func targetIcon(_ target: ProxyTarget, isOn: Bool, isBlocked: Bool) -> some View {
-        ProviderIconView(target.gatewayProviderID, size: 17)
+        ProviderIconView(target.gatewayIcon, size: 17)
             .saturation(isOn ? 1 : 0)
             .opacity(isOn ? 1 : (isBlocked ? 0.16 : 0.42))
             .frame(width: 30, height: 30)

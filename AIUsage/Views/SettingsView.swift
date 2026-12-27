@@ -1,333 +1,199 @@
 import SwiftUI
-import Sparkle
-import ServiceManagement
 
-// MARK: - Settings Category
+// MARK: - 设置
+// 按要做的事分页，每页一屏左右；记不住在哪就搜索，点结果会跳过去并标出那一行。
 
-enum SettingsCategory: String, CaseIterable, Identifiable {
-    case general
-    case dataRefresh
-    case menuBar
-    case cardAppearance
-    case proxy
-    case notifications
-    case about
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case general, appearance, menuBar, refresh, proxies, devices, about
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .general: return L("General", "通用")
-        case .dataRefresh: return L("Data & Refresh", "数据与刷新")
-        case .menuBar: return L("Menu Bar", "菜单栏")
-        case .cardAppearance: return L("Card Appearance", "卡片外观")
-        case .proxy: return L("Proxy", "代理")
-        case .notifications: return L("Notifications", "通知")
-        case .about: return L("About", "关于")
+        case .general: L("General", "通用")
+        case .appearance: L("Appearance", "外观")
+        case .menuBar: L("Menu Bar", "菜单栏")
+        case .refresh: L("Refresh & Alerts", "刷新与提醒")
+        case .proxies: L("Proxies", "代理", key: "nav.group.proxies")
+        case .devices: L("Other Macs", "多台 Mac")
+        case .about: L("About", "关于")
         }
     }
 
-    var icon: String {
+    /// 搜索时整页都能匹配的说法，两种语言都能搜。
+    var words: String {
         switch self {
-        case .general: return "gearshape"
-        case .dataRefresh: return "arrow.triangle.2.circlepath"
-        case .menuBar: return "menubar.rectangle"
-        case .cardAppearance: return "rectangle.on.rectangle"
-        case .proxy: return "server.rack"
-        case .notifications: return "bell"
-        case .about: return "info.circle"
-        }
-    }
-
-    // 品牌化强调色：未选中时图标用各自的色，选中时转白底色。
-    var color: Color {
-        switch self {
-        case .general: return .gray
-        case .dataRefresh: return .blue
-        case .menuBar: return .indigo
-        case .cardAppearance: return .teal
-        case .proxy: return .orange
-        case .notifications: return .red
-        case .about: return .gray
+        case .general, .about: ""
+        case .appearance: "appearance 外观"
+        case .menuBar: "menu bar 菜单栏 状态栏"
+        case .refresh: "refresh 刷新"
+        case .proxies: "proxy 代理 节点 node"
+        case .devices: "sync 同步 另一台 设备 device"
         }
     }
 }
 
-// MARK: - Settings View
+extension EnvironmentValues {
+    /// 从搜索跳过来时要标出的那一行。
+    @Entry var settingsHighlight: String?
+}
 
 struct SettingsView: View {
-    @EnvironmentObject var appState: AppState
-    @EnvironmentObject var refreshCoordinator: ProviderRefreshCoordinator
-    @EnvironmentObject var settings: AppSettings
-    @EnvironmentObject var sparkle: SparkleController
-    @Environment(\.colorScheme) var colorScheme
-    @State var hideDockIcon = UserDefaults.standard.bool(forKey: DefaultsKey.hideDockIcon)
-    /// 关窗后保持后台运行（issue #31）。缺省 true，与隐藏 Dock 解耦。
-    @State var keepRunningInBackground = UserDefaults.standard.object(forKey: DefaultsKey.keepRunningInBackground) as? Bool ?? true
-    /// 启动后隐藏主窗口、仅驻留菜单栏（issue #30）。缺省 false。
-    @State var launchHidden = UserDefaults.standard.bool(forKey: DefaultsKey.launchHidden)
-    /// 关闭主窗口时最小化到托盘（issue #39）。缺省 false，与隐藏 Dock 解耦。
-    @State var closeToTray = UserDefaults.standard.bool(forKey: DefaultsKey.closeToTray)
-    @State var launchAtLogin: Bool = {
-        if #available(macOS 13.0, *) {
-            return SMAppService.mainApp.status == .enabled
-        }
-        return false
-    }()
-    @State var showNotifications = UserDefaults.standard.bool(forKey: DefaultsKey.showNotifications)
-    @State var lowQuotaThreshold: Double = UserDefaults.standard.double(forKey: DefaultsKey.lowQuotaThreshold)
-    @State var remoteHostInput: String = ""
-    @State var remotePortInput: String = ""
-    @State var remoteTokenInput: String = ""
-    @State var savedRemoteTokenInput: String = ""
-    @State var sharePortInput: String = ""
-    @State var isShareTokenRevealed = false
-    @State var shareAddresses: [QuotaShareService.ShareAddress] = []
-    @State var recentlyCopiedShareValue: String?
-    @ObservedObject var quotaShare = QuotaShareService.shared
-    @State var ccSwitchDirInput: String = UserDefaults.standard.string(forKey: DefaultsKey.ccSwitchConfigDirOverride) ?? ""
-    @State var isTestingRemoteConnection = false
-    @State var remoteConnectionState: RemoteConnectionState = .idle
-    @State var remoteConnectionMessage: String?
-    @AppStorage(DefaultsKey.proxyLogRetentionDays) var proxyLogRetentionDays: Int = 30
-
-    @State private var selectedCategory: SettingsCategory = .general
-
-    enum RemoteConnectionState {
-        case idle
-        case success
-        case failure
-    }
-
-    init() {
-        if _lowQuotaThreshold.wrappedValue == 0 {
-            _lowQuotaThreshold = State(initialValue: 20.0)
-        }
-    }
-
-    var repositoryURL: URL? {
-        if let raw = Bundle.main.infoDictionary?["ProjectRepositoryURL"] as? String,
-           let url = URL(string: raw) {
-            return url
-        }
-        guard let owner = gitHubOwner, let repository = gitHubRepository else { return nil }
-        return URL(string: "https://github.com/\(owner)/\(repository)")
-    }
-
-    var gitHubOwner: String? {
-        (Bundle.main.infoDictionary?["ProjectGitHubOwner"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfBlank
-    }
-
-    var gitHubRepository: String? {
-        (Bundle.main.infoDictionary?["ProjectGitHubRepository"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfBlank
-    }
+    static let maxWidth: CGFloat = 780
+    @ObservedObject private var settings = AppSettings.shared
+    @AppStorage("settings.tab") private var tab = SettingsTab.general
+    @State private var query = ""
+    @State private var highlight: String?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
-            settingsHero
-            Divider()
-            HStack(spacing: 0) {
-                settingsSidebar
-                Divider()
-                settingsContent
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(settingsBackground.ignoresSafeArea())
-        .onAppear {
-            remoteHostInput = settings.remoteHost
-            remotePortInput = "\(settings.remotePort)"
-            sharePortInput = "\(settings.shareQuotaPort)"
-            shareAddresses = QuotaShareService.shareAddresses()
-        }
-        .onChange(of: hideDockIcon) { _, newValue in
-            UserDefaults.standard.set(newValue, forKey: DefaultsKey.hideDockIcon)
-            updateDockIconVisibility(hidden: newValue)
-        }
-        .onChange(of: launchAtLogin) { _, newValue in
-            if #available(macOS 13.0, *) {
-                do {
-                    if newValue {
-                        try SMAppService.mainApp.register()
-                    } else {
-                        try SMAppService.mainApp.unregister()
-                    }
-                } catch {
-                    launchAtLogin = SMAppService.mainApp.status == .enabled
+            VStack(alignment: .leading, spacing: 14) {
+                AppPageHeader(title: L("Settings", "设置", key: "nav.settings"), status: L("Changes apply right away", "改动立即生效")) {
+                    AppSearchField(prompt: L("Search settings", "搜索设置"), text: $query).frame(width: 220)
                 }
+                AppSegmented(segments: SettingsTab.allCases.map { .init(value: $0, title: $0.title) },
+                             selection: Binding(get: { tab }, set: { tab = $0; query = ""; highlight = nil }))
             }
-        }
-        .onChange(of: showNotifications) { _, newValue in
-            UserDefaults.standard.set(newValue, forKey: DefaultsKey.showNotifications)
-        }
-        .onChange(of: lowQuotaThreshold) { _, newValue in
-            UserDefaults.standard.set(newValue, forKey: DefaultsKey.lowQuotaThreshold)
-        }
-        .onChange(of: settings.autoRefreshInterval) { _, _ in
-            settings.saveSettings()
-            refreshCoordinator.setupAutoRefresh()
-            refreshCoordinator.setupCallAnalyticsAutoSync()
-        }
-        .onChange(of: settings.claudeCodeRefreshInterval) { _, _ in
-            settings.saveSettings()
-            refreshCoordinator.setupClaudeCodeAutoRefresh()
-        }
-        .onChange(of: settings.themeMode) { _, _ in
-            settings.saveSettings()
-        }
-        .onChange(of: settings.quotaIndicatorMetric) { _, _ in
-            settings.saveSettings()
-        }
-        .onChange(of: settings.language) { _, _ in
-            settings.saveSettings()
-            refreshCoordinator.refreshAllProviders()
-        }
-    }
-
-    // MARK: - Hero
-
-    var settingsHero: some View {
-        HStack(spacing: 14) {
-            if let icon = NSImage(named: "AppIcon") {
-                Image(nsImage: icon)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .shadow(color: Color.accentColor.opacity(0.2), radius: 8, y: 3)
+            .frame(maxWidth: Self.maxWidth)
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
+            .frame(maxWidth: .infinity)
+            if let text = query.trimmingCharacters(in: .whitespaces).nilIfBlank {
+                SettingsResults(query: text) { entry in
+                    query = ""
+                    tab = entry.tab
+                    highlight = entry.title
+                }
             } else {
-                Image(systemName: "chart.bar.fill")
-                    .font(.system(size: 24))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 48, height: 48)
+                page
             }
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("AIUsage")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
-
-                Text(L("Your AI workspace", "你的 AI 工作台"))
-                    .font(.caption)
-                    .foregroundStyle(AppContent.secondary(colorScheme))
-            }
-
-            Spacer()
-
-            // 「检查更新」入口统一收敛到「软件更新」设置卡片（含自动更新开关），此处只留版本标签。
-            Label(L("Version", "版本") + " " + appVersion, systemImage: "tag")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(AppContent.secondary(colorScheme))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(AppSurface.chip(colorScheme)))
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .background(AppSurface.toolbar(colorScheme))
+        .appPageBackground(scheme)
+        // 语言、货币改变时整页重建，标题才会一起换。
+        .id(settings.language)
     }
 
-    // MARK: - Sidebar
-
-    var settingsSidebar: some View {
-        ScrollView {
-            VStack(spacing: 2) {
-                ForEach(SettingsCategory.allCases) { category in
-                    settingsCategoryRow(category)
+    private var page: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    switch tab {
+                    case .general: GeneralSettings()
+                    case .appearance: AppearanceSettings()
+                    case .menuBar: MenuBarSettings()
+                    case .refresh: RefreshSettings()
+                    case .proxies: ProxySettingsPage()
+                    case .devices: DeviceSettings()
+                    case .about: AboutSettings()
+                    }
                 }
+                .environment(\.settingsHighlight, highlight)
+                .frame(maxWidth: Self.maxWidth)
+                .padding(.horizontal, 20).padding(.bottom, 28)
+                .frame(maxWidth: .infinity)
             }
-            .padding(10)
-        }
-        .frame(width: 180)
-        .background(AppSurface.sidebar(colorScheme))
-    }
-
-    private func settingsCategoryRow(_ category: SettingsCategory) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                selectedCategory = category
+            .id(tab)
+            .task(id: highlight) {
+                guard let target = highlight else { return }
+                try? await Task.sleep(for: .milliseconds(80))
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                try? await Task.sleep(for: .seconds(1.8))
+                withAnimation(.easeOut(duration: 0.4)) { highlight = nil }
             }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: category.icon)
-                    .font(.system(size: 13))
-                    .foregroundStyle(selectedCategory == category ? .white : category.color)
-                    .frame(width: 20)
-
-                Text(category.title)
-                    .font(.system(size: 13, weight: selectedCategory == category ? .semibold : .regular))
-                    .foregroundStyle(selectedCategory == category ? .white : AppContent.primary(colorScheme))
-
-                Spacer()
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(selectedCategory == category ? AppAccent.control(colorScheme) : Color.clear)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Content Router
-
-    @ViewBuilder
-    var settingsContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                switch selectedCategory {
-                case .general:
-                    generalSection
-                case .dataRefresh:
-                    dataRefreshSection
-                case .menuBar:
-                    menuBarSection
-                case .cardAppearance:
-                    cardAppearanceSection
-                case .proxy:
-                    proxySection
-                case .notifications:
-                    notificationsSection
-                case .about:
-                    aboutSection
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: 800, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-    }
-
-    // MARK: - Background
-
-    var settingsBackground: some View {
-        LinearGradient(
-            colors: [
-                AppSurface.page(colorScheme),
-                AppSurface.selection(colorScheme).opacity(colorScheme == .dark ? 0.18 : 0.42),
-                AppSurface.page(colorScheme)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    func updateDockIconVisibility(hidden: Bool) {
-        if hidden {
-            NSApp.setActivationPolicy(.accessory)
-        } else {
-            NSApp.setActivationPolicy(.regular)
         }
     }
 }
 
-#Preview {
-    SettingsView()
-        .environmentObject(AppState.shared)
-        .environmentObject(AppSettings.shared)
+// MARK: - Search
+
+/// 可以搜到的设置。标题要和页面里那一行的标题一致，跳过去才找得到。
+struct SettingsEntry: Identifiable {
+    let tab: SettingsTab
+    let title: String
+    /// 用户可能会搜的其他说法。
+    var words = ""
+    var id: String { title }
+
+    static var all: [SettingsEntry] {
+        [
+            .init(tab: .general, title: L("Language", "语言"), words: "english 中文 chinese"),
+            .init(tab: .general, title: L("Privacy mode", "隐私模式"), words: "匿名 hide anonymous"),
+            .init(tab: .general, title: L("Open at login", "登录时打开"), words: "开机启动 launch startup 自启"),
+            .init(tab: .general, title: L("Start without a window", "启动时不显示窗口"), words: "静默 隐藏 hidden silent"),
+            .init(tab: .general, title: L("Show in the Dock", "在程序坞显示"), words: "dock 图标 icon"),
+            .init(tab: .general, title: L("When the window closes", "关闭窗口后"), words: "托盘 后台 退出 tray background quit"),
+            .init(tab: .appearance, title: L("Theme", "主题"), words: "深色 浅色 dark light 外观"),
+            .init(tab: .appearance, title: L("Quota bars show", "余量条显示"), words: "剩余 已用 remaining used 卡片"),
+            .init(tab: .appearance, title: L("Currency", "货币"), words: "美元 人民币 usd cny 费用"),
+            .init(tab: .appearance, title: L("Exchange rate", "汇率"), words: "usd cny"),
+            .init(tab: .appearance, title: L("Pages in the sidebar", "侧边栏里的页面"), words: "隐藏 显示 sidebar hide"),
+            .init(tab: .appearance, title: L("Leave hidden clients out of statistics", "隐藏的客户端不计入统计"), words: "用量 调用 usage"),
+            .init(tab: .menuBar, title: L("Show", "显示什么"), words: "额度 费用 指标 quota cost"),
+            .init(tab: .menuBar, title: L("Style", "样式"), words: "图标 数值 icon value"),
+            .init(tab: .menuBar, title: L("Output speed", "输出速度"), words: "tok/s 速率"),
+            .init(tab: .menuBar, title: L("Which accounts", "哪些账号"), words: "固定 pin 正在用 最低"),
+            .init(tab: .menuBar, title: L("Which spending", "哪些费用"), words: "费用来源 cost tokens 今日 本月"),
+            .init(tab: .refresh, title: L("Subscription quotas", "订阅额度"), words: "刷新 间隔 interval"),
+            .init(tab: .refresh, title: L("Usage on this Mac", "本机用量"), words: "刷新 间隔 token 统计"),
+            .init(tab: .refresh, title: L("Do less in the background", "后台少占资源"), words: "cpu 省电 battery"),
+            .init(tab: .refresh, title: L("When a quota runs low", "额度不足时"), words: "通知 提醒 notification alert 低额度"),
+            .init(tab: .refresh, title: L("When a day's spending is high", "当天费用超出时"), words: "通知 提醒 消费 预算 budget"),
+            .init(tab: .proxies, title: L("Bring proxies back at launch", "启动时恢复代理"), words: "自动 restore 节点"),
+            .init(tab: .proxies, title: L("Keep models and prices up to date", "自动更新模型和价格"), words: "同步 sync models.dev"),
+            .init(tab: .proxies, title: L("Keep request records for", "请求记录保留"), words: "日志 log 天"),
+            .init(tab: .proxies, title: L("cc-switch folder", "cc-switch 目录"), words: "导入 import database"),
+            .init(tab: .devices, title: L("Quotas come from", "额度来自"), words: "远程 本地 后端 remote local backend tailscale"),
+            .init(tab: .devices, title: L("Share this Mac's quotas", "共享这台 Mac 的额度"), words: "其他设备 tailscale 局域网 令牌 token port 端口"),
+            .init(tab: .about, title: L("Check for updates automatically", "自动检查更新"), words: "版本 version sparkle"),
+            .init(tab: .about, title: L("Show the partner card", "显示合作伙伴卡片"), words: "赞助 sponsor")
+        ]
+    }
+
+    static func search(_ query: String) -> [SettingsEntry] {
+        let terms = query.lowercased().split(separator: " ")
+        return all.filter { entry in
+            let text = "\(entry.title) \(entry.words) \(entry.tab.title) \(entry.tab.words)".lowercased()
+            return terms.allSatisfy { text.contains($0) }
+        }
+    }
+}
+
+private struct SettingsResults: View {
+    let query: String
+    let open: (SettingsEntry) -> Void
+
+    var body: some View {
+        let results = SettingsEntry.search(query)
+        ScrollView {
+            Group {
+                if results.isEmpty {
+                    PanelPlaceholder(icon: "magnifyingglass", title: L("No setting matches", "没有找到相关设置"),
+                                     message: L("Settings for a single client are on that client's page.", "单个客户端的设置在它自己的页面里。"))
+                } else {
+                    VStack(spacing: 0) { ForEach(results) { entry in Row(entry: entry) { open(entry) } } }
+                        .padding(.bottom, -1).clipShape(RoundedRectangle(cornerRadius: AppRadius.panel, style: .continuous)).appPanel()
+                }
+            }
+            .frame(maxWidth: SettingsView.maxWidth).padding(.horizontal, 20).padding(.bottom, 28).frame(maxWidth: .infinity)
+        }
+    }
+
+    private struct Row: View {
+        let entry: SettingsEntry
+        let action: () -> Void
+        @State private var hovered = false
+
+        var body: some View {
+            Button(action: action) {
+                SettingsRow(entry.title) {
+                    HStack(spacing: AppSpace.s) {
+                        Text(entry.tab.title).font(AppFont.note).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                .background(Color.primary.opacity(hovered ? 0.035 : 0)).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).onHover { hovered = $0 }
+        }
+    }
 }

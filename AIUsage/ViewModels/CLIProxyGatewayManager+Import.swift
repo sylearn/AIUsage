@@ -10,7 +10,7 @@ import Foundation
 extension CLIProxyGatewayManager {
     /// Reads the selected files, recognizes them locally, gathers existing CPA
     /// state, and publishes a preview session. Nothing is uploaded yet.
-    func prepareAuthImport(from urls: [URL], mode: CLIProxyAuthImportSession.Mode) async {
+    func prepareAuthImport(from urls: [URL]) async {
         guard !isImportingAuthFiles, let client = managementClient() else { return }
         isImportingAuthFiles = true
         lastError = nil
@@ -86,7 +86,7 @@ extension CLIProxyGatewayManager {
                 action: .blocked(reason: failure.message)
             ))
         }
-        authImportSession = CLIProxyAuthImportSession(mode: mode, phase: .preview, items: items)
+        authImportSession = CLIProxyAuthImportSession(phase: .preview, items: items)
     }
 
     func setImportConflictChoice(itemID: String, choice: CLIProxyAuthImportConflictChoice) {

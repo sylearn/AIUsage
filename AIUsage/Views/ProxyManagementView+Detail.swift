@@ -46,17 +46,12 @@ extension ProxyManagementView {
         let familyLabel = family.isCodex ? "Codex" : "Claude"
         let logs = viewModel.allLogs(nodeFilter: config.id, modelFilter: nil)
         let rows = logs.suffix(500).reversed().map { $0.traffic(route: config.name, fallbackClient: familyLabel) }
-        return VStack(spacing: 10) {
+        return VStack(spacing: 14) {
             ProxyLedger(requests: stats.totalRequests, input: stats.totalTokensInput, output: stats.totalTokensOutput,
                         read: stats.totalTokensCacheRead, write: stats.totalTokensCacheCreation,
                         cost: stats.estimatedCostUSD, successes: stats.successfulRequests,
                         first: stats.firstTokenSamples > 0 ? stats.averageFirstTokenTime : nil)
             if !rows.isEmpty {
-                HStack {
-                    Text(L("Request analysis", "请求分析")).font(.headline)
-                    Spacer()
-                    Text(L("Last \(rows.count) requests", "最近 \(rows.count) 次请求")).font(.caption).foregroundStyle(.secondary)
-                }.padding(.horizontal, 6)
                 ProxyTrafficBoard(records: rows, clear: { viewModel.clearLogs(for: config.id) })
             }
         }

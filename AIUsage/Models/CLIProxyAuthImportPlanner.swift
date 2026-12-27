@@ -438,13 +438,6 @@ nonisolated struct CLIProxyAuthImportSession: Equatable, Sendable {
         case completed
     }
 
-    enum Mode: Equatable, Sendable {
-        /// Any CPA-compatible auth JSON (advanced migration).
-        case general
-        /// Dedicated Codex auth.json conversion entry.
-        case codexAuthJSON
-    }
-
     struct Item: Identifiable, Equatable, Sendable {
         let id: String
         let fileName: String
@@ -454,7 +447,6 @@ nonisolated struct CLIProxyAuthImportSession: Equatable, Sendable {
         var outcome: CLIProxyAuthImportItemOutcome?
     }
 
-    let mode: Mode
     var phase: Phase
     var items: [Item]
 

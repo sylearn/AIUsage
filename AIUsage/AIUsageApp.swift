@@ -1,7 +1,6 @@
 import SwiftUI
 import Combine
 import Sparkle
-import UserNotifications
 import AppKit
 import os
 import QuotaBackend
@@ -238,7 +237,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         setupMenuBar()
-        requestNotificationPermission()
+        QuotaAlerts.shared.start()
 
         // 触发 OpenCode 节点 store 初始化：激活中的代理模式节点需要在启动时
         // 恢复本地透传进程（opencode.json 指向本地端口，进程不在则 OpenCode 请求失败）。
@@ -312,18 +311,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard !flag else { return true }
         AppState.shared.presentMainWindow(section: AppState.shared.selectedSection)
         return true
-    }
-
-    func requestNotificationPermission() {
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            guard settings.authorizationStatus == .notDetermined else { return }
-            center.requestAuthorization(options: [.alert, .sound]) { _, error in
-                if let error {
-                    appDelegateLog.error("Notification permission error: \(error.localizedDescription, privacy: .public)")
-                }
-            }
-        }
     }
 
     func setupMenuBar() {

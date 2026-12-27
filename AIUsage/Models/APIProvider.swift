@@ -122,8 +122,8 @@ enum ProxyTarget: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Codex / Claude / OpenCode 本地代理。CPA 接入页只用这三项。
-    static var localProxyTargets: [ProxyTarget] { [.codex, .claude, .openCode] }
+    /// 能用 CPA 网关的客户端。
+    static var localProxyTargets: [ProxyTarget] { [.codex, .claude, .openCode, .harness] }
 
     var displayName: String {
         switch self {
