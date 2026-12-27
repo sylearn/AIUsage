@@ -71,7 +71,7 @@ struct AppearanceSettings: View {
             SettingsRow(L("Theme", "主题")) {
                 AppSegmented(segments: [.init(value: "system", title: L("Automatic", "跟随系统")), .init(value: "light", title: L("Light", "浅色")), .init(value: "dark", title: L("Dark", "深色"))], selection: $settings.themeMode)
             }
-            SettingsRow(L("Quota bars show", "余量条显示"), note: L("The line marks time. The bar changes color when it may not last.", "竖线是时间。可能撑不到恢复时，条会变色。")) {
+            SettingsRow(L("Quota bars show", "余量条显示"), note: L("The line marks time. Yellow and red mean it may not last, or little is left.", "竖线是时间。可能撑不到恢复，或剩得不多时，会变黄、变红。")) {
                 AppSegmented(segments: [.init(value: CardQuotaIndicatorMetric.remaining, title: L("What's left", "剩余")), .init(value: .used, title: L("What's used", "已用"))], selection: $settings.quotaIndicatorMetric)
             }
             SettingsBlock { MeterSamples(showsUsed: settings.quotaIndicatorMetric == .used) }

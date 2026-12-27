@@ -157,7 +157,7 @@ struct ChartTooltip: View {
                     Circle().fill(row.color).frame(width: 7, height: 7)
                     Text(row.name).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(row.value).font(AppFont.number(12))
+                    Text(row.value).font(AppFont.number(12)).foregroundStyle(ChartTint.text(row.color))
                 }
             }
         }
@@ -201,6 +201,9 @@ extension StatsDataAdapter.SourceFamily {
         case .antigravity: ChartTint.antigravity
         }
     }
+
+    /// 同一品牌色的文字版。
+    var textTint: Color { self == .all ? .primary : ChartTint.text(tint) }
 }
 
 /// 把按天的用量变成图表数据。

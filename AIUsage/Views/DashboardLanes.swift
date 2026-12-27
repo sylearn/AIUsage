@@ -91,18 +91,18 @@ struct DashboardLanes: View {
     }
 
     private func headline(_ lane: Lane, pace: QuotaPace?) -> some View {
-        let (value, unit): (String, String) = if let pace, let window = lane.account?.tightest {
+        let (value, unit, tint): (String, String, Color) = if let pace, let window = lane.account?.tightest {
             (showsUsed ? "\(Int((100 - pace.remaining).rounded()))%" : PaceText.percent(pace),
-             showsUsed ? L("used · \(window.label)", "\(window.label)已用") : L("left · \(window.label)", "\(window.label)剩余"))
+             showsUsed ? L("used · \(window.label)", "\(window.label)已用") : L("left · \(window.label)", "\(window.label)剩余"), pace.tone.textColor)
         } else if let amount = amount(lane) {
-            (NodeBalancePresentation.money(amount), amount.scope == .account ? L("balance", "账号余额") : L("key limit left", "Key 限额剩余"))
+            (NodeBalancePresentation.money(amount), amount.scope == .account ? L("balance", "账号余额") : L("key limit left", "Key 限额剩余"), .primary)
         } else if let today = today(lane.client) {
-            (formatCurrencyCompact(today.cost), L("today", "今天"))
+            (formatCurrencyCompact(today.cost), L("today", "今天"), StatsDataAdapter.SourceFamily(rawValue: lane.client.rawValue)?.textTint ?? .primary)
         } else {
-            ("—", "")
+            ("—", "", .primary)
         }
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(value).font(AppFont.figure).foregroundStyle(pace?.level.textColor ?? .primary).lineLimit(1).minimumScaleFactor(0.6)
+            Text(value).font(AppFont.figure).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.6)
             Text(unit).font(AppFont.note).foregroundStyle(.secondary).lineLimit(1)
         }
     }

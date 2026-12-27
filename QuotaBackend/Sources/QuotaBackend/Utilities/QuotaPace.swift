@@ -45,8 +45,12 @@ public struct QuotaPace: Equatable, Sendable {
         level = share >= 0.92 ? .enough : share >= 0.5 ? .fast : .short
     }
 
+    /// 界面用的颜色：除了会提前用完，剩得不多时也变色，即使马上就恢复。
+    /// 提醒、排序和文字说明仍然只看 `level`。
+    public var tone: Level { max(level, Self.level(remaining: remaining)) }
+
     /// 没有时间信息时沿用原来的阈值，与后端 resolveStatus 一致。
-    static func level(remaining: Double) -> Level { remaining <= 12 ? .short : remaining <= 30 ? .fast : .enough }
+    public static func level(remaining: Double) -> Level { remaining <= 12 ? .short : remaining <= 30 ? .fast : .enough }
 
     /// 从后端的窗口名取时长。名称是英文原文，必须在本地化之前调用；旧版主机共享来的数据也适用。
     public static func duration(windowLabel label: String) -> TimeInterval? {

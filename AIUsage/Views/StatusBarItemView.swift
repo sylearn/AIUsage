@@ -62,7 +62,8 @@ private struct StatusBarMetrics {
                     id: entry.id,
                     providerId: group.providerId,
                     kind: .quota(quota, stale: appState.refreshCoordinator.isQuotaStale(provider),
-                                 level: AccountsModel.level(of: provider, observedAt: appState.refreshCoordinator.accountRefreshDate(for: provider))),
+                                 level: max(AccountsModel.level(of: provider, observedAt: appState.refreshCoordinator.accountRefreshDate(for: provider)),
+                                            QuotaPace.level(remaining: quota))),
                     icon: nil
                 ))
             }
@@ -262,7 +263,7 @@ struct StatusBarItemView: View, Equatable {
             if displayMode != .iconOnly {
                 Text(item.kind.text)
                     .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(item.kind.color)
+                    .foregroundStyle(item.color)
             }
         }
     }
@@ -297,12 +298,14 @@ private struct StatusBarMetricItem: Equatable {
             }
         }
 
-        var color: Color {
-            switch self {
-            // 平时和系统图标一个颜色，只有用得太快时才变色。
-            case .quota(_, let stale, let level): return stale ? .secondary : level.textColor
-            case .cost, .tokens, .speed: return .primary
-            }
+    }
+
+    /// 百分比和余量条同色，金额用所属客户端的颜色。
+    var color: Color {
+        switch kind {
+        case .quota(_, let stale, let level): stale ? .secondary : level == .enough ? AppSignal.good : level.textColor
+        case .cost, .tokens: StatsDataAdapter.SourceFamily(costSource: providerId)?.textTint ?? .primary
+        case .speed: .primary
         }
     }
 }

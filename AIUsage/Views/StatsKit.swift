@@ -127,7 +127,7 @@ struct ChartLegend: View {
                 HStack(spacing: 6) {
                     Circle().fill(item.color).frame(width: 7, height: 7)
                     Text(item.name).foregroundStyle(.secondary)
-                    if let value = item.value { Text(value).font(AppFont.number(12)) }
+                    if let value = item.value { Text(value).font(AppFont.number(12)).foregroundStyle(ChartTint.text(item.color)) }
                 }
                 .fixedSize()
             }

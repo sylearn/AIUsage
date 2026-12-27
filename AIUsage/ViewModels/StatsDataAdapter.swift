@@ -14,17 +14,21 @@ nonisolated enum StatsDataAdapter {
         case all, codex, claude, opencode, harness, pi, openclaw, hermes, antigravity
 
         func matches(_ provider: ProviderData) -> Bool {
+            self == .all || provider.baseProviderId == costSource
+        }
+
+        /// 本地账本的来源编号；「综合」没有。
+        var costSource: String? {
             switch self {
-            case .all:         return true
-            case .claude:      return provider.baseProviderId == "claude"
-            case .codex:       return provider.baseProviderId == "codex-cost"
-            case .opencode:    return provider.baseProviderId == "opencode"
-            case .harness:     return provider.baseProviderId == "harness-cost"
-            case .pi:          return provider.baseProviderId == "pi-cost"
-            case .openclaw:    return provider.baseProviderId == "openclaw-cost"
-            case .hermes:      return provider.baseProviderId == "hermes-cost"
-            case .antigravity: return provider.baseProviderId == "antigravity-cost"
+            case .all: nil
+            case .claude, .opencode: rawValue
+            default: "\(rawValue)-cost"
             }
+        }
+
+        init?(costSource: String) {
+            guard let family = Self.ledgerFamilies.first(where: { $0.costSource == costSource }) else { return nil }
+            self = family
         }
 
         /// 本地账本家族（不含「综合」），顺序与侧栏一致。

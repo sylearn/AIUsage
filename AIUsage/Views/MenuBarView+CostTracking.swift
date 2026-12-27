@@ -15,6 +15,7 @@ struct MenuBarCostSection: View {
         let title: String
         let icon: String
         let summary: CostSummary
+        var tint: Color { StatsDataAdapter.SourceFamily(costSource: id)?.textTint ?? .primary }
     }
 
     private static let sources = [("codex-cost", "Codex", "codex"), ("claude", "Claude", "claude"),
@@ -61,8 +62,8 @@ struct MenuBarCostSection: View {
                 GridRow {
                     HStack(spacing: 7) { ProviderIconView(row.icon, size: 14); Text(row.title).font(AppFont.note).lineLimit(1) }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(formatCurrencyCompact(row.summary.today?.usd ?? 0)).font(AppFont.number(12))
-                    Text(formatCurrencyCompact(row.summary.month?.usd ?? 0)).font(AppFont.number(12))
+                    Text(formatCurrencyCompact(row.summary.today?.usd ?? 0)).font(AppFont.number(12)).foregroundStyle(row.tint)
+                    Text(formatCurrencyCompact(row.summary.month?.usd ?? 0)).font(AppFont.number(12)).foregroundStyle(row.tint)
                     Text(row.summary.month?.tokens.flatMap { $0 > 0 ? formatCompactNumber(Double($0)) : nil } ?? "—")
                         .font(AppFont.number(12, weight: .medium)).foregroundStyle(.secondary)
                 }

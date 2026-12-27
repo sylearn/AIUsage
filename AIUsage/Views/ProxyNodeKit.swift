@@ -39,6 +39,19 @@ enum ChartTint {
     static let openClaw = ProxyTint.dynamic(light: (0.639, 0.078, 0.184), dark: (0.788, 0.188, 0.310))
     static let hermes = ProxyTint.dynamic(light: (0.671, 0.514, 0.063), dark: (0.741, 0.604, 0.141))
     static let antigravity = ProxyTint.dynamic(light: (0.722, 0.278, 0.561), dark: (0.824, 0.404, 0.659))
+
+    /// 当文字用时加深（浅色）或提亮（深色），八种颜色在卡片上的对比度都不低于 4.5。
+    static func text(_ color: Color) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            var result = NSColor(color)
+            appearance.performAsCurrentDrawingAppearance {
+                let base = NSColor(color).usingColorSpace(.sRGB) ?? result
+                result = base.blended(withFraction: isDark ? 0.3 : 0.2, of: isDark ? .white : .black) ?? base
+            }
+            return result
+        })
+    }
 }
 
 // MARK: - Page Scaffold

@@ -63,6 +63,18 @@ final class QuotaPaceTests: XCTestCase {
         XCTAssertNil(result.timeRemaining)
     }
 
+    /// 颜色在剩得不多时也要变，哪怕马上就恢复；提醒和排序不受影响。
+    func testToneAlsoWarnsWhenLittleIsLeft() {
+        let now = Date(timeIntervalSince1970: 0)
+        func pace(_ remaining: Double) -> QuotaPace {
+            QuotaPace(remaining: remaining, resetAt: now.addingTimeInterval(300), duration: 5 * 3_600, now: now)
+        }
+        for (remaining, tone) in [(31.0, QuotaPace.Level.enough), (30, .fast), (13, .fast), (12, .short)] {
+            XCTAssertEqual(pace(remaining).level, .enough, "\(remaining)")
+            XCTAssertEqual(pace(remaining).tone, tone, "\(remaining)")
+        }
+    }
+
     func testBadInputStaysInRange() {
         XCTAssertEqual(pace(.nan, left: hour, of: 5 * hour).remaining, 0)
         XCTAssertEqual(pace(140, left: hour, of: 5 * hour).remaining, 100)

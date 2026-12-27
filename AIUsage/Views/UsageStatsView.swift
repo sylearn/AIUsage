@@ -306,7 +306,7 @@ private struct UsageLedger: View {
                 Text(share > 0 && share < 0.001 ? "<0.1%" : String(format: "%.1f%%", share * 100)).font(AppFont.number(12, weight: .medium)).foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
             },
             cost: Text(row.hasCost ? formatCurrency(row.cost) : "—").font(AppFont.number())
-                .foregroundStyle(row.hasCost ? .primary : .tertiary)
+                .foregroundStyle(row.hasCost ? AnyShapeStyle(row.family.textTint) : AnyShapeStyle(.tertiary))
                 .help(row.hasCost ? "" : L("Covered by a subscription, or no price is known for this model", "包含在订阅内，或没有这个模型的价格")),
             tokens: Text(formatCompactNumber(Double(row.tokens))).font(AppFont.number(13, weight: .medium)).foregroundStyle(.secondary),
             cache: Text(row.cacheHitRate.map { "\(Int(($0 * 100).rounded()))%" } ?? "—").font(AppFont.number(13, weight: .medium)).foregroundStyle(.secondary),

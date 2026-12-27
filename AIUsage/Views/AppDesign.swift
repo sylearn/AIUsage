@@ -40,6 +40,9 @@ enum AppSignal {
     static let fast = dynamic(light: 0x96590B, dark: 0xF0B049)
     static let short = dynamic(light: 0xBF3327, dark: 0xFF7B6E)
     static let good = dynamic(light: 0x1F7A45, dark: 0x6CCB8F)
+    /// 余量条够用时的绿色。
+    static let enough = dynamic(light: 0x26894F, dark: 0x4CC27A)
+    /// 不表示好坏的图形。
     static let meter = dynamic(light: 0x54627A, dark: 0xC9CDD6)
     static let track = dynamic(light: 0xDDE4ED, dark: 0x3A3B42)
 

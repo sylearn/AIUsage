@@ -7,6 +7,7 @@ extension EnvironmentValues {
 }
 
 /// 余量条：长度是剩余额度，竖线是剩余时间。条没到竖线，就是用得比时间快。
+/// 够用是绿色；会提前用完，或剩余不到 30% 是黄色；很快用完，或不到 12% 是红色。
 /// 选择显示「已用」时两者一起反过来：条超过竖线才是用得快。
 struct PaceMeter: View {
     let pace: QuotaPace
@@ -15,19 +16,30 @@ struct PaceMeter: View {
 
     var body: some View {
         Capsule().fill(AppSignal.track)
-            .overlay { Capsule().fill(pace.level.meterColor).mask { LeadingFraction(value: fraction(pace.remaining)).fill() } }
+            .overlay { Capsule().fill(pace.tone.meterColor).mask { LeadingFraction(value: fraction(pace.remaining)).fill() } }
             .overlay {
                 if let time = pace.timeRemaining {
                     TimeTick(value: fraction(time)).fill(Color.primary).padding(.vertical, -3)
                 }
             }
             .frame(height: height)
+            // 条很细，把停留范围上下各放宽一点，不影响布局。
+            .padding(.vertical, 5).help(explanation).padding(.vertical, -5)
             .accessibilityElement()
             .accessibilityLabel(L("Quota left", "剩余额度"))
             .accessibilityValue(accessibilityText)
     }
 
     private func fraction(_ remaining: Double) -> Double { (showsUsed ? 100 - remaining : remaining) / 100 }
+
+    /// 竖线的含义光看不出来，鼠标停上去时说清楚。
+    private var explanation: String {
+        guard let time = pace.timeRemaining else { return "" }
+        let (quota, left) = (Int(pace.remaining.rounded()), Int(time.rounded()))
+        return showsUsed
+            ? L("\(100 - quota)% of the quota used, \(100 - left)% of the time gone (the line)", "额度用了 \(100 - quota)%，时间过了 \(100 - left)%（竖线）")
+            : L("\(quota)% of the quota left, \(left)% of the time left (the line)", "额度剩 \(quota)%，时间剩 \(left)%（竖线）")
+    }
 
     private var accessibilityText: String {
         let quota = "\(Int(pace.remaining.rounded()))%"
@@ -44,7 +56,7 @@ struct PacePercent: View {
 
     var body: some View {
         Text("\(Int((showsUsed ? 100 - pace.remaining : pace.remaining).rounded()))%")
-            .font(font).foregroundStyle(pace.level.textColor).lineLimit(1).fixedSize()
+            .font(font).foregroundStyle(pace.tone.textColor).lineLimit(1).fixedSize()
             .accessibilityLabel(showsUsed ? L("Used", "已用") : L("Left", "剩余")).accessibilityValue(PaceText.percent(pace))
     }
 }
@@ -73,7 +85,7 @@ private struct TimeTick: Shape {
 extension QuotaPace.Level {
     var meterColor: Color {
         switch self {
-        case .enough: AppSignal.meter
+        case .enough: AppSignal.enough
         case .fast: AppSignal.fast
         case .short: AppSignal.short
         }

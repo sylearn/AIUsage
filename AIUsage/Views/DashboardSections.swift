@@ -153,7 +153,7 @@ struct DashboardUsage: View {
                     HStack(spacing: 6) {
                         Circle().fill(family.tint).frame(width: 7, height: 7)
                         Text(family.displayName).foregroundStyle(.secondary)
-                        Text(byCost ? formatCurrencyCompact(total) : formatCompactNumber(total)).font(AppFont.number(12))
+                        Text(byCost ? formatCurrencyCompact(total) : formatCompactNumber(total)).font(AppFont.number(12)).foregroundStyle(family.textTint)
                     }
                     .fixedSize()
                 }
