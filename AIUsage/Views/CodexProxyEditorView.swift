@@ -304,7 +304,7 @@ struct CodexProxyEditorView: View {
         sectionCard(title: L("Model & Pricing", "模型与定价")) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(L("Model", "模型")).font(.subheadline.weight(.semibold))
-                modelTextField(text: $profile.metadata.proxy.modelMapping.bigModel.name, placeholder: "gpt-5.5")
+                modelTextField(text: $profile.metadata.proxy.modelMapping.bigModel.name, placeholder: ProxyDefaultModels.OpenAI.big)
                 Text(L(
                     "Written as `model` in config.toml and used as the exact upstream model name. Switchable from the node card when the catalog has multiple models.",
                     "将写入 config.toml 的 `model`，并作为真实上游模型名；模型目录有多个模型时可在节点卡片上切换。"

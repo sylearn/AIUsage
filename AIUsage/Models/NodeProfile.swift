@@ -174,10 +174,10 @@ struct NodeProfile: Identifiable, Equatable {
         switch nodeType {
         case .openaiProxy:
             proxy = .defaultOpenAI
-            defaultModel = "gpt-5.5"
+            defaultModel = ProxyDefaultModels.OpenAI.middle
         case .anthropicDirect:
             proxy = .defaultAnthropic
-            defaultModel = "claude-sonnet-4-6"
+            defaultModel = ProxyDefaultModels.Anthropic.middle
         case .codexProxy:
             proxy = .defaultCodex
             defaultModel = ProxyConfiguration.ModelMapping.codexDefault.bigModel.name
@@ -340,9 +340,9 @@ struct ProxySettings: Codable, Equatable {
         ProxySettings(
             host: "127.0.0.1", port: 8080, allowLAN: false,
             upstreamBaseURL: "https://api.openai.com",
-            openAIUpstreamAPI: .chatCompletions,
+            openAIUpstreamAPI: .responses,
             upstreamAPIKey: "", expectedClientKey: "",
-            maxOutputTokens: 0, defaultModel: "gpt-5.5",
+            maxOutputTokens: 0, defaultModel: ProxyDefaultModels.OpenAI.middle,
             modelMapping: .openAIDefault,
             anthropicBaseURL: "https://api.anthropic.com",
             anthropicAPIKey: "", usePassthroughProxy: true,
@@ -357,7 +357,7 @@ struct ProxySettings: Codable, Equatable {
             upstreamBaseURL: "https://api.openai.com",
             openAIUpstreamAPI: .chatCompletions,
             upstreamAPIKey: "", expectedClientKey: "",
-            maxOutputTokens: 0, defaultModel: "claude-sonnet-4-6",
+            maxOutputTokens: 0, defaultModel: ProxyDefaultModels.Anthropic.middle,
             modelMapping: .anthropicDefault,
             anthropicBaseURL: "https://api.anthropic.com",
             anthropicAPIKey: "", usePassthroughProxy: false,

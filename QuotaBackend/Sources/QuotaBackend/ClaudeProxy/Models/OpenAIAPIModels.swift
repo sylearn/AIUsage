@@ -3,15 +3,17 @@ import Foundation
 // MARK: - OpenAI API Request Models
 
 public struct OpenAIChatCompletionRequest: Codable, Sendable {
-    public let reasoningEffort: String?
+    public internal(set) var reasoningEffort: String?
     public let model: String
     public let messages: [OpenAIChatMessage]
-    public let temperature: Double?
-    public let topP: Double?
-    public let maxTokens: Int?
+    public internal(set) var temperature: Double?
+    public internal(set) var topP: Double?
+    public internal(set) var maxTokens: Int?
+    /// OpenAI 新模型只认这个字段；与 `maxTokens` 二选一，由 `OpenAICompatibleClient` 决定。
+    public internal(set) var maxCompletionTokens: Int?
     public let stop: [String]?
-    public let stream: Bool?
-    public let streamOptions: StreamOptions?
+    public internal(set) var stream: Bool?
+    public internal(set) var streamOptions: StreamOptions?
     public let tools: [OpenAITool]?
     public let toolChoice: OpenAIToolChoice?
     public let parallelToolCalls: Bool?
@@ -29,6 +31,7 @@ public struct OpenAIChatCompletionRequest: Codable, Sendable {
         case model, messages, temperature, stop, stream, tools
         case topP = "top_p"
         case maxTokens = "max_tokens"
+        case maxCompletionTokens = "max_completion_tokens"
         case streamOptions = "stream_options"
         case toolChoice = "tool_choice"
         case parallelToolCalls = "parallel_tool_calls"

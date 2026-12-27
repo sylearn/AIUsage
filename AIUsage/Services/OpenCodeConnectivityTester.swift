@@ -37,7 +37,7 @@ enum OpenCodeConnectivityTester {
             }
         }
         request.httpBody = try? JSONSerialization.data(
-            withJSONObject: testBody(model: model, protocolType: node.protocolType)
+            withJSONObject: testBody(model: model, protocolType: node.protocolType, baseURL: node.baseURL)
         )
 
         let start = Date()
@@ -96,15 +96,17 @@ enum OpenCodeConnectivityTester {
     }
 
     /// 各协议的短文本探测请求体。
-    static func testBody(model: String, protocolType: OpenCodeProtocol) -> [String: Any] {
+    static func testBody(model: String, protocolType: OpenCodeProtocol, baseURL: String) -> [String: Any] {
         switch protocolType {
         case .openAICompatible:
-            return [
+            var body: [String: Any] = [
                 "model": model,
                 "messages": [["role": "user", "content": "ping"]],
-                "max_tokens": 8,
                 "stream": false,
             ]
+            // OpenAI 新模型拒收 max_tokens，而 8 个 token 又不够它们思考，官方接口不设上限。
+            if !OpenAIEndpoint.isOfficial(baseURL) { body["max_tokens"] = 8 }
+            return body
         case .anthropic:
             return [
                 "model": model,

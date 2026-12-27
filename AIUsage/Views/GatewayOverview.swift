@@ -1,4 +1,5 @@
 import SwiftUI
+import QuotaBackend
 
 // MARK: - 概览
 // 从左到右就是请求走的路：账号 → 网关 → 客户端。下面是手动接入要用的地址、密钥和模型名。
@@ -327,11 +328,11 @@ private struct GatewayEndpoints: View {
     private func curl(_ endpoint: Endpoint) -> String {
         switch endpoint.icon {
         case "claude":
-            "curl \(origin)/v1/messages -H \"x-api-key: $CPA_KEY\" -H \"anthropic-version: 2023-06-01\" -H \"content-type: application/json\" -d '{\"model\":\"claude-sonnet-4-6\",\"max_tokens\":256,\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'"
+            "curl \(origin)/v1/messages -H \"x-api-key: $CPA_KEY\" -H \"anthropic-version: 2023-06-01\" -H \"content-type: application/json\" -d '{\"model\":\"\(ProxyDefaultModels.Anthropic.middle)\",\"max_tokens\":256,\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'"
         case "gemini":
-            "curl \(origin)/v1beta/models/gemini-2.5-pro:generateContent -H \"x-goog-api-key: $CPA_KEY\" -H \"content-type: application/json\" -d '{\"contents\":[{\"parts\":[{\"text\":\"Hello\"}]}]}'"
+            "curl \(origin)/v1beta/models/gemini-3.8-flash:generateContent -H \"x-goog-api-key: $CPA_KEY\" -H \"content-type: application/json\" -d '{\"contents\":[{\"parts\":[{\"text\":\"Hello\"}]}]}'"
         default:
-            "curl \(origin)/v1/chat/completions -H \"authorization: Bearer $CPA_KEY\" -H \"content-type: application/json\" -d '{\"model\":\"gpt-5.4\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'"
+            "curl \(origin)/v1/chat/completions -H \"authorization: Bearer $CPA_KEY\" -H \"content-type: application/json\" -d '{\"model\":\"\(ProxyDefaultModels.OpenAI.middle)\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}'"
         }
     }
 

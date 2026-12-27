@@ -371,7 +371,7 @@ extension ProxyViewModel {
             config.defaultModel,
             config.modelMapping.middleModel.name,
             config.modelMapping.bigModel.name,
-        ].first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? "claude-sonnet-4-6"
+        ].first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ProxyDefaultModels.Anthropic.middle
 
         let body: [String: Any] = [
             "model": model,
@@ -450,7 +450,7 @@ extension ProxyViewModel {
         let model = [
             config.codexModel,
             config.defaultModel,
-        ].first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? "gpt-5-codex"
+        ].first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? ProxyDefaultModels.OpenAI.big
 
         // Codex 连通性探测请求体。
         // 注意：new-api / one-api 类中转（如 anyrouter）会校验入站是否为「合法 Codex 请求」，

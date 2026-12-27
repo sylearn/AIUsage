@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import QuotaBackend
 
 // MARK: - Node Pricing Rules
 
@@ -720,7 +721,7 @@ struct ProviderModelLibraryEditor: View {
         let hasExtra = !row.wrappedValue.model.extraParameters.isEmpty
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
-                TextField("gpt-5.5", text: row.model.name)
+                TextField(ProxyDefaultModels.OpenAI.big, text: row.model.name)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12, design: .monospaced))
                     .frame(minWidth: 0, maxWidth: .infinity)

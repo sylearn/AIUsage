@@ -26,7 +26,7 @@ struct SettingsVisualEditorView: View {
         SettingsCard(title: L("General", "通用"), icon: "gearshape") {
             SettingsStringRow(
                 label: "model",
-                hint: L("Override default model (e.g., claude-sonnet-4-6, opus)", "覆盖默认模型（如 claude-sonnet-4-6、opus）"),
+                hint: L("Override default model (e.g., claude-sonnet-5-6, opus)", "覆盖默认模型（如 claude-sonnet-5-6、opus）"),
                 settings: $settings, key: "model"
             )
             SettingsStringRow(

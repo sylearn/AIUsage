@@ -24,10 +24,11 @@ ParentWatchdog.install()
 //   Set environment variables to enable proxy:
 //     OPENAI_API_KEY=sk-xxx       (required)
 //     OPENAI_BASE_URL=https://... (optional, defaults to https://api.openai.com)
-//     OPENAI_API_MODE=chat_completions|responses (optional, defaults to chat_completions)
-//     BIG_MODEL=gpt-4o            (optional, maps to opus)
-//     MIDDLE_MODEL=gpt-4o         (optional, maps to sonnet)
-//     SMALL_MODEL=gpt-4o-mini     (optional, maps to haiku)
+//     OPENAI_API_MODE=chat_completions|responses (optional, defaults to responses on
+//                                 api.openai.com and chat_completions elsewhere)
+//     BIG_MODEL=gpt-6.3-astra     (optional, maps to opus)
+//     MIDDLE_MODEL=gpt-6.2-sol    (optional, maps to sonnet)
+//     SMALL_MODEL=gpt-6-luna      (optional, maps to haiku)
 //     ANTHROPIC_API_KEY=sk-ant-.. (optional, for client auth)
 //
 //   Then use Claude Code with:

@@ -13,6 +13,7 @@ public actor OpenAICompatibleClient {
 
     private let configuration: ClaudeProxyConfiguration
     private let session: URLSession
+    private var modelAdjustments: [String: ModelAdjustments] = [:]
 
     public init(configuration: ClaudeProxyConfiguration) {
         self.configuration = configuration
@@ -32,19 +33,13 @@ public actor OpenAICompatibleClient {
                 "sendChatCompletion requires .chatCompletions upstream; use sendResponses for .responses"
             )
         }
-        return try await sendChatCompletionViaChatCompletions(
-            request: request,
-            allowRetryWithoutMaxTokens: true
-        )
+        return try await sendChatCompletionViaChatCompletions(request: request)
     }
 
     public func sendResponses(
         request: OpenAIResponsesRequest
     ) async throws -> OpenAIResponsesResponse {
-        try await sendResponsesRequest(
-            request: request,
-            allowRetryWithoutMaxTokens: true
-        )
+        try await sendResponsesRequest(request: request)
     }
 
     // MARK: - Streaming Request
@@ -60,7 +55,6 @@ public actor OpenAICompatibleClient {
         }
         try await streamViaChatCompletions(
             request: request,
-            allowRetryWithoutMaxTokens: true,
             onEvent: onEvent
         )
     }
@@ -71,7 +65,6 @@ public actor OpenAICompatibleClient {
     ) async throws {
         try await streamResponsesRequest(
             request: request,
-            allowRetryWithoutMaxTokens: true,
             onEvent: onEvent
         )
     }
@@ -152,24 +145,94 @@ public actor OpenAICompatibleClient {
 
     // MARK: - Chat Completions
 
+    /// 有的模型不收某些参数。第一次被拒后记住，同一节点后面的请求一次就对。
+    private struct ModelAdjustments {
+        /// Chat：`max_tokens` 要换成 `max_completion_tokens`。
+        var usesMaxCompletionTokens = false
+        /// Chat：带函数工具时 `reasoning_effort` 只能是 none。
+        var disablesReasoningWithTools = false
+        /// 不收 `temperature` 和 `top_p`。
+        var dropsSampling = false
+    }
+
+    private func adjustments(for model: String) -> ModelAdjustments {
+        if let learned = modelAdjustments[model] { return learned }
+        // 只对 OpenAI 官方接口预先调整；中转可能自己做了转换，等它拒绝了再改。
+        guard OpenAIEndpoint.isOfficial(configuration.upstreamBaseURL) else { return ModelAdjustments() }
+        let name = Self.modelName(model)
+        return ModelAdjustments(
+            usesMaxCompletionTokens: true,
+            disablesReasoningWithTools: ["gpt-5.4", "gpt-5.5", "gpt-5.6", "gpt-6-luna"].contains(where: name.hasPrefix)
+        )
+    }
+
+    /// 去掉 `openai/` 之类的前缀，统一小写。
+    private static func modelName(_ model: String) -> String {
+        model.split(separator: "/").last.map { $0.lowercased() } ?? ""
+    }
+
+    /// Sol 和 Astra 从 GPT-6 起不接受 `none`，只能改用 Responses，应把上游的原话报给用户。
+    private static func requiresReasoning(_ model: String) -> Bool {
+        let name = modelName(model)
+        return name.hasPrefix("gpt-6") && (name.contains("-sol") || name.contains("-astra"))
+    }
+
+    private static func rejectsSampling(_ message: String) -> Bool {
+        (message.contains("temperature") || message.contains("top_p"))
+            && ["unsupported", "not supported", "not support"].contains(where: message.contains)
+    }
+
+    private func chatRequest(
+        _ request: OpenAIChatCompletionRequest, stream: Bool, limitsOutput: Bool
+    ) -> OpenAIChatCompletionRequest {
+        let adjustments = self.adjustments(for: request.model)
+        var result = request
+        result.stream = stream
+        result.streamOptions = stream ? .init(includeUsage: true) : nil
+        if !limitsOutput {
+            result.maxTokens = nil
+        } else if adjustments.usesMaxCompletionTokens {
+            result.maxCompletionTokens = request.maxTokens
+            result.maxTokens = nil
+        }
+        if adjustments.disablesReasoningWithTools, request.tools?.isEmpty == false {
+            result.reasoningEffort = "none"
+        }
+        if adjustments.dropsSampling {
+            result.temperature = nil
+            result.topP = nil
+        }
+        return result
+    }
+
+    /// 从上游的报错判断换一种写法能不能成功。每个分支都会改掉触发它的条件，所以不会一直重试。
+    private func canRetryChat(
+        _ sent: OpenAIChatCompletionRequest, after errorBody: String, limitsOutput: inout Bool
+    ) -> Bool {
+        guard let message = Self.errorMessage(errorBody) else { return false }
+        var adjustments = self.adjustments(for: sent.model)
+        if sent.maxTokens != nil, message.contains("max_tokens"), message.contains("max_completion_tokens") {
+            adjustments.usesMaxCompletionTokens = true
+        } else if sent.temperature != nil || sent.topP != nil, Self.rejectsSampling(message) {
+            adjustments.dropsSampling = true
+        } else if sent.tools?.isEmpty == false, sent.reasoningEffort != "none", !Self.requiresReasoning(sent.model),
+                  message.contains("reasoning_effort"), message.contains("tool") || message.contains("function") {
+            adjustments.disablesReasoningWithTools = true
+        } else if sent.maxTokens != nil || sent.maxCompletionTokens != nil, Self.rejectsOutputLimit(message) {
+            limitsOutput = false
+            return true
+        } else {
+            return false
+        }
+        modelAdjustments[sent.model] = adjustments
+        return true
+    }
+
     private func sendChatCompletionViaChatCompletions(
         request: OpenAIChatCompletionRequest,
-        allowRetryWithoutMaxTokens: Bool
+        limitsOutput: Bool = true
     ) async throws -> OpenAIChatCompletionResponse {
-        let nonStreamRequest = OpenAIChatCompletionRequest(
-            model: request.model,
-            messages: request.messages,
-            temperature: request.temperature,
-            topP: request.topP,
-            maxTokens: request.maxTokens,
-            stop: request.stop,
-            stream: false,
-            tools: request.tools,
-            toolChoice: request.toolChoice,
-            parallelToolCalls: request.parallelToolCalls,
-            promptCacheKey: request.promptCacheKey,
-            reasoningEffort: request.reasoningEffort
-        )
+        let nonStreamRequest = chatRequest(request, stream: false, limitsOutput: limitsOutput)
 
         let urlRequest = try makeJSONRequest(path: "/chat/completions", body: nonStreamRequest)
         let (data, response) = try await session.data(for: urlRequest)
@@ -192,26 +255,10 @@ public actor OpenAICompatibleClient {
         let errorBody = String(data: data, encoding: .utf8) ?? ""
         upstreamLog.warning("Upstream \(httpResponse.statusCode): \(String(errorBody.prefix(500)), privacy: .private)")
 
-        if allowRetryWithoutMaxTokens, nonStreamRequest.maxTokens != nil, shouldRetryWithoutMaxTokens(errorBody) {
-            upstreamLog.info("Retrying chat/completions without max_tokens")
-            let retryRequest = OpenAIChatCompletionRequest(
-                model: request.model,
-                messages: request.messages,
-                temperature: request.temperature,
-                topP: request.topP,
-                maxTokens: nil,
-                stop: request.stop,
-                stream: false,
-                tools: request.tools,
-                toolChoice: request.toolChoice,
-                parallelToolCalls: request.parallelToolCalls,
-                promptCacheKey: request.promptCacheKey,
-                reasoningEffort: request.reasoningEffort
-            )
-            return try await sendChatCompletionViaChatCompletions(
-                request: retryRequest,
-                allowRetryWithoutMaxTokens: false
-            )
+        var retryLimitsOutput = limitsOutput
+        if canRetryChat(nonStreamRequest, after: errorBody, limitsOutput: &retryLimitsOutput) {
+            upstreamLog.info("Retrying chat/completions with adjusted parameters")
+            return try await sendChatCompletionViaChatCompletions(request: request, limitsOutput: retryLimitsOutput)
         }
 
         throw UpstreamError.httpError(
@@ -223,24 +270,10 @@ public actor OpenAICompatibleClient {
 
     private func streamViaChatCompletions(
         request: OpenAIChatCompletionRequest,
-        allowRetryWithoutMaxTokens: Bool,
+        limitsOutput: Bool = true,
         onEvent: @escaping (OpenAIUpstreamStreamEvent) async throws -> Void
     ) async throws {
-        let streamRequest = OpenAIChatCompletionRequest(
-            model: request.model,
-            messages: request.messages,
-            temperature: request.temperature,
-            topP: request.topP,
-            maxTokens: request.maxTokens,
-            stop: request.stop,
-            stream: true,
-            streamOptions: .init(includeUsage: true),
-            tools: request.tools,
-            toolChoice: request.toolChoice,
-            parallelToolCalls: request.parallelToolCalls,
-            promptCacheKey: request.promptCacheKey,
-            reasoningEffort: request.reasoningEffort
-        )
+        let streamRequest = chatRequest(request, stream: true, limitsOutput: limitsOutput)
 
         let urlRequest = try makeJSONRequest(path: "/chat/completions", body: streamRequest)
         let (bytes, response) = try await session.bytes(for: urlRequest)
@@ -253,29 +286,11 @@ public actor OpenAICompatibleClient {
             let errorBody = try await readUTF8TextPrefix(from: bytes, maxBytes: 4096)
             upstreamLog.warning("Upstream streaming \(httpResponse.statusCode): \(String(errorBody.prefix(500)), privacy: .private)")
 
-            if allowRetryWithoutMaxTokens, streamRequest.maxTokens != nil, shouldRetryWithoutMaxTokens(errorBody) {
-                upstreamLog.info("Retrying streaming chat/completions without max_tokens")
-                let retryRequest = OpenAIChatCompletionRequest(
-                    model: request.model,
-                    messages: request.messages,
-                    temperature: request.temperature,
-                    topP: request.topP,
-                    maxTokens: nil,
-                    stop: request.stop,
-                    stream: true,
-                    streamOptions: .init(includeUsage: true),
-                    tools: request.tools,
-                    toolChoice: request.toolChoice,
-                    parallelToolCalls: request.parallelToolCalls,
-                    promptCacheKey: request.promptCacheKey,
-                    reasoningEffort: request.reasoningEffort
-                )
-                try await streamViaChatCompletions(
-                    request: retryRequest,
-                    allowRetryWithoutMaxTokens: false,
-                    onEvent: onEvent
-                )
-                return
+            var retryLimitsOutput = limitsOutput
+            if canRetryChat(streamRequest, after: errorBody, limitsOutput: &retryLimitsOutput) {
+                upstreamLog.info("Retrying streaming chat/completions with adjusted parameters")
+                return try await streamViaChatCompletions(
+                    request: request, limitsOutput: retryLimitsOutput, onEvent: onEvent)
             }
 
             throw UpstreamError.httpError(
@@ -345,11 +360,39 @@ public actor OpenAICompatibleClient {
 
     // MARK: - Responses API
 
+    private func responsesRequest(
+        _ request: OpenAIResponsesRequest, limitsOutput: Bool
+    ) -> OpenAIResponsesRequest {
+        var result = request
+        if !limitsOutput { result.maxOutputTokens = nil }
+        if adjustments(for: request.model).dropsSampling {
+            result.temperature = nil
+            result.topP = nil
+        }
+        return result
+    }
+
+    private func canRetryResponses(
+        _ sent: OpenAIResponsesRequest, after errorBody: String, limitsOutput: inout Bool
+    ) -> Bool {
+        guard let message = Self.errorMessage(errorBody) else { return false }
+        if sent.temperature != nil || sent.topP != nil, Self.rejectsSampling(message) {
+            var adjustments = self.adjustments(for: sent.model)
+            adjustments.dropsSampling = true
+            modelAdjustments[sent.model] = adjustments
+            return true
+        }
+        guard sent.maxOutputTokens != nil, Self.rejectsOutputLimit(message) else { return false }
+        limitsOutput = false
+        return true
+    }
+
     private func sendResponsesRequest(
         request: OpenAIResponsesRequest,
-        allowRetryWithoutMaxTokens: Bool
+        limitsOutput: Bool = true
     ) async throws -> OpenAIResponsesResponse {
-        let urlRequest = try makeJSONRequest(path: "/responses", body: request)
+        let sentRequest = responsesRequest(request, limitsOutput: limitsOutput)
+        let urlRequest = try makeJSONRequest(path: "/responses", body: sentRequest)
         let (data, response) = try await session.data(for: urlRequest)
 
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -363,25 +406,10 @@ public actor OpenAICompatibleClient {
         let errorBody = String(data: data, encoding: .utf8) ?? ""
         upstreamLog.warning("Upstream \(httpResponse.statusCode): \(String(errorBody.prefix(500)), privacy: .private)")
 
-        if allowRetryWithoutMaxTokens, request.maxOutputTokens != nil, shouldRetryWithoutMaxTokens(errorBody) {
-            upstreamLog.info("Retrying responses without max_output_tokens")
-            let retryRequest = OpenAIResponsesRequest(
-                model: request.model,
-                input: request.input,
-                temperature: request.temperature,
-                topP: request.topP,
-                maxOutputTokens: nil,
-                stream: request.stream,
-                store: request.store,
-                tools: request.tools,
-                toolChoice: request.toolChoice,
-                parallelToolCalls: request.parallelToolCalls,
-                reasoning: request.reasoning
-            )
-            return try await sendResponsesRequest(
-                request: retryRequest,
-                allowRetryWithoutMaxTokens: false
-            )
+        var retryLimitsOutput = limitsOutput
+        if canRetryResponses(sentRequest, after: errorBody, limitsOutput: &retryLimitsOutput) {
+            upstreamLog.info("Retrying responses with adjusted parameters")
+            return try await sendResponsesRequest(request: request, limitsOutput: retryLimitsOutput)
         }
 
         throw UpstreamError.httpError(
@@ -393,10 +421,11 @@ public actor OpenAICompatibleClient {
 
     private func streamResponsesRequest(
         request: OpenAIResponsesRequest,
-        allowRetryWithoutMaxTokens: Bool,
+        limitsOutput: Bool = true,
         onEvent: @escaping (OpenAIUpstreamStreamEvent) async throws -> Void
     ) async throws {
-        let urlRequest = try makeJSONRequest(path: "/responses", body: request)
+        let sentRequest = responsesRequest(request, limitsOutput: limitsOutput)
+        let urlRequest = try makeJSONRequest(path: "/responses", body: sentRequest)
         let (bytes, response) = try await session.bytes(for: urlRequest)
 
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -407,27 +436,11 @@ public actor OpenAICompatibleClient {
             let errorBody = try await readUTF8TextPrefix(from: bytes, maxBytes: 4096)
             upstreamLog.warning("Upstream streaming \(httpResponse.statusCode): \(String(errorBody.prefix(500)), privacy: .private)")
 
-            if allowRetryWithoutMaxTokens, request.maxOutputTokens != nil, shouldRetryWithoutMaxTokens(errorBody) {
-                upstreamLog.info("Retrying streaming responses without max_output_tokens")
-                let retryRequest = OpenAIResponsesRequest(
-                    model: request.model,
-                    input: request.input,
-                    temperature: request.temperature,
-                    topP: request.topP,
-                    maxOutputTokens: nil,
-                    stream: request.stream,
-                    store: request.store,
-                    tools: request.tools,
-                    toolChoice: request.toolChoice,
-                    parallelToolCalls: request.parallelToolCalls,
-                    reasoning: request.reasoning
-                )
-                try await streamResponsesRequest(
-                    request: retryRequest,
-                    allowRetryWithoutMaxTokens: false,
-                    onEvent: onEvent
-                )
-                return
+            var retryLimitsOutput = limitsOutput
+            if canRetryResponses(sentRequest, after: errorBody, limitsOutput: &retryLimitsOutput) {
+                upstreamLog.info("Retrying streaming responses with adjusted parameters")
+                return try await streamResponsesRequest(
+                    request: request, limitsOutput: retryLimitsOutput, onEvent: onEvent)
             }
 
             throw UpstreamError.httpError(
@@ -993,23 +1006,15 @@ public actor OpenAICompatibleClient {
         return url
     }
 
-    private func shouldRetryWithoutMaxTokens(_ errorBody: String) -> Bool {
-        guard let data = errorBody.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return false
-        }
-        let message: String
-        if let errorObj = json["error"] as? [String: Any],
-           let msg = errorObj["message"] as? String {
-            message = msg.lowercased()
-        } else if let msg = json["message"] as? String {
-            message = msg.lowercased()
-        } else {
-            return false
-        }
-        return message.contains("max_tokens")
-            || message.contains("max_output_tokens")
-            || message.contains("model output limit")
+    private static func rejectsOutputLimit(_ message: String) -> Bool {
+        ["max_tokens", "max_completion_tokens", "max_output_tokens", "model output limit"].contains(where: message.contains)
+    }
+
+    /// 上游错误里的说明文字，统一小写。
+    private static func errorMessage(_ body: String) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] else { return nil }
+        let message = (json["error"] as? [String: Any])?["message"] as? String ?? json["message"] as? String
+        return message?.lowercased()
     }
 
     private func readUTF8TextPrefix(

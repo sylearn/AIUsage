@@ -10,9 +10,9 @@ public struct OpenAIResponsesRequest: Codable, Sendable {
     public let reasoning: Reasoning?
     public let model: String
     public let input: [OpenAIResponsesInputItem]
-    public let temperature: Double?
-    public let topP: Double?
-    public let maxOutputTokens: Int?
+    public internal(set) var temperature: Double?
+    public internal(set) var topP: Double?
+    public internal(set) var maxOutputTokens: Int?
     public let stream: Bool?
     public let store: Bool?
     public let tools: [OpenAIResponsesTool]?

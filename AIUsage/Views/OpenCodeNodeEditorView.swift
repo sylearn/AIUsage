@@ -504,7 +504,7 @@ struct OpenCodeNodeEditorView: View {
                 .frame(width: 30)
                 .help(L("Use as default model", "设为默认模型"))
 
-                TextField("deepseek-chat", text: row.entry.id)
+                TextField("deepseek-flash", text: row.entry.id)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12, design: .monospaced))
                     .frame(minWidth: 0, maxWidth: .infinity)

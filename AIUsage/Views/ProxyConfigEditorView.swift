@@ -110,6 +110,8 @@ struct ProxyConfigEditorView: View {
     @State private var isDeleting = false
     @State private var deletionError: String?
     @State private var copiedClientKey = false
+    /// 用户亲自选过 Chat / Responses 后，不再随地址自动切换。
+    @State private var hasPickedOpenAIInterface = false
 
     init(profile: NodeProfile? = nil) {
         if var profile {
@@ -184,6 +186,9 @@ struct ProxyConfigEditorView: View {
             applyFetchResult()
         }
         .onChange(of: presetEndpointValue) { _, newValue in
+            if isNew, !hasPickedOpenAIInterface, profile.metadata.nodeType == .openaiProxy {
+                profile.metadata.proxy.openAIUpstreamAPI = OpenAIEndpoint.preferredAPI(for: newValue)
+            }
             if let preset = ProviderPresetCatalog.preset(id: presetID), !preset.isEndpoint(newValue) {
                 presetID = nil
             }
@@ -479,9 +484,11 @@ struct ProxyConfigEditorView: View {
                 case .anthropic:
                     profile.metadata.nodeType = .anthropicDirect
                 case .openAIChatCompletions:
+                    hasPickedOpenAIInterface = true
                     profile.metadata.nodeType = .openaiProxy
                     profile.metadata.proxy.openAIUpstreamAPI = .chatCompletions
                 case .openAIResponses:
+                    hasPickedOpenAIInterface = true
                     profile.metadata.nodeType = .openaiProxy
                     profile.metadata.proxy.openAIUpstreamAPI = .responses
                 }
@@ -491,10 +498,10 @@ struct ProxyConfigEditorView: View {
                     switch profile.metadata.nodeType {
                     case .anthropicDirect:
                         profile.metadata.proxy.modelMapping = .anthropicDefault
-                        profile.metadata.proxy.defaultModel = "claude-sonnet-4-6"
+                        profile.metadata.proxy.defaultModel = ProxyDefaultModels.Anthropic.middle
                     case .openaiProxy:
                         profile.metadata.proxy.modelMapping = .openAIDefault
-                        profile.metadata.proxy.defaultModel = "gpt-5.5"
+                        profile.metadata.proxy.defaultModel = ProxyDefaultModels.OpenAI.middle
                     case .codexProxy:
                         break
                     }
@@ -558,6 +565,7 @@ struct ProxyConfigEditorView: View {
             if profile.metadata.nodeType != .anthropicDirect { interfaceChoice.wrappedValue = .anthropic }
         } else if profile.metadata.nodeType == .anthropicDirect {
             interfaceChoice.wrappedValue = .openAIChatCompletions
+            hasPickedOpenAIInterface = false
         }
         if profile.metadata.name.trimmingCharacters(in: .whitespaces).isEmpty
             || ProviderPresetCatalog.isPresetName(profile.metadata.name) {
@@ -834,28 +842,28 @@ struct ProxyConfigEditorView: View {
                 symbol: "sparkles",
                 tint: .indigo,
                 binding: $profile.metadata.proxy.defaultModel,
-                placeholder: profile.metadata.nodeType == .openaiProxy ? "gpt-5.5" : "claude-sonnet-4-6"
+                placeholder: profile.metadata.nodeType == .openaiProxy ? ProxyDefaultModels.OpenAI.middle : ProxyDefaultModels.Anthropic.middle
             )
             modelSlotRow(
                 label: "Opus",
                 symbol: "diamond.fill",
                 tint: .purple,
                 binding: $profile.metadata.proxy.modelMapping.bigModel.name,
-                placeholder: profile.metadata.nodeType == .openaiProxy ? "gpt-5.5" : "claude-opus-4-6"
+                placeholder: profile.metadata.nodeType == .openaiProxy ? ProxyDefaultModels.OpenAI.big : ProxyDefaultModels.Anthropic.big
             )
             modelSlotRow(
                 label: "Sonnet",
                 symbol: "waveform.path",
                 tint: .orange,
                 binding: $profile.metadata.proxy.modelMapping.middleModel.name,
-                placeholder: profile.metadata.nodeType == .openaiProxy ? "gpt-5.4-mini" : "claude-sonnet-4-6"
+                placeholder: profile.metadata.nodeType == .openaiProxy ? ProxyDefaultModels.OpenAI.middle : ProxyDefaultModels.Anthropic.middle
             )
             modelSlotRow(
                 label: "Haiku",
                 symbol: "bolt.fill",
                 tint: .teal,
                 binding: $profile.metadata.proxy.modelMapping.smallModel.name,
-                placeholder: profile.metadata.nodeType == .openaiProxy ? "gpt-4o-mini" : "claude-haiku-4-5"
+                placeholder: profile.metadata.nodeType == .openaiProxy ? ProxyDefaultModels.OpenAI.small : ProxyDefaultModels.Anthropic.small
             )
         }
     }

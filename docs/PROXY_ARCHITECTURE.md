@@ -411,10 +411,10 @@ QuotaServer 通过环境变量配置代理行为：
 | `PROXY_MODE` | `openai` 或 `passthrough` | `openai` |
 | `OPENAI_API_KEY` | 上游 API 密钥（OpenAI 模式必填） | — |
 | `OPENAI_BASE_URL` | 上游 API 地址 | `https://api.openai.com` |
-| `OPENAI_API_MODE` | `chat_completions` 或 `responses` | `chat_completions` |
-| `BIG_MODEL` | opus 映射目标 | `gpt-4o` |
-| `MIDDLE_MODEL` | sonnet 映射目标 | `gpt-4o-mini` |
-| `SMALL_MODEL` | haiku 映射目标 | `gpt-3.5-turbo` |
+| `OPENAI_API_MODE` | `chat_completions` 或 `responses` | OpenAI 官方地址为 `responses`，其他为 `chat_completions` |
+| `BIG_MODEL` | opus 映射目标 | `gpt-6.3-astra` |
+| `MIDDLE_MODEL` | sonnet 映射目标 | `gpt-6.2-sol` |
+| `SMALL_MODEL` | haiku 映射目标 | `gpt-6-luna` |
 | `MAX_OUTPUT_TOKENS` | 输出 token 上限 | 无限制 |
 | `ANTHROPIC_API_KEY` | 客户端鉴权密钥（可选） | — |
 | `ANTHROPIC_UPSTREAM_URL` | Passthrough 上游地址 | `https://api.anthropic.com` |

@@ -83,9 +83,9 @@ public struct ClaudeProxyConfiguration: Sendable {
         upstreamAPIKey: String,
         expectedClientKey: String? = nil,
         expectedDesktopClientKey: String? = nil,
-        bigModel: String = "gpt-4o",
-        middleModel: String = "gpt-4o-mini",
-        smallModel: String = "gpt-3.5-turbo",
+        bigModel: String = ProxyDefaultModels.OpenAI.big,
+        middleModel: String = ProxyDefaultModels.OpenAI.middle,
+        smallModel: String = ProxyDefaultModels.OpenAI.small,
         maxOutputTokens: Int? = nil,
         enableModelAliasMapping: Bool = false,
         availableModels: [String] = [],
@@ -374,9 +374,9 @@ public struct ClaudeProxyConfiguration: Sendable {
 
             let aliasMapping = ProcessInfo.processInfo
                 .environment["ENABLE_MODEL_ALIAS_MAPPING"] == "1"
-            let bigModel = ProcessInfo.processInfo.environment["BIG_MODEL"] ?? "claude-opus-4-6"
-            let middleModel = ProcessInfo.processInfo.environment["MIDDLE_MODEL"] ?? "claude-sonnet-4-6"
-            let smallModel = ProcessInfo.processInfo.environment["SMALL_MODEL"] ?? "claude-haiku-4-5"
+            let bigModel = ProcessInfo.processInfo.environment["BIG_MODEL"] ?? ProxyDefaultModels.Anthropic.big
+            let middleModel = ProcessInfo.processInfo.environment["MIDDLE_MODEL"] ?? ProxyDefaultModels.Anthropic.middle
+            let smallModel = ProcessInfo.processInfo.environment["SMALL_MODEL"] ?? ProxyDefaultModels.Anthropic.small
             // 全局统一代理（OpenCode anthropic 接口）随启动注入初始真实模型 → 无条件改写入站 model。
             let forcedModel = ProcessInfo.processInfo.environment["ANTHROPIC_FORCED_MODEL"]
 
@@ -407,13 +407,12 @@ public struct ClaudeProxyConfiguration: Sendable {
         }
 
         let baseURL = ProcessInfo.processInfo.environment["OPENAI_BASE_URL"] ?? "https://api.openai.com"
-        let openAIUpstreamAPI = OpenAIUpstreamAPI.fromEnvironment(
-            ProcessInfo.processInfo.environment["OPENAI_API_MODE"]
-        )
+        let openAIUpstreamAPI = ProcessInfo.processInfo.environment["OPENAI_API_MODE"]
+            .map(OpenAIUpstreamAPI.fromEnvironment) ?? OpenAIEndpoint.preferredAPI(for: baseURL)
         let clientKey = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
-        let bigModel = ProcessInfo.processInfo.environment["BIG_MODEL"] ?? "gpt-4o"
-        let middleModel = ProcessInfo.processInfo.environment["MIDDLE_MODEL"] ?? "gpt-4o-mini"
-        let smallModel = ProcessInfo.processInfo.environment["SMALL_MODEL"] ?? "gpt-3.5-turbo"
+        let bigModel = ProcessInfo.processInfo.environment["BIG_MODEL"] ?? ProxyDefaultModels.OpenAI.big
+        let middleModel = ProcessInfo.processInfo.environment["MIDDLE_MODEL"] ?? ProxyDefaultModels.OpenAI.middle
+        let smallModel = ProcessInfo.processInfo.environment["SMALL_MODEL"] ?? ProxyDefaultModels.OpenAI.small
         let maxOutputTokens = ProcessInfo.processInfo.environment["MAX_OUTPUT_TOKENS"].flatMap { Int($0) }
 
         return ClaudeProxyConfiguration(

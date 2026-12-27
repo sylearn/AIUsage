@@ -371,24 +371,24 @@ struct ProxyConfiguration: Codable, Identifiable, Equatable {
 
         static var openAIDefault: ModelMapping {
             ModelMapping(
-                bigModel: ModelRoute(name: "gpt-5.5"),
-                middleModel: ModelRoute(name: "gpt-5.4-mini"),
-                smallModel: ModelRoute(name: "gpt-4o-mini")
+                bigModel: ModelRoute(name: ProxyDefaultModels.OpenAI.big),
+                middleModel: ModelRoute(name: ProxyDefaultModels.OpenAI.middle),
+                smallModel: ModelRoute(name: ProxyDefaultModels.OpenAI.small)
             )
         }
 
         static var anthropicDefault: ModelMapping {
             ModelMapping(
-                bigModel: ModelRoute(name: "claude-opus-4-6"),
-                middleModel: ModelRoute(name: "claude-sonnet-4-6"),
-                smallModel: ModelRoute(name: "claude-haiku-4-5")
+                bigModel: ModelRoute(name: ProxyDefaultModels.Anthropic.big),
+                middleModel: ModelRoute(name: ProxyDefaultModels.Anthropic.middle),
+                smallModel: ModelRoute(name: ProxyDefaultModels.Anthropic.small)
             )
         }
 
         /// Codex 节点只有一个有效模型（存 bigModel），middle/small 留空不参与定价/统计。
         static var codexDefault: ModelMapping {
             ModelMapping(
-                bigModel: ModelRoute(name: "gpt-5.5"),
+                bigModel: ModelRoute(name: ProxyDefaultModels.OpenAI.big),
                 middleModel: ModelRoute(name: ""),
                 smallModel: ModelRoute(name: "")
             )
