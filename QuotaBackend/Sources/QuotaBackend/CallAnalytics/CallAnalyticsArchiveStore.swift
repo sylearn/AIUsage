@@ -26,6 +26,7 @@ struct CallAnalyticsDayBucket: Codable, Sendable {
     static let empty = CallAnalyticsDayBucket(entries: [], agentInvocations: [])
 
     var isEmpty: Bool { entries.isEmpty && agentInvocations.isEmpty }
+    fileprivate var codexCallCount: Int { entries.reduce(0) { $0 + ($1.source == .codex ? $1.count : 0) } }
 }
 
 struct CallAnalyticsArchive: Codable, Sendable {
@@ -53,12 +54,16 @@ final class CallAnalyticsArchiveStore {
 
     var allDays: [String: CallAnalyticsDayBucket] { load().days }
 
+    var lastUpdated: Date? { SharedFormatters.parseISO8601(load().updatedAt) }
+
     /// 冻结合并：past(<today) 仅在缺失时首次写入；today 每次覆盖重算；已冻结的 past 保持不动。
+    /// 例外是 reopenedKey，即上次写入的那天：当时那天还没过完，这次读到的更全就换上；会话已被删、读到的更少则不动。
     /// 返回合并后的全部归档日，供引擎按请求范围裁剪展示。
     func freeze(
         computed: [String: CallAnalyticsDayBucket],
         todayKey: String,
-        completedFullHistory: Bool
+        completedFullHistory: Bool,
+        reopenedKey: String? = nil
     ) -> [String: CallAnalyticsDayBucket] {
         var archive = load()
         var changed = false
@@ -69,6 +74,9 @@ final class CallAnalyticsArchiveStore {
                 changed = true
             } else if archive.days[day] == nil {
                 archive.days[day] = bucket
+                changed = true
+            } else if day == reopenedKey, let old = archive.days[day], bucket.codexCallCount > old.codexCallCount {
+                archive.days[day]?.entries = old.entries.filter { $0.source != .codex } + bucket.entries.filter { $0.source == .codex }
                 changed = true
             }
         }

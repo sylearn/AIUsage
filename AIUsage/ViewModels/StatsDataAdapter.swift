@@ -11,7 +11,7 @@ nonisolated enum StatsDataAdapter {
     // MARK: - Family Filter
 
     nonisolated enum SourceFamily: String, CaseIterable, Sendable {
-        case all, claude, codex, opencode, antigravity
+        case all, codex, claude, opencode, harness, antigravity
 
         func matches(_ provider: ProviderData) -> Bool {
             switch self {
@@ -19,12 +19,13 @@ nonisolated enum StatsDataAdapter {
             case .claude:      return provider.baseProviderId == "claude"
             case .codex:       return provider.baseProviderId == "codex-cost"
             case .opencode:    return provider.baseProviderId == "opencode"
+            case .harness:     return provider.baseProviderId == "harness-cost"
             case .antigravity: return provider.baseProviderId == "antigravity-cost"
             }
         }
 
-        /// 本地账本家族（不含「综合」），按页面展示顺序排列。
-        static let ledgerFamilies: [SourceFamily] = [.claude, .codex, .opencode, .antigravity]
+        /// 本地账本家族（不含「综合」），顺序与侧栏一致。
+        static let ledgerFamilies: [SourceFamily] = [.codex, .claude, .opencode, .harness, .antigravity]
 
         /// Claude / Codex 区分代理与非代理两轨，其余家族只有合计口径。
         var supportsTracks: Bool { self == .claude || self == .codex }
@@ -39,9 +40,21 @@ nonisolated enum StatsDataAdapter {
         var outputTokens: Int = 0
         var cacheReadTokens: Int = 0
         var cacheCreationTokens: Int = 0
-        var modelCount: Int = 0
 
         var cacheTokens: Int { cacheReadTokens + cacheCreationTokens }
+
+        init() {}
+
+        init(_ rows: [ModelAggregate]) {
+            for row in rows {
+                cost += row.cost
+                tokens += row.tokens
+                inputTokens += row.inputTokens
+                outputTokens += row.outputTokens
+                cacheReadTokens += row.cacheReadTokens
+                cacheCreationTokens += row.cacheCreationTokens
+            }
+        }
 
         var cacheHitRate: Double {
             let denom = inputTokens + cacheReadTokens + cacheCreationTokens
@@ -50,30 +63,44 @@ nonisolated enum StatsDataAdapter {
         }
     }
 
-    nonisolated struct ModelTimePoint: Identifiable, Sendable {
-        let id: String
-        let date: Date
-        let model: String
-        var cost: Double
-        var tokens: Int
-    }
-
+    /// 表格里的一行：某个客户端的某个模型。
     nonisolated struct ModelAggregate: Identifiable, Equatable, Sendable {
-        let id: String
+        let family: SourceFamily
+        /// 去掉轨道后缀与内部前缀的模型名。
         let model: String
-        var cost: Double
-        var tokens: Int
-        var inputTokens: Int
-        var outputTokens: Int
-        var cacheReadTokens: Int
-        var cacheCreationTokens: Int
+        /// 合计视图里区分走代理与不走代理的同名模型；没有分轨的客户端为 `.combined`。
+        let track: UsageTrack
+        var cost = 0.0
+        var tokens = 0
+        var inputTokens = 0
+        var outputTokens = 0
+        var cacheReadTokens = 0
+        var cacheCreationTokens = 0
 
-        var cacheTokens: Int { cacheReadTokens + cacheCreationTokens }
+        var id: String { "\(family.rawValue)|\(track.rawValue)|\(model)" }
 
-        var cacheHitRate: Double {
-            let denom = inputTokens + cacheReadTokens + cacheCreationTokens
-            guard denom > 0 else { return 0 }
-            return Double(cacheReadTokens) / Double(denom) * 100
+        init(family: SourceFamily, rawModel: String) {
+            self.family = family
+            model = StatsDataAdapter.displayModelLabel(UsageTrack.stripSuffix(rawModel))
+            track = UsageTrack.isNonProxy(rawModel) ? .nonProxy : UsageTrack.isProxy(rawModel) ? .proxy : .combined
+        }
+
+        /// 没有可缓存的输入时为 nil。
+        var cacheHitRate: Double? {
+            let eligible = inputTokens + cacheReadTokens + cacheCreationTokens
+            return eligible > 0 ? Double(cacheReadTokens) / Double(eligible) : nil
+        }
+
+        /// 非代理用量和订阅内用量不计费，费用显示为「—」而不是 $0。
+        var hasCost: Bool { cost > 0 || tokens == 0 }
+
+        static func += (lhs: inout Self, rhs: Self) {
+            lhs.cost += rhs.cost
+            lhs.tokens += rhs.tokens
+            lhs.inputTokens += rhs.inputTokens
+            lhs.outputTokens += rhs.outputTokens
+            lhs.cacheReadTokens += rhs.cacheReadTokens
+            lhs.cacheCreationTokens += rhs.cacheCreationTokens
         }
     }
 
@@ -109,35 +136,24 @@ nonisolated enum StatsDataAdapter {
         family: SourceFamily = .all,
         labels: PeriodLabels
     ) -> CostSummary? {
-        let items = providers
-            .filter { family.matches($0) }
-            .compactMap { provider -> (provider: ProviderData, summary: CostSummary)? in
-                guard let summary = provider.costSummary else { return nil }
-                return (provider, summary)
-            }
-        guard !items.isEmpty else { return nil }
-
-        let summaries = items.map(\.summary)
-
-        // 仅「综合」需要家族前缀（如「Codex / gpt-5」）来区分多家族同名模型；
-        // 单选 Claude / Codex 时只有一个家族，模型名不加前缀，更干净。
-        let qualify = family == .all
+        let summaries = providers.filter { family.matches($0) }.compactMap(\.costSummary)
+        guard !summaries.isEmpty else { return nil }
 
         let timeline = aggregateTimeline(summaries.compactMap(\.timeline))
         let monthBreakdown = aggregateModelBreakdowns(
-            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdown, provider: $0.provider, qualify: qualify) }
+            summaries.flatMap { $0.modelBreakdown ?? [] }
         )
         let todayBreakdown = aggregateModelBreakdowns(
-            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdownToday, provider: $0.provider, qualify: qualify) }
+            summaries.flatMap { $0.modelBreakdownToday ?? [] }
         )
         let weekBreakdown = aggregateModelBreakdowns(
-            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdownWeek, provider: $0.provider, qualify: qualify) }
+            summaries.flatMap { $0.modelBreakdownWeek ?? [] }
         )
         let overallBreakdown = aggregateModelBreakdowns(
-            items.flatMap { qualifiedBreakdowns($0.summary.modelBreakdownOverall, provider: $0.provider, qualify: qualify) }
+            summaries.flatMap { $0.modelBreakdownOverall ?? [] }
         )
         let modelTimelines = aggregateModelTimelines(
-            items.flatMap { qualifiedTimelines($0.summary.modelTimelines, provider: $0.provider, qualify: qualify) }
+            summaries.flatMap { $0.modelTimelines ?? [] }
         )
 
         return CostSummary(
@@ -170,80 +186,68 @@ nonisolated enum StatsDataAdapter {
         case .month:
             costPeriod = summary?.month
             breakdowns = summary?.modelBreakdown
-        case .overall:
+        case .overall, .custom:
             costPeriod = summary?.overall
             breakdowns = summary?.modelBreakdownOverall
         }
 
         let models = breakdowns ?? []
-        return OverallStats(
-            cost: costPeriod?.usd ?? 0,
-            tokens: costPeriod?.tokens ?? models.reduce(0) { $0 + $1.totalTokens },
-            inputTokens: models.reduce(0) { $0 + $1.inputTokens },
-            outputTokens: models.reduce(0) { $0 + $1.outputTokens },
-            cacheReadTokens: models.reduce(0) { $0 + $1.cacheReadTokens },
-            cacheCreationTokens: models.reduce(0) { $0 + $1.cacheCreateTokens },
-            modelCount: models.count
-        )
+        var stats = OverallStats()
+        stats.cost = costPeriod?.usd ?? 0
+        stats.tokens = costPeriod?.tokens ?? models.reduce(0) { $0 + $1.totalTokens }
+        stats.inputTokens = models.reduce(0) { $0 + $1.inputTokens }
+        stats.outputTokens = models.reduce(0) { $0 + $1.outputTokens }
+        stats.cacheReadTokens = models.reduce(0) { $0 + $1.cacheReadTokens }
+        stats.cacheCreationTokens = models.reduce(0) { $0 + $1.cacheCreateTokens }
+        return stats
     }
 
-    /// 模型时间序列：为详情表的 sparkline 与配色排名提供数据。`since` 为起始日界（含），nil = 不设下限。
-    static func modelTimeSeries(
-        from summary: CostSummary?,
-        granularity: CostGranularity,
-        since startDate: Date?
-    ) -> [ModelTimePoint] {
-        guard let modelTimelines = summary?.modelTimelines else { return [] }
+    static func modelAggregates(from summary: CostSummary?, family: SourceFamily, period: DistributionPeriod) -> [ModelAggregate] {
+        let breakdowns = switch period {
+        case .today: summary?.modelBreakdownToday
+        case .week: summary?.modelBreakdownWeek
+        case .month: summary?.modelBreakdown
+        case .overall, .custom: summary?.modelBreakdownOverall
+        }
+        return merged((breakdowns ?? []).map { item in
+            var row = ModelAggregate(family: family, rawModel: item.model)
+            row.cost = item.estimatedCostUsd
+            row.tokens = item.totalTokens
+            row.inputTokens = item.inputTokens
+            row.outputTokens = item.outputTokens
+            row.cacheReadTokens = item.cacheReadTokens
+            row.cacheCreationTokens = item.cacheCreateTokens
+            return row
+        })
+    }
 
-        var result: [ModelTimePoint] = []
-
-        for series in modelTimelines {
-            let raw = granularity == .hourly
-                ? (!series.hourly.isEmpty ? series.hourly : series.daily)
-                : (!series.daily.isEmpty ? series.daily : series.hourly)
-
-            for point in raw {
+    /// 每一天各个模型的用量，供「点一天看明细」和趋势线使用。
+    static func modelDays(from summary: CostSummary?, family: SourceFamily, calendar: Calendar) -> [Date: [ModelAggregate]] {
+        var result: [Date: [ModelAggregate]] = [:]
+        for series in summary?.modelTimelines ?? [] {
+            let empty = ModelAggregate(family: family, rawModel: series.model)
+            for point in series.daily where point.usd != 0 || point.tokens != 0 {
                 guard let date = BucketDateParser.parseOptional(point.bucket) else { continue }
-                if let start = startDate, date < start { continue }
-
-                result.append(ModelTimePoint(
-                    id: "\(point.bucket)|\(series.model)",
-                    date: date,
-                    model: displayModelLabel(series.model),
-                    cost: point.usd,
-                    tokens: point.tokens
-                ))
+                var row = empty
+                row.cost = point.usd
+                row.tokens = point.tokens
+                row.inputTokens = point.inputTokens ?? 0
+                row.outputTokens = point.outputTokens ?? 0
+                row.cacheReadTokens = point.cacheReadTokens ?? 0
+                row.cacheCreationTokens = point.cacheCreateTokens ?? 0
+                result[calendar.startOfDay(for: date), default: []].append(row)
             }
         }
-
-        return result.sorted { ($0.date, $0.model) < ($1.date, $1.model) }
+        return result
     }
 
-    static func modelAggregates(
-        from summary: CostSummary?,
-        period: DistributionPeriod
-    ) -> [ModelAggregate] {
-        let breakdowns: [ModelCostBreakdown]?
-        switch period {
-        case .today:   breakdowns = summary?.modelBreakdownToday
-        case .week:    breakdowns = summary?.modelBreakdownWeek
-        case .month:   breakdowns = summary?.modelBreakdown
-        case .overall: breakdowns = summary?.modelBreakdownOverall
+    /// 同一个模型合成一行，顺序沿用首次出现的先后。
+    static func merged(_ rows: [ModelAggregate]) -> [ModelAggregate] {
+        var result: [ModelAggregate] = [], index: [String: Int] = [:]
+        for row in rows {
+            if let known = index[row.id] { result[known] += row } else { index[row.id] = result.count; result.append(row) }
         }
-
-        return (breakdowns ?? []).map { item in
-            let label = displayModelLabel(item.model)
-            return ModelAggregate(
-                id: label,
-                model: label,
-                cost: item.estimatedCostUsd,
-                tokens: item.totalTokens,
-                inputTokens: item.inputTokens,
-                outputTokens: item.outputTokens,
-                cacheReadTokens: item.cacheReadTokens,
-                cacheCreationTokens: item.cacheCreateTokens
-            )
-        }
+        return result
     }
 
     static func dataDateRange(from summary: CostSummary?) -> DataRange {
@@ -259,55 +263,7 @@ nonisolated enum StatsDataAdapter {
         return DataRange(earliest: earliest, latest: latest, days: days)
     }
 
-    static func allModels(from summary: CostSummary?) -> [String] {
-        guard let timelines = summary?.modelTimelines else { return [] }
-        return timelines.map { displayModelLabel($0.model) }.sorted()
-    }
-
     // MARK: - Private Aggregation Helpers
-
-    static let sourceQualifierSeparator = " / "
-
-    private static func qualifiedBreakdowns(
-        _ breakdowns: [ModelCostBreakdown]?,
-        provider: ProviderData,
-        qualify: Bool
-    ) -> [ModelCostBreakdown] {
-        guard let breakdowns else { return [] }
-        guard qualify else { return breakdowns }
-        return breakdowns.map { item in
-            ModelCostBreakdown(
-                model: sourceQualifiedModel(displayModelLabel(item.model), provider: provider),
-                totalTokens: item.totalTokens,
-                inputTokens: item.inputTokens,
-                outputTokens: item.outputTokens,
-                cacheReadTokens: item.cacheReadTokens,
-                cacheCreateTokens: item.cacheCreateTokens,
-                estimatedCostUsd: item.estimatedCostUsd,
-                percentage: item.percentage
-            )
-        }
-    }
-
-    private static func qualifiedTimelines(
-        _ series: [ModelTimelineSeries]?,
-        provider: ProviderData,
-        qualify: Bool
-    ) -> [ModelTimelineSeries] {
-        guard let series else { return [] }
-        guard qualify else { return series }
-        return series.map { item in
-            ModelTimelineSeries(
-                model: sourceQualifiedModel(displayModelLabel(item.model), provider: provider),
-                hourly: item.hourly,
-                daily: item.daily
-            )
-        }
-    }
-
-    private static func sourceQualifiedModel(_ model: String, provider: ProviderData) -> String {
-        "\(provider.label)\(sourceQualifierSeparator)\(model)"
-    }
 
     /// 展示用模型名清洗：OpenCode 受管节点用量的模型键带内部归因前缀 `aiusage-<slug>/<model>`
     /// （数据键保留以做节点归因 + 跨路径合并），展示时剥掉 `aiusage-` 前缀更干净。

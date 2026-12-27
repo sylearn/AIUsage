@@ -23,6 +23,8 @@ class AppState: ObservableObject {
     /// review-fix commit; users who already toggled it manually still control their
     /// selection because we only insert, never remove.
     private static let costTrackingSelectionMigrationKey = "selectedProviderIdsMigration.costTracking.v3"
+    /// 0.20 新增 Harness 账本。只补选这一项，不把用户关掉的其他账本重新打开。
+    private static let harnessSelectionMigrationKey = "selectedProviderIdsMigration.harnessCost"
 
     private static let providerCatalogItems: [ProviderCatalogItem] = [
         ProviderCatalogItem(id: "codex", titleEn: "Codex", titleZh: "Codex", summaryEn: "Official OpenAI subscription windows and quotas", summaryZh: "OpenAI 官方订阅窗口与配额", channel: "cli", kind: .official),
@@ -40,6 +42,7 @@ class AppState: ObservableObject {
         ProviderCatalogItem(id: "claude", titleEn: "Claude", titleZh: "Claude", summaryEn: "Proxy costs and Claude Code non-proxy tokens", summaryZh: "Claude 代理费用与 Code 非代理 Token", channel: "local", kind: .costTracking),
         ProviderCatalogItem(id: "codex-cost", titleEn: "Codex", titleZh: "Codex", summaryEn: "Proxy cost ledger plus non-proxy Codex token usage", summaryZh: "Codex 代理费用账本与非代理 Token 用量", channel: "local", kind: .costTracking),
         ProviderCatalogItem(id: "opencode", titleEn: "OpenCode", titleZh: "OpenCode", summaryEn: "Local token and cost ledger from OpenCode sessions", summaryZh: "基于 OpenCode 本地会话的 Token 与费用账本", channel: "local", kind: .costTracking),
+        ProviderCatalogItem(id: "harness-cost", titleEn: "DeepSeek Harness", titleZh: "DeepSeek Harness", summaryEn: "Tokens and estimated cost from local DeepSeek Harness sessions", summaryZh: "基于 DeepSeek Harness 本地会话的 Token 与估算费用", channel: "local", kind: .costTracking),
         ProviderCatalogItem(id: "antigravity-cost", titleEn: "Antigravity", titleZh: "Antigravity", summaryEn: "Token-only ledger from local Antigravity transcripts; no proxy costs", summaryZh: "本地 Antigravity 会话 Token 账本；不包含代理费用", channel: "local", kind: .costTracking)
     ]
 
@@ -72,6 +75,12 @@ class AppState: ObservableObject {
                 }
             }
             defaults.set(true, forKey: costTrackingSelectionMigrationKey)
+        }
+        if !defaults.bool(forKey: harnessSelectionMigrationKey) {
+            if hasSavedProviderSelection || !accounts.isEmpty, merged.insert("harness-cost").inserted {
+                defaults.set(providerCatalogItems.map(\.id).filter(merged.contains), forKey: DefaultsKey.selectedProviderIds)
+            }
+            defaults.set(true, forKey: harnessSelectionMigrationKey)
         }
 
         return InitialState(accounts: accounts, selectedProviderIds: merged)
@@ -256,7 +265,7 @@ class AppState: ObservableObject {
 
     /// Single source of truth for "is this provider a local token / cost tracking source?".
     /// Treats normalized `category == ProviderCategory.localCost` and catalog
-    /// `kind == .costTracking` as equivalent so DashboardView, StatsHubView and
+    /// `kind == .costTracking` as equivalent so DashboardView, UsageStatsView and
     /// MenuBarView can never drift apart.
     func isLocalCostProvider(_ provider: ProviderData) -> Bool {
         if provider.category == ProviderCategory.localCost { return true }

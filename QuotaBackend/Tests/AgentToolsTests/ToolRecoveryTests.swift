@@ -133,7 +133,7 @@ final class ToolRecoveryTests: XCTestCase {
             let removals = await lib.removals()
             let removal = try XCTUnwrap(removals.first { $0.name == name })
             let restore = try await lib.previewRestore(removal)
-            XCTAssertEqual(Set(restore.affectedAgents), agent == .claude ? [.claude, .openCode] : [.codex, .openCode])
+            XCTAssertEqual(Set(restore.affectedAgents), agent == .claude ? [.claude, .openCode] : agent == .harness ? [.harness] : [.codex, .openCode, .harness])
             try await lib.apply(restore)
             let restored = try await entry(lib, name, agent)
             XCTAssertEqual(restored.state, .managed)

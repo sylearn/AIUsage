@@ -48,6 +48,12 @@ struct FileFingerprint: Hashable, Sendable {
     /// 修改时间，纳秒。
     let modified: Int64
 
+    init(inode: UInt64, size: UInt64, modified: Int64) {
+        self.inode = inode
+        self.size = size
+        self.modified = modified
+    }
+
     init?(path: String) {
         var info = stat()
         guard stat(path, &info) == 0 else { return nil }
@@ -328,4 +334,6 @@ enum SessionJSON {
     static func int(_ value: Any?) -> Int? {
         (value as? NSNumber)?.intValue ?? (value as? String).flatMap(Int.init)
     }
+
+    static func double(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
 }

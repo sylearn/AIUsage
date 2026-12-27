@@ -17,12 +17,22 @@ enum ProxyTint {
     static let speed = dynamic(light: (0.00, 0.44, 0.48), dark: (0.28, 0.82, 0.86))
     static let harness = dynamic(light: (0.20, 0.36, 0.86), dark: (0.46, 0.60, 1.00))
 
-    private static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+    fileprivate static func dynamic(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
             return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
         })
     }
+}
+
+/// 图表里区分客户端的颜色。与界面强调色分开：堆叠图里相邻两色必须拉得开，色觉障碍下也分得清；
+/// 顺序与 `SourceFamily.ledgerFamilies` 一致。
+enum ChartTint {
+    static let codex = ProxyTint.dynamic(light: (0.478, 0.310, 0.788), dark: (0.604, 0.482, 0.918))
+    static let claude = ProxyTint.dynamic(light: (0.761, 0.329, 0.184), dark: (0.851, 0.439, 0.306))
+    static let openCode = ProxyTint.dynamic(light: (0.043, 0.541, 0.478), dark: (0.122, 0.659, 0.596))
+    static let harness = ProxyTint.dynamic(light: (0.184, 0.420, 0.922), dark: (0.298, 0.525, 0.961))
+    static let antigravity = ProxyTint.dynamic(light: (0.722, 0.278, 0.561), dark: (0.824, 0.404, 0.659))
 }
 
 // MARK: - Page Scaffold

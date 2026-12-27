@@ -121,13 +121,13 @@ struct DashboardLanes: View {
     }
 
     private func today(_ client: MenuBarClient) -> StatsDataAdapter.OverallStats? {
-        let family: StatsDataAdapter.SourceFamily? = switch client {
+        let family: StatsDataAdapter.SourceFamily = switch client {
         case .codex: .codex
         case .claude: .claude
         case .opencode: .opencode
-        case .harness: nil
+        case .harness: .harness
         }
-        return family.flatMap { stats.snapshot?.scope(family: $0, track: .combined).overall[.today] }
+        return stats.snapshot?.scope(family: family, track: .combined).overall[.today]
     }
 
     // MARK: Lanes

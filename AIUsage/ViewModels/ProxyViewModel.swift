@@ -169,26 +169,13 @@ class ProxyViewModel: ObservableObject {
 
     // Cache dictionaries for derived aggregations. All are cleared together with `_logCache`
     // whenever the throttled log refresh fires.
-    struct TimeSeriesKey: Hashable {
-        let nodeFilter: String?
-        let granularity: String
-        var family: ProxyNodeFamily?
-    }
     struct AggregateKey: Hashable {
         let nodeFilter: String?
         let modelFilter: String?
         let since: Date?
         var family: ProxyNodeFamily?
     }
-    struct UpstreamModelsKey: Hashable {
-        let nodeFilter: String?
-        var family: ProxyNodeFamily?
-    }
-    var _timeSeriesCache: [TimeSeriesKey: Any] = [:]
-    var _modelAggCache: [AggregateKey: Any] = [:]
     var _overallStatsCache: [AggregateKey: Any] = [:]
-    var _dateRangeCache: [LogCacheKey: (earliest: Date?, latest: Date?, days: Int)] = [:]
-    var _upstreamModelsCache: [UpstreamModelsKey: [String]] = [:]
 
     let logsChangeSubject = PassthroughSubject<Void, Never>()
     var logsChangeCancellable: AnyCancellable?
@@ -284,11 +271,7 @@ class ProxyViewModel: ObservableObject {
 
     func invalidateLogCaches() {
         _logCache.removeAll()
-        _timeSeriesCache.removeAll()
-        _modelAggCache.removeAll()
         _overallStatsCache.removeAll()
-        _dateRangeCache.removeAll()
-        _upstreamModelsCache.removeAll()
     }
 
     // MARK: - Profile Store Bridge

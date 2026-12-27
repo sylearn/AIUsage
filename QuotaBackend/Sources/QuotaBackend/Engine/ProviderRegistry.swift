@@ -16,6 +16,7 @@ public enum ProviderRegistry {
         CursorProvider(),
         DroidProvider(),
         GeminiProvider(),
+        HarnessCostProvider(),
         KimiProvider(),
         KiroProvider(),
         MiniMaxProvider(),

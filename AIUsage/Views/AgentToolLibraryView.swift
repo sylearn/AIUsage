@@ -1,787 +1,451 @@
+import AgentTools
 import AppKit
 import SwiftUI
-import AgentTools
 
-private func issueText(_ error: Error) -> String {
-    if let issue = error as? LibraryIssue { return toolIssueText(issue) }
-    return error.localizedDescription
-}
+// MARK: - Tool Library
+// 工具库：左边是本机装的 MCP 与技能（同名的合成一行），右边决定它在哪些客户端启用。
+// 「发现」用同样的布局浏览精选和在线目录。能做什么、为什么不能做，都由 AgentTools 判断。
 
-private struct ToolFeedback: Identifiable {
-    let id = UUID(), message: String
-    var isError = false
-    /// 刚卸载的项：浮层提供「撤销」。
-    var undo: ToolRemoval? = nil
-}
-
-/// 工具库页面：只负责呈现 AgentTools 给出的状态与可执行操作，不自行推断。
-/// 「发现」回答"能装什么、装到哪、还有谁会加载"；「已安装」以物理位置为单位回答"在哪、谁在用、谁管理、下一步"。
 struct AgentToolLibraryView: View {
-    private enum Mode: Hashable { case discover, installed }
+    private enum Mode: String { case installed, discover }
+    private enum Filter: Hashable { case all, mcp, skill, idle }
 
-    @State private var mode = Mode.discover
-    @State private var kind: ToolKind?
+    private var store = ToolInventoryStore.shared
+    private var calls = CallAnalyticsStore.shared
+    private let library = ToolLibrary.shared
+    @AppStorage("agentTools.mode") private var mode = Mode.installed
+    @State private var filter = Filter.all
     @State private var client: ToolAgent?
     @State private var query = ""
-    @State private var inventory = ToolInventory()
-    @State private var inventoryVersion = 0
-    @State private var loaded = false
-    @State private var refreshing = false
+    @State private var selection: String?
+    @State private var idle: Set<String> = []
     @State private var online: [LibraryTool] = []
     @State private var added: [LibraryTool] = []
-    @State private var selection: String?
-    @State private var targets: [ToolTarget] = []
-    /// targets 所属的工具；切换选中项时旧结果不再显示，避免短暂呈现上一个工具的状态。
-    @State private var targetsTool: String?
-    @State private var change: ToolChange?
-    @State private var customMCP = false
-    @State private var busy = false
     @State private var searchTask: Task<Void, Never>?
-    @State private var searching = false
-    @State private var searchID = UUID()
-    @State private var feedback: ToolFeedback?
     @State private var preparation: Task<Void, Never>?
-    @State private var showNotices = false
-    @State private var batch: ToolBatch?
-    @State private var showRemovals = false
-    @State private var batchIsFirstRun = false
-    /// 首次进入且 AIUsage 尚未托管任何工具时，只主动询问一次是否全部纳管。
-    @AppStorage("agentTools.adoptAllPrompted") private var adoptAllPrompted = false
+    @State private var busy = false
+    @State private var feedback: Feedback?
+    @State private var plan: ToolChange?
+    @State private var addsServer = false
+    @State private var showsRemovals = false
+    @State private var showsNotices = false
+    @State private var width: CGFloat = 1_000
+    @FocusState private var listFocused: Bool
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @FocusState private var searchFocused: Bool
 
-    private let library: ToolLibrary
-    init(library: ToolLibrary = .shared) { self.library = library }
+    private struct Feedback: Identifiable {
+        let id = UUID()
+        let message: String
+        var isError = false
+        /// 刚卸载的项可以撤销。
+        var undo: ToolRemoval?
+    }
 
-    // MARK: - 数据
-
+    private var inventory: ToolInventory { store.inventory }
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// 本机有的客户端；都没检测到时全部列出，好让人知道支持哪些。
+    private var clients: [ToolAgent] {
+        let present = ToolAgent.allCases.filter { agent in inventory.detected.contains(agent) || inventory.entries.contains { $0.agent == agent } }
+        return present.isEmpty ? ToolAgent.allCases : present
+    }
+    /// 放不下并排时，详情浮在列表上面。
+    private var floats: Bool { width < 820 }
+
+    var body: some View {
+        let groups = mode == .installed ? installed : [], tools = mode == .discover ? catalog : []
+        let group = groups.first { $0.id == selection } ?? (floats ? nil : groups.first)
+        let tool = tools.first { $0.id == selection } ?? (floats ? nil : tools.first)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) { header; toolbar }
+                .padding(.horizontal, floats ? 20 : AppSpace.page).padding(.top, 18).padding(.bottom, 14)
+            Divider()
+            HStack(spacing: 0) {
+                list(groups: groups, tools: tools, selected: group?.id ?? tool?.id)
+                    .frame(maxWidth: floats ? .infinity : min(420, max(320, width * 0.38)))
+                if !floats { Divider(); detail(group: group, tool: tool) }
+            }
+            .frame(maxHeight: .infinity)
+            .overlay(alignment: .trailing) { if floats, group != nil || tool != nil { floatingDetail(group: group, tool: tool) } }
+            .clipped()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .appPageBackground(scheme)
+        .overlay(alignment: .bottom) { toast.padding(.horizontal, 20).padding(.bottom, 16) }
+        .animation(.easeOut(duration: 0.18), value: feedback?.id)
+        .task(id: feedback?.id) { await expireFeedback() }
+        .task { reveal(); async let usage: Void = calls.refresh(); await store.refresh(); reveal(); await usage }
+        .task(id: [store.version, calls.version]) {
+            let usage = calls.toolUsage, inventory = inventory
+            idle = await Task.detached(priority: .utility) { Set(usage.unused(in: inventory, now: Date()).map(\.id)) }.value
+        }
+        .onChange(of: mode) { cancelSearch(); query = ""; selection = nil }
+        .onChange(of: query) { if mode == .discover { cancelSearch() } }
+        .onDisappear { preparation?.cancel(); cancelSearch() }
+        .sheet(item: $plan) { plan in AgentToolReviewSheet(plan: plan, clients: clients) { self.plan = nil; apply(plan) } }
+        .sheet(isPresented: $addsServer) { AgentMCPEntrySheet { tool in addsServer = false; add(tool) } }
+        .sheet(isPresented: $showsRemovals) {
+            AgentToolRemovedSheet(removals: inventory.removals) { removal in
+                showsRemovals = false
+                perform { plan = try await library.previewRestore(removal) }
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        AppPageHeader(title: L("Tool Library", "工具库", key: "nav.agent_tools"), status: status) {
+            if !inventory.notices.isEmpty {
+                Button { showsNotices = true } label: { Image(systemName: "exclamationmark.triangle").foregroundStyle(AppSignal.fast) }
+                    .buttonStyle(AppButtonStyle()).help(L("Some locations could not be read", "部分位置未能读取")).accessibilityLabel(L("Some locations could not be read", "部分位置未能读取"))
+                    .popover(isPresented: $showsNotices, arrowEdge: .bottom) { notices }
+            }
+            if !inventory.removals.isEmpty {
+                Button { showsRemovals = true } label: { Image(systemName: "clock.arrow.circlepath") }
+                    .buttonStyle(AppButtonStyle()).help(L("Recently removed (\(inventory.removals.count))", "最近卸载（\(inventory.removals.count)）"))
+                    .accessibilityLabel(L("Recently removed, \(inventory.removals.count) items", "最近卸载，\(inventory.removals.count) 项"))
+            }
+            Button { Task { await store.refresh(); await calls.refresh() } } label: {
+                if store.isRefreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+            }
+            .buttonStyle(AppButtonStyle()).keyboardShortcut("r", modifiers: .command).disabled(store.isRefreshing)
+            .help(L("Rescan installed tools", "重新读取本机安装状态") + "  ⌘R").accessibilityLabel(L("Rescan installed tools", "重新读取本机安装状态"))
+            Menu {
+                Button(L("MCP Server…", "MCP 服务…"), systemImage: ToolKind.mcp.librarySymbol) { addsServer = true }
+                Button(L("Skill Folder…", "技能文件夹…"), systemImage: ToolKind.skill.librarySymbol) { pickFolder() }
+            } label: { Label(L("Add", "添加", key: "tool_library.add"), systemImage: "plus") }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AppButtonStyle(kind: .primary)).fixedSize()
+                .help(L("Add an MCP server or import a skill folder", "添加 MCP 服务或导入技能文件夹"))
+        }
+    }
+
+    private var status: String {
+        guard store.hasLoaded else { return L("Reading installed tools…", "正在读取本机的工具…") }
+        let groups = ToolGroup.build(inventory), idle = groups.filter(isIdle).count
+        let total = L("\(groups.count) tools on this Mac", "本机 \(groups.count) 个工具")
+        return idle > 0 ? total + L(" · \(idle) not used lately", " · \(idle) 个很久没用") : total
+    }
+
+    @ViewBuilder
+    private var toolbar: some View {
+        let search = AppSearchField(prompt: mode == .installed ? L("Name, path or client", "名称、路径或客户端") : L("Tool or publisher", "工具或发布者"), text: $query)
+            .onSubmit { if mode == .discover { searchOnline() } }
+        if width >= 900 {
+            HStack(spacing: 10) { modePicker; filterPicker; if mode == .installed { clientPicker }; Spacer(minLength: 0); search.frame(maxWidth: 250) }
+        } else {
+            HStack(spacing: 10) { modePicker; Spacer(minLength: 0); search.frame(maxWidth: 260) }
+            HStack(spacing: 10) { filterPicker; if mode == .installed { clientPicker }; Spacer(minLength: 0) }
+        }
+    }
+
+    private var modePicker: some View {
+        AppSegmented(segments: [.init(value: .installed, title: L("Installed", "已安装", key: "tool_library.installed")),
+                                .init(value: .discover, title: L("Discover", "发现", key: "tool_library.discover"))], selection: $mode)
+    }
+
+    private var filterPicker: some View {
+        let count = ToolGroup.build(inventory).filter(isIdle).count
+        return AppSegmented(segments: [.init(value: .all, title: L("All", "全部")), .init(value: .mcp, title: "MCP"), .init(value: .skill, title: L("Skills", "技能"))]
+            + (mode == .installed && (count > 0 || filter == .idle) ? [.init(value: .idle, title: L("Idle", "很久没用"), count: count)] : []),
+            selection: Binding(get: { mode == .discover && filter == .idle ? .all : filter }, set: { filter = $0 }))
+    }
+
+    private var clientPicker: some View {
+        AppSegmented(segments: [.init(value: nil, title: L("Any client", "全部客户端"))] + clients.map { agent in
+            AppSegment<ToolAgent?>(value: agent, title: agent.rawValue, providerIcon: agent.libraryAsset, iconOnly: true)
+        }, selection: $client)
+    }
+
+    private var notices: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Some locations could not be read", "部分位置未能读取")).font(AppFont.heading)
+            ForEach(inventory.notices.indices, id: \.self) { index in
+                let notice = inventory.notices[index]
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(notice.agent.rawValue) · \(notice.kind.libraryTitle)").font(AppFont.bodyStrong)
+                    Text(toolIssueText(notice.issue)).font(AppFont.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
+            }
+        }
+        .padding(18).frame(width: 360, alignment: .leading)
+    }
+
+    // MARK: Data
+
+    private func isIdle(_ group: ToolGroup) -> Bool { !group.shared.isEmpty && group.shared.allSatisfy { idle.contains($0.location) } }
+    private func recentCalls(_ group: ToolGroup) -> Int { calls.toolUsage.tools[group.usageKey]?.recent ?? 0 }
+
+    /// 用得多的在前，没用过的按名字排在后面。
+    private var installed: [ToolGroup] {
+        ToolGroup.build(inventory).filter { group in
+            let kind = switch filter { case .all: true; case .mcp: group.kind == .mcp; case .skill: group.kind == .skill; case .idle: isIdle(group) }
+            return kind && client.map(group.readers.contains) ?? true && (term.isEmpty || group.installs.contains { item in
+                ([item.name, item.path, item.summary.endpoint ?? "", item.summary.description ?? ""] + item.readers.map(\.rawValue)).contains { $0.localizedCaseInsensitiveContains(term) }
+            })
+        }
+        .sorted { a, b in
+            if a.kind != b.kind { return a.kind == .mcp }
+            let x = recentCalls(a), y = recentCalls(b)
+            return x != y ? x > y : a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
 
     private var catalog: [LibraryTool] {
         var seen = Set<String>()
-        let local = (added + ToolCatalog.featured).filter {
-            term.isEmpty || [$0.title, $0.name, $0.source, $0.summary, $0.summaryZh ?? ""].contains { $0.localizedCaseInsensitiveContains(term) }
+        let local = (added + ToolCatalog.featured).filter { tool in
+            term.isEmpty || [tool.title, tool.name, tool.source, tool.summary, tool.summaryZh ?? ""].contains { $0.localizedCaseInsensitiveContains(term) }
         }
-        return (local + online).filter { (kind == nil || $0.kind == kind) && seen.insert($0.id).inserted }
-    }
-
-    private var installed: [ToolInstall] {
-        inventory.locations.filter { item in
-            (kind == nil || item.kind == kind) && (client == nil || item.readers.contains(client!)) &&
-            (term.isEmpty || ([item.name, item.path, item.summary.endpoint ?? "", item.summary.description ?? ""] + item.readers.map(\.rawValue))
-                .contains { $0.localizedCaseInsensitiveContains(term) })
+        return (local + online).filter { tool in
+            let kind = switch filter { case .mcp: tool.kind == .mcp; case .skill: tool.kind == .skill; default: true }
+            return kind && seen.insert(tool.id).inserted
         }
     }
 
-    private var hasIsland: Bool { preparation != nil || searching || busy || feedback != nil }
-    private var expiryID: UUID? {
-        guard preparation == nil, !busy, !searching, !voiceOver, let feedback, !feedback.isError, feedback.undo == nil else { return nil }
-        return feedback.id
-    }
+    // MARK: List
 
-    // MARK: - 页面
-
-    var body: some View {
-        let tools = mode == .discover ? catalog : []
-        let installs = mode == .installed ? installed : []
-        let selectedTool = tools.first { $0.id == selection } ?? tools.first
-        let selectedInstall = installs.first { $0.location == selection } ?? installs.first
-        VStack(spacing: 0) {
-            header
-            GeometryReader { geo in
-                let wide = geo.size.width >= 700
-                let listWidth = min(380, max(280, geo.size.width * 0.38))
-                Group {
-                    if wide {
-                        HStack(alignment: .top, spacing: 12) {
-                            listCard(tools: tools, installs: installs, selected: selectedTool?.id ?? selectedInstall?.location)
-                                .frame(width: listWidth)
-                            detailColumn(tool: selectedTool, install: selectedInstall)
-                        }
-                    } else {
-                        VStack(spacing: 10) {
-                            listCard(tools: tools, installs: installs, selected: selectedTool?.id ?? selectedInstall?.location)
-                                .frame(height: min(260, max(170, geo.size.height * 0.4)))
-                            detailColumn(tool: selectedTool, install: selectedInstall)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            }
-            .padding(.horizontal, 16).padding(.bottom, 14)
-        }
-        .background(AppSurface.page(scheme))
-        .background(alignment: .topLeading) {
-            // ⌘F 聚焦搜索框，与会话页一致。
-            Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden()
-        }
-        .disabled(busy)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if hasIsland {
-                island.frame(maxWidth: 560).padding(.horizontal, 16).padding(.bottom, 10)
-                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: hasIsland)
-        .task(id: expiryID) {
-            guard let id = expiryID else { return }
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled && feedback?.id == id { feedback = nil }
-        }
-        .task {
-            await refresh()
-            let locations = inventory.locations
-            if !adoptAllPrompted, !locations.contains(where: { $0.state == .managed }), locations.contains(where: { $0.nextAction == .adopt }) {
-                adoptAllPrompted = true
-                openBatch(locations, firstRun: true)
-            }
-        }
-        .task(id: TargetKey(tool: selectedTool?.id, version: inventoryVersion)) {
-            guard let tool = selectedTool else { targets = []; targetsTool = nil; return }
-            let next = await library.targets(for: tool, in: inventory)
-            if !Task.isCancelled { targets = next; targetsTool = tool.id }
-        }
-        .onDisappear { preparation?.cancel(); resetSearch() }
-        .onChange(of: query) { _, _ in if mode == .discover { resetSearch() } }
-        .onChange(of: mode) { _, _ in resetSearch(keepFeedback: true); query = ""; selection = nil }
-        .sheet(item: $change) { plan in
-            AgentToolReviewSheet(plan: plan) {
-                change = nil
-                perform {
-                    try await library.apply(plan)
-                    await refresh()
-                    feedback = .init(message: completionMessage(plan), undo: plan.action == .remove ? plan.removal : nil)
-                }
-            }
-        }
-        .sheet(isPresented: $customMCP) { AgentMCPEntrySheet { tool in customMCP = false; add(tool) } }
-        .sheet(isPresented: $showRemovals) {
-            AgentToolRemovedSheet(removals: inventory.removals) { removal in
-                showRemovals = false
-                perform { change = try await library.previewRestore(removal) }
-            }
-        }
-        .sheet(item: $batch) { pending in
-            AgentToolBatchSheet(batch: pending, firstRun: batchIsFirstRun) {
-                batch = nil
-                perform {
-                    let result = await library.applyAll(pending)
-                    await refresh()
-                    if !result.applied.isEmpty, mode == .discover { mode = .installed }
-                    let failures = result.failed.map { "\($0.change.name)：\(toolIssueText($0.issue))" }
-                    let done = L("AIUsage now manages \(result.applied.count) tools.", "已将 \(result.applied.count) 个工具纳入管理。")
-                    feedback = .init(message: failures.isEmpty ? done : ([done] + failures).joined(separator: "\n"), isError: !failures.isEmpty)
-                }
-            }
-        }
-    }
-
-    private func openBatch(_ items: [ToolInstall], firstRun: Bool) {
-        perform {
-            let preview = await library.previewAdoptions(items)
-            guard !preview.changes.isEmpty else {
-                feedback = .init(message: L("Nothing here can be managed right now.", "当前没有可以纳入管理的工具。"), isError: true)
-                return
-            }
-            batchIsFirstRun = firstRun
-            batch = preview
-        }
-    }
-
-    private struct TargetKey: Hashable { let tool: String?, version: Int }
-
-    // MARK: - 页头
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L("Tool Library", "工具库", key: "nav.agent_tools")).font(.system(size: 20, weight: .bold))
-                if loaded {
-                    Text(headerSummary).font(.system(size: 11.5)).foregroundStyle(AppContent.tertiary(scheme))
-                        .lineLimit(1).monospacedDigit()
-                }
-                Spacer(minLength: 8)
-                if refreshing { ProgressView().controlSize(.small) }
-                if !inventory.removals.isEmpty {
-                    Button { showRemovals = true } label: { Image(systemName: "clock.arrow.circlepath") }
-                        .buttonStyle(SessionIconButtonStyle())
-                        .help(L("Recently removed (\(inventory.removals.count))", "最近卸载（\(inventory.removals.count)）"))
-                        .accessibilityLabel(L("Recently removed, \(inventory.removals.count) items", "最近卸载，\(inventory.removals.count) 项"))
-                }
-                Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(SessionIconButtonStyle())
-                    .keyboardShortcut("r", modifiers: .command)
-                    .help(L("Rescan installed tools (⌘R)", "重新读取本机安装状态（⌘R）"))
-                    .accessibilityLabel(L("Rescan installed tools", "重新读取本机安装状态"))
-                Menu {
-                    Button(L("Add MCP Server…", "添加 MCP 服务…")) { customMCP = true }
-                    Button(L("Import Skill Folder…", "导入 Skill 文件夹…")) { pickFolder() }
-                } label: {
-                    ProviderActionLabel(title: L("Add", "添加", key: "tool_library.add"), systemImage: "plus")
-                }
-                .accessibilityLabel(L("Add", "添加", key: "tool_library.add"))
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .help(L("Add an MCP server or import a skill folder", "添加 MCP 服务或导入 Skill 文件夹"))
-            }
-            HStack(spacing: 10) {
-                ToolSegmentTrack {
-                    ToolSegmentButton(selected: mode == .discover, action: { mode = .discover }) {
-                        Text(L("Discover", "发现", key: "tool_library.discover"))
-                    }
-                    ToolSegmentButton(selected: mode == .installed, action: { mode = .installed }) {
-                        Text(L("Installed", "已安装", key: "tool_library.installed"))
-                        if loaded { Text("\(inventory.locations.count)").monospacedDigit().foregroundStyle(AppContent.tertiary(scheme)) }
-                    }
-                }
-                .fixedSize()
-                .accessibilityElement(children: .contain).accessibilityLabel(L("Library view", "工具库视图"))
-                Spacer(minLength: 8)
-                ToolSegmentTrack {
-                    ForEach([nil, ToolKind.mcp, ToolKind.skill], id: \.self) { value in
-                        ToolSegmentButton(selected: kind == value, action: { kind = value }) {
-                            if let value { Image(systemName: value.librarySymbol).imageScale(.small).accessibilityHidden(true) }
-                            Text(value?.rawValue ?? L("All", "全部", key: "common.all"))
-                        }
-                    }
-                }
-                .fixedSize()
-                .accessibilityElement(children: .contain).accessibilityLabel(L("Type", "类型", key: "tool_library.type"))
-            }
-            HStack(spacing: 8) {
-                searchField
-                if mode == .discover {
-                    Button { search() } label: {
-                        ProviderActionLabel(title: L("Search Online", "在线搜索"), systemImage: "globe")
-                    }
-                    .buttonStyle(.plain).fixedSize()
-                    .disabled(term.isEmpty || searching)
-                    .help(L("Search MCP Registry and skills.sh (Return)", "搜索 MCP Registry 与 skills.sh（回车）"))
-                }
-            }
-            if mode == .installed { clientFilter }
-        }
-        .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
-    }
-
-    private var headerSummary: String {
-        let all = inventory.locations
-        let managed = all.filter { $0.state == .managed }.count
-        return L("\(all.count) on this Mac · \(managed) managed by AIUsage", "此 Mac 上 \(all.count) 个 · AIUsage 托管 \(managed) 个")
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(AppContent.tertiary(scheme)).accessibilityHidden(true)
-            TextField(mode == .discover ? L("Search tools or publishers", "搜索工具或发布者") : L("Filter by name, path or client", "按名称、路径或客户端筛选"),
-                      text: $query)
-                .textFieldStyle(.plain).font(.system(size: 13))
-                .focused($searchFocused)
-                .onSubmit { if mode == .discover { search() } }
-                .onExitCommand { query = "" }
-                .accessibilityLabel(mode == .discover ? L("Search tools", "搜索工具") : L("Filter installed tools", "筛选已安装工具"))
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(AppContent.tertiary(scheme)) }
-                    .buttonStyle(.plain).accessibilityLabel(L("Clear search", "清除搜索"))
-            } else {
-                Text("⌘F").font(.system(size: 10.5, weight: .medium)).foregroundStyle(AppContent.tertiary(scheme))
-                    .padding(.horizontal, 5).padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(AppStroke.subtle(scheme)))
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.horizontal, 10).frame(height: 32)
-        .background(AppSurface.elevated(scheme), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .stroke(searchFocused ? AppAccent.control(scheme).opacity(0.6) : AppStroke.subtle(scheme)))
-    }
-
-    /// 「谁在用」的筛选：数量按物理位置计，共享目录单独注明，未检测到的客户端照实标出。
-    private var clientFilter: some View {
-        ToolSegmentTrack {
-            ToolSegmentButton(selected: client == nil, action: { client = nil }) {
-                Text(L("All clients", "全部客户端"))
-                Text("\(inventory.locations.count)").monospacedDigit().foregroundStyle(AppContent.tertiary(scheme))
-            }
-            ForEach(ToolAgent.allCases) { agent in
-                let usage = inventory.usage(of: agent)
-                ToolSegmentButton(selected: client == agent, action: { client = agent }) {
-                    ProviderIconView(agent.libraryAsset, size: 12).accessibilityHidden(true)
-                    Text(agent.rawValue)
-                    Text("\(usage.own + usage.shared)").monospacedDigit().foregroundStyle(AppContent.tertiary(scheme))
-                }
-                .help(clientHelp(agent, usage))
-                .accessibilityLabel(Text(agent.rawValue + ", " + clientHelp(agent, usage)))
-                .opacity(inventory.detected.contains(agent) || usage.own + usage.shared > 0 ? 1 : 0.55)
-            }
-        }
-        .frame(maxWidth: 620, alignment: .leading)
-        .accessibilityElement(children: .contain).accessibilityLabel(L("Client", "客户端"))
-    }
-
-    private func clientHelp(_ agent: ToolAgent, _ usage: (own: Int, shared: Int)) -> String {
-        if !inventory.detected.contains(agent) && usage.own + usage.shared == 0 {
-            return L("No configuration found for \(agent.rawValue) on this Mac.", "此 Mac 上未检测到 \(agent.rawValue) 的配置。")
-        }
-        return usage.shared > 0
-            ? L("\(usage.own) in its own locations, \(usage.shared) read from shared skill folders", "自有位置 \(usage.own) 个，经共享 Skill 目录读取 \(usage.shared) 个")
-            : L("\(usage.own) tools", "\(usage.own) 个工具")
-    }
-
-    // MARK: - 列表
-
-    private func listCard(tools: [LibraryTool], installs: [ToolInstall], selected: String?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Text(mode == .discover ? (online.isEmpty ? L("Featured", "精选") : L("Featured and online", "精选与在线结果")) : L("Locations", "安装位置"))
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                if !inventory.notices.isEmpty {
-                    Button { showNotices = true } label: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-                        .buttonStyle(.plain)
-                        .help(L("Some locations could not be read", "部分位置未能读取"))
-                        .accessibilityLabel(L("Some locations could not be read", "部分位置未能读取"))
-                        .popover(isPresented: $showNotices) { noticeList }
-                }
-                Text("\(mode == .discover ? tools.count : installs.count)")
-                    .font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
-                    .padding(.horizontal, 7).padding(.vertical, 1.5).background(AppSurface.chip(scheme), in: Capsule())
-            }
-            .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 6)
-            if mode == .installed { adoptAllBanner(installs) }
-            if (mode == .discover ? tools.isEmpty : installs.isEmpty) {
-                emptyList
-            } else {
-                List(selection: Binding(get: { selected }, set: { selection = $0 })) {
-                    if mode == .discover {
-                        ForEach(tools) { tool in
-                            ToolListRow(kind: tool.kind, title: tool.title, subtitle: tool.source, tag: catalogTag(tool)).tag(tool.id)
-                        }
-                    } else {
-                        ForEach(installs, id: \.location) { item in
-                            ToolListRow(kind: item.kind, title: item.name, subtitle: locationSubtitle(item), chip: item.statusChip).tag(item.location)
-                        }
-                    }
-                }
-                .listStyle(.inset).scrollContentBackground(.hidden)
-            }
-            if mode == .discover { macOverview }
-        }
-        .modifier(ToolSurface())
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
-    /// 列表里有未托管的工具时，一键纳管当前列表（随类型与客户端筛选）。
-    @ViewBuilder
-    private func adoptAllBanner(_ installs: [ToolInstall]) -> some View {
-        let pending = installs.filter { $0.nextAction == .adopt }
-        if !pending.isEmpty {
-            HStack(spacing: 8) {
-                Image(systemName: "checkmark.seal").foregroundStyle(ToolKind.mcp.ink(scheme)).accessibilityHidden(true)
-                Text(L("\(pending.count) not managed yet", "\(pending.count) 个尚未托管"))
-                    .font(.system(size: 11.5, weight: .medium)).foregroundStyle(AppContent.secondary(scheme))
-                Spacer(minLength: 6)
-                Button { openBatch(installs, firstRun: false) } label: {
-                    Text(L("Manage All…", "全部纳入管理…")).font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(AppAccent.control(scheme))
-                }
-                .buttonStyle(.plain)
-                .help(L("Register every tool in this list without changing any file", "登记当前列表中的全部工具，不改动任何文件"))
-            }
-            .padding(.horizontal, 10).frame(height: 30)
-            .background(ToolKind.mcp.ink(scheme).opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .padding(.horizontal, 10).padding(.bottom, 4)
-        }
-    }
-
-    private func catalogTag(_ tool: LibraryTool) -> String? {
-        if case .unavailable = tool.payload { return L("Manual setup", "需手动配置") }
-        if let installs = tool.installs { return L("\(toolCompactCount(installs)) installs", "\(toolCompactCount(installs)) 次安装") }
-        return nil
-    }
-
-    private func locationSubtitle(_ item: ToolInstall) -> String {
-        let place = item.scope.map { L("Project ", "项目 ") + toolDisplayPath($0) } ?? toolDisplayPath(item.kind == .skill ? (item.path as NSString).deletingLastPathComponent : item.path)
-        return toolAgentList(item.readers) + " · " + place
-    }
-
-    private var emptyList: some View {
-        ContentUnavailableView {
-            Label(L("No matching tools", "没有匹配的工具"), systemImage: "magnifyingglass")
-        } description: {
-            Text(mode == .installed
-                 ? (inventory.locations.isEmpty ? L("No MCP servers or skills were found for Codex, Claude Code or OpenCode.", "没有在 Codex、Claude Code 或 OpenCode 中找到 MCP 服务或 Skill。")
-                    : L("Change the filter or client.", "调整筛选条件或客户端。"))
-                 : L("Press Return to search MCP Registry and skills.sh.", "按回车搜索 MCP Registry 与 skills.sh。"))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// 「此 Mac 上」：每个客户端在用多少；点一下即进入「已安装」并按该客户端筛选。
-    private var macOverview: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Divider()
-            HStack(spacing: 6) {
-                Text(L("On this Mac", "此 Mac 上", key: "tool_library.on_mac"))
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(AppContent.secondary(scheme))
-                Spacer(minLength: 4)
-                ForEach(ToolAgent.allCases) { agent in
-                    let usage = inventory.usage(of: agent)
-                    Button { mode = .installed; DispatchQueue.main.async { client = agent } } label: {
-                        HStack(spacing: 4) {
-                            ProviderIconView(agent.libraryAsset, size: 12).accessibilityHidden(true)
-                            Text(loaded ? "\(usage.own + usage.shared)" : "–").monospacedDigit()
-                        }
-                        .font(.system(size: 11.5, weight: .medium))
-                        .padding(.horizontal, 7).frame(height: 22)
-                        .background(AppSurface.chip(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .opacity(inventory.detected.contains(agent) || usage.own + usage.shared > 0 ? 1 : 0.5)
-                    }
-                    .buttonStyle(.plain)
-                    .help(agent.rawValue + " · " + clientHelp(agent, usage))
-                    .accessibilityLabel(Text(agent.rawValue + ", " + clientHelp(agent, usage)))
-                }
-            }
-            .padding(.horizontal, 12).padding(.bottom, 9)
-        }
-    }
-
-    private var noticeList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("Some locations could not be read", "部分位置未能读取")).font(.headline)
-            ForEach(inventory.notices.indices, id: \.self) { index in
-                let notice = inventory.notices[index]
-                Text("\(notice.agent.rawValue) · \(notice.kind.rawValue)：\(toolIssueText(notice.issue))")
-                    .font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            }
-        }
-        .padding(16).frame(width: 360)
-    }
-
-    // MARK: - 详情
-
-    @ViewBuilder
-    private func detailColumn(tool: LibraryTool?, install: ToolInstall?) -> some View {
-        if mode == .discover, let tool {
-            VStack(spacing: 12) {
-                ToolIdentityCard(kind: tool.kind, title: tool.title, caption: tool.source,
-                                 summary: tool.summary == tool.source ? nil : L(tool.summary, tool.summaryZh ?? tool.summary),
-                                 trailing: catalogTag(tool))
-                ScrollView { targetList(tool).modifier(ToolSurface()) }.scrollBounceBehavior(.basedOnSize)
-            }
-        } else if mode == .installed, let install {
-            VStack(spacing: 12) {
-                ToolIdentityCard(kind: install.kind, title: install.name,
-                                 caption: L("Used by ", "使用者：") + toolAgentList(install.readers),
-                                 summary: install.kind == .skill ? install.summary.description : nil,
-                                 trailing: install.statusChip.title)
-                ScrollView { locationDetail(install).modifier(ToolSurface()) }.scrollBounceBehavior(.basedOnSize)
-            }
-        } else {
-            ContentUnavailableView(L("Select a tool", "选择一个工具"), systemImage: "sidebar.left")
-                .frame(maxWidth: .infinity, maxHeight: .infinity).modifier(ToolSurface())
-        }
-    }
-
-    private func targetList(_ tool: LibraryTool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(L("Install for", "安装到")).font(.system(size: 13, weight: .semibold)).padding(.bottom, 4)
-            let current = targetsTool == tool.id ? targets : []
-            if current.isEmpty { ProgressView().controlSize(.small).padding(.vertical, 12) }
-            ForEach(Array(current.enumerated()), id: \.element.id) { index, target in
-                if index > 0 { Divider() }
-                targetRow(tool, target)
-            }
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func targetRow(_ tool: LibraryTool, _ target: ToolTarget) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            ProviderIconView(target.agent.libraryAsset, size: 17)
-                .frame(width: 30, height: 30)
-                .background(AppSurface.row(scheme), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(target.agent.rawValue).font(.system(size: 13, weight: .semibold))
-                    if let existing = target.existing { existing.statusChip }
-                    else if !target.detected { ToolStatusChip(title: L("Not detected", "未检测到"), symbol: "questionmark.circle", tone: .neutral) }
-                }
-                Text(toolDisplayPath(target.path)).font(.system(size: 11)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle).help(target.path).textSelection(.enabled)
-                if !target.sharedWith.isEmpty {
-                    Label(L("Same folder is also loaded by \(toolAgentList(target.sharedWith))", "同一目录也由 \(toolAgentList(target.sharedWith)) 加载"),
-                          systemImage: "arrow.triangle.branch")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                if case .unavailable(let reason) = target.action {
-                    Text(toolIssueText(reason)).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                }
-            }
-            Spacer(minLength: 6)
-            targetButton(tool, target)
-        }
-        .padding(.vertical, 9)
-    }
-
-    @ViewBuilder
-    private func targetButton(_ tool: LibraryTool, _ target: ToolTarget) -> some View {
-        switch target.action {
-        case .install:
-            Button { prepare(tool, target.agent) } label: {
-                ProviderActionLabel(title: L("Install…", "安装…", key: "tool_library.install_preview"), systemImage: "plus",
-                                    style: target.detected ? .primary : .secondary)
-            }
-            .buttonStyle(.plain).fixedSize().disabled(preparation != nil)
-            .accessibilityLabel(L("Install for \(target.agent.rawValue)…", "安装到 \(target.agent.rawValue)…"))
-        case .adopt:
-            if let existing = target.existing {
-                Button { perform { change = try await library.previewAdoption(existing) } } label: {
-                    ProviderActionLabel(title: L("Manage…", "纳入管理…", key: "tool_library.adopt_preview"), systemImage: "checkmark.circle")
-                }
-                .buttonStyle(.plain).fixedSize()
-                .accessibilityLabel(L("Manage the \(target.agent.rawValue) installation…", "将 \(target.agent.rawValue) 中的这一项纳入管理…"))
-            }
-        case .remove:
-            if let existing = target.existing {
-                Button { perform { change = try await library.previewRemoval(existing) } } label: {
-                    ProviderActionLabel(title: L("Remove…", "卸载…", key: "tool_library.remove_preview"), systemImage: "trash")
-                }
-                .buttonStyle(.plain).fixedSize()
-                .accessibilityLabel(L("Remove from \(target.agent.rawValue)…", "从 \(target.agent.rawValue) 卸载…"))
-            }
-        case .unavailable:
-            Image(systemName: "lock.fill").foregroundStyle(AppContent.tertiary(scheme)).padding(.top, 8)
-                .accessibilityLabel(L("Not available", "不可操作"))
-        }
-    }
-
-    private func locationDetail(_ item: ToolInstall) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 11) {
-                GridRow {
-                    detailLabel(L("Location", "位置"))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(toolDisplayPath(item.path)).font(.system(size: 12.5)).textSelection(.enabled)
-                            .lineLimit(2).truncationMode(.middle).help(item.path)
-                        if let scope = item.scope {
-                            Text(L("Project: ", "项目：") + toolDisplayPath(scope)).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        }
-                        Button(L("Show in Finder", "在访达中显示", key: "tool_library.reveal")) {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
-                        }
-                        .buttonStyle(.link).font(.system(size: 11.5))
-                    }
-                }
-                GridRow {
-                    detailLabel(L("Used by", "使用者"))
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            ForEach(item.readers) { agent in
-                                HStack(spacing: 4) {
-                                    ProviderIconView(agent.libraryAsset, size: 12).accessibilityHidden(true)
-                                    Text(agent.rawValue)
+    private func list(groups: [ToolGroup], tools: [LibraryTool], selected: String?) -> some View {
+        let ids = groups.map(\.id) + tools.map(\.id)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    if mode == .installed {
+                        ForEach(ToolKind.allCases, id: \.self) { kind in
+                            let members = groups.filter { $0.kind == kind }
+                            if !members.isEmpty {
+                                sectionTitle(kind == .mcp ? "MCP" : L("Skills", "技能"), count: members.count)
+                                ForEach(members) { group in
+                                    ToolRow(kind: kind, title: group.name, isSelected: group.id == selected, action: { select(group.id) }) {
+                                        ToolClientIcons(readers: group.readers, columns: clients)
+                                        usageText(group).frame(width: 60, alignment: .trailing)
+                                    }
+                                    .id(group.id)
                                 }
-                                .font(.system(size: 11.5, weight: .medium))
-                                .padding(.horizontal, 7).frame(height: 22)
-                                .background(AppSurface.chip(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             }
                         }
-                        if item.readers.count > 1 {
-                            Text(L("Shared folder: changes here affect every client listed.", "共享目录：在这里的改动会同时影响以上客户端。"))
-                                .font(.system(size: 11)).foregroundStyle(.secondary)
+                    } else {
+                        sectionTitle(online.isEmpty ? L("Featured", "精选") : L("Featured and online", "精选与在线结果"), count: tools.count)
+                        ForEach(tools) { tool in
+                            ToolRow(kind: tool.kind, title: tool.title, subtitle: tool.source, isSelected: tool.id == selected, action: { select(tool.id) }) {
+                                if let installs = tool.installs { Text(L("\(toolCompactCount(installs)) installs", "\(toolCompactCount(installs)) 次安装")).font(AppFont.note).foregroundStyle(.tertiary) }
+                                else if isInstalled(tool) { AppTag(text: L("Installed", "已安装", key: "tool_library.installed")) }
+                            }
+                            .id(tool.id)
                         }
+                        onlineHint
                     }
+                    if ids.isEmpty, mode == .installed { empty }
                 }
-                GridRow {
-                    detailLabel(L("Managed by", "管理"))
-                    VStack(alignment: .leading, spacing: 3) {
-                        item.statusChip
-                        Text(managementText(item)).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    }
-                }
-                if let summary = item.summaryText {
-                    GridRow {
-                        detailLabel(item.kind == .mcp ? L("Configuration", "配置") : L("Description", "说明"))
-                        Text(summary).font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 20)
             }
-            Divider()
-            nextStep(item)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func detailLabel(_ text: String) -> some View {
-        Text(text).font(.system(size: 11.5)).foregroundStyle(AppContent.secondary(scheme)).gridColumnAlignment(.trailing)
-    }
-
-    private func managementText(_ item: ToolInstall) -> String {
-        if let blocker = item.blocker { return toolIssueText(blocker) }
-        switch item.state {
-        case .managed:
-            return item.adopted ? L("Registered from an existing installation. AIUsage can remove it.", "由本机已有安装登记而来，可在这里卸载。")
-                : L("Installed by AIUsage from \(item.source ?? "?").", "由 AIUsage 从 \(item.source ?? "?") 安装。")
-        case .external: return L("Not registered with AIUsage yet. Manage it to remove it here later.", "尚未在 AIUsage 登记。纳入管理后可在这里卸载。")
-        case .modified:
-            if case .unavailable(let reason) = item.nextAction { return toolIssueText(reason) }
-            return ""
+            .focusable().focusEffectDisabled().focused($listFocused)
+            .onMoveCommand { direction in
+                guard !ids.isEmpty, direction == .up || direction == .down else { return }
+                let current = (selection ?? selected).flatMap(ids.firstIndex)
+                let next = ids[current.map { min(ids.count - 1, max(0, $0 + (direction == .down ? 1 : -1))) } ?? 0]
+                selection = next
+                proxy.scrollTo(next)
+            }
+            .onExitCommand { selection = nil }
+            .onChange(of: store.version) { if let selection { proxy.scrollTo(selection) } }
         }
     }
 
-    /// 唯一的下一步：按钮旁边一句话说明会改动什么、影响谁。
+    private func select(_ id: String) { listFocused = true; selection = floats && selection == id ? nil : id }
+
+    private func isInstalled(_ tool: LibraryTool) -> Bool { inventory.entries.contains { $0.kind == tool.kind && $0.name == tool.name } }
+
+    private func sectionTitle(_ title: String, count: Int) -> some View {
+        HStack(spacing: 7) {
+            Text(title).fontWeight(.semibold)
+            Text("\(count)").monospacedDigit()
+        }
+        .font(AppFont.note).foregroundStyle(.tertiary).padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder
-    private func nextStep(_ item: ToolInstall) -> some View {
-        switch item.nextAction {
-        case .adopt:
-            actionRow(button: L("Manage…", "纳入管理…", key: "tool_library.adopt_preview"), symbol: "checkmark.circle", primary: true,
-                      note: L("Only registers it with AIUsage; no file is changed.", "只在 AIUsage 登记，不改动任何文件。")) {
-                perform { change = try await library.previewAdoption(item) }
+    private func usageText(_ group: ToolGroup) -> some View {
+        let recent = recentCalls(group)
+        if !calls.hasLoaded { Text("") }
+        else if recent > 0 { Text(L("\(formatNumber(recent))×", "\(formatNumber(recent)) 次")).font(AppFont.number(12, weight: .medium)).foregroundStyle(.secondary).help(L("Calls in the last 30 days", "近 30 天的调用次数")) }
+        else if isIdle(group) { Text(L("Idle", "很久没用")).font(AppFont.note).foregroundStyle(AppSignal.fast).help(L("No calls on record in the last 60 days", "近 60 天没有调用记录")) }
+        else { Text("—").foregroundStyle(.tertiary) }
+    }
+
+    @ViewBuilder
+    private var onlineHint: some View {
+        if searchTask == nil {
+            HStack(spacing: 10) {
+                Text(term.isEmpty ? L("Type a name, then press Return to search MCP Registry and skills.sh.", "输入名称后按回车，搜索 MCP Registry 和 skills.sh。")
+                     : L("Not here? Search MCP Registry and skills.sh.", "没找到？可以搜索 MCP Registry 和 skills.sh。"))
+                    .font(AppFont.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !term.isEmpty { Button(L("Search online", "在线搜索"), action: searchOnline).buttonStyle(AppButtonStyle(isCompact: true)) }
             }
-        case .remove:
-            actionRow(button: L("Remove…", "卸载…", key: "tool_library.remove_preview"), symbol: "trash", primary: false,
-                      note: item.kind == .mcp
-                        ? L("Removes only this entry. Its definition is kept, so you can undo or restore it later.", "只移除这一项。原定义会留存，可以撤销或稍后恢复。")
-                        : L("Moves the folder aside; \(toolAgentList(item.readers)) will stop loading it. You can undo or restore it later.", "目录移入归档，\(toolAgentList(item.readers)) 将不再加载它；可以撤销或稍后恢复。")) {
-                perform { change = try await library.previewRemoval(item) }
-            }
-        case .unavailable(let reason):
-            Label(toolIssueText(reason), systemImage: "lock.fill")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.top, 14)
         }
     }
 
-    private func actionRow(button: String, symbol: String, primary: Bool, note: String, action: @escaping () -> Void) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Button(action: action) { ProviderActionLabel(title: button, systemImage: symbol, style: primary ? .primary : .secondary) }
-                .buttonStyle(.plain).fixedSize()
-            Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder
+    private var empty: some View {
+        if !store.hasLoaded {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 220)
+        } else if inventory.locations.isEmpty {
+            VStack(spacing: 12) {
+                PanelPlaceholder(icon: "book.closed", title: L("No tools installed yet", "还没有装工具"),
+                                 message: L("MCP servers and skills for Codex, Claude Code, OpenCode and DeepSeek Harness appear here.", "Codex、Claude Code、OpenCode 和 DeepSeek Harness 的 MCP 与技能会列在这里。"))
+                Button(L("Browse tools", "看看有什么可装")) { mode = .discover }.buttonStyle(AppButtonStyle(kind: .primary))
+            }
+        } else {
+            VStack(spacing: 12) {
+                PanelPlaceholder(icon: "magnifyingglass", title: L("Nothing matches", "没有符合条件的工具"), message: L("Change the search or the filters.", "换个关键词或筛选条件。"))
+                Button(L("Show all tools", "显示全部工具")) { query = ""; filter = .all; client = nil }.buttonStyle(AppButtonStyle())
+            }
         }
     }
 
-    // MARK: - 浮层
+    // MARK: Detail
 
-    @ViewBuilder private var island: some View {
+    @ViewBuilder
+    private func detail(group: ToolGroup?, tool: LibraryTool?) -> some View {
+        let isWorking = busy || preparation != nil
+        if let group {
+            InstalledToolDetail(group: group, clients: clients, inventory: inventory, version: store.version, usage: calls.toolUsage.tools[group.usageKey],
+                                hasUsage: calls.hasLoaded, isWorking: isWorking, install: prepare, remove: uninstall).id(group.id)
+        } else if let tool {
+            CatalogToolDetail(tool: tool, clients: clients, inventory: inventory, version: store.version, isWorking: isWorking, install: prepare, remove: uninstall).id(tool.id)
+        } else {
+            Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func floatingDetail(group: ToolGroup?, tool: LibraryTool?) -> some View {
+        HStack(spacing: 0) {
+            Divider()
+            detail(group: group, tool: tool)
+                .overlay(alignment: .topTrailing) {
+                    Button { selection = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(AppButtonStyle(kind: .quiet, isCompact: true)).padding(12).keyboardShortcut(.cancelAction).accessibilityLabel(L("Close", "关闭"))
+                }
+        }
+        .frame(width: min(440, width - 60))
+        .background { AppSurface.floatingPanel(scheme).shadow(color: AppShadow.floatingPanel(scheme), radius: 18, x: -4) }
+    }
+
+    /// 从调用分析等页面跳过来时，选中对应的工具。
+    private func reveal() {
+        guard let location = store.reveal, let item = inventory.locations.first(where: { $0.location == location }) else { return }
+        store.reveal = nil
+        mode = .installed
+        filter = .all; client = nil; query = ""
+        // mode 变化会清空选择，等它生效后再选。
+        DispatchQueue.main.async { selection = "\(item.kind.rawValue)/\(item.name)" }
+    }
+
+    // MARK: Feedback
+
+    @ViewBuilder
+    private var toast: some View {
         if preparation != nil {
-            ToolOperationIsland(message: L("Preparing installation preview…", "正在准备安装预览…"), tone: .working,
-                                actionLabel: L("Cancel", "取消", key: "tool_library.cancel")) { preparation?.cancel() }
-        } else if busy {
-            ToolOperationIsland(message: L("Processing changes…", "正在处理变更…"), tone: .working, actionLabel: nil) {}
-        } else if searching {
-            ToolOperationIsland(message: L("Searching MCP Registry and skills.sh…", "正在搜索 MCP Registry 与 skills.sh…"), tone: .working,
-                                actionLabel: L("Cancel", "取消", key: "tool_library.cancel")) { resetSearch() }
+            ToolToast(message: L("Fetching the files to install…", "正在获取要安装的文件…"), tone: .working, action: (L("Cancel", "取消", key: "tool_library.cancel"), { preparation?.cancel() }))
+        } else if searchTask != nil {
+            ToolToast(message: L("Searching MCP Registry and skills.sh…", "正在搜索 MCP Registry 与 skills.sh…"), tone: .working, action: (L("Cancel", "取消", key: "tool_library.cancel"), cancelSearch))
         } else if let feedback {
-            ToolOperationIsland(message: feedback.message, tone: feedback.isError ? .warning : .success,
-                                actionLabel: L("Dismiss", "关闭"), action: { self.feedback = nil },
-                                secondaryLabel: feedback.undo == nil ? nil : L("Undo", "撤销"),
-                                secondaryAction: { if let removal = feedback.undo { undo(removal) } })
+            ToolToast(message: feedback.message, tone: feedback.isError ? .failed : .done,
+                      action: feedback.undo.map { removal in (L("Undo", "撤销"), { undo(removal) }) }, close: { self.feedback = nil })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
-    private func completionMessage(_ plan: ToolChange) -> String {
-        let others = plan.affectedAgents.filter { $0 != plan.agent }
-        switch plan.action {
-        case .install:
-            let also = others.isEmpty ? "" : L(" \(toolAgentList(others)) will load it too.", "\(toolAgentList(others)) 也会加载。")
-            return L("Installed for \(plan.agent.rawValue).\(also) Start a new CLI session to use it.",
-                     "已安装到 \(plan.agent.rawValue)。\(also)新建 CLI 会话后生效。")
-        case .remove:
-            return plan.kind == .mcp
-                ? L("Removed from \(plan.agent.rawValue). The original definition was backed up.", "已从 \(plan.agent.rawValue) 卸载，原定义已备份。")
-                : L("Removed from \(toolAgentList(plan.affectedAgents)). The folder was moved to Removed.", "已从 \(toolAgentList(plan.affectedAgents)) 卸载，目录已移入 Removed。")
-        case .adopt: return L("AIUsage now manages \(plan.name).", "已将 \(plan.name) 纳入管理。")
-        case .restore: return L("Restored \(plan.name) for \(toolAgentList(plan.affectedAgents)).", "已恢复 \(plan.name)，\(toolAgentList(plan.affectedAgents)) 可以再次加载。")
-        }
+    /// 普通提示几秒后自动消失；出错和可撤销的留着，等用户处理。
+    private func expireFeedback() async {
+        guard let current = feedback, !current.isError, current.undo == nil, !voiceOver else { return }
+        try? await Task.sleep(for: .seconds(5))
+        if !Task.isCancelled, feedback?.id == current.id { feedback = nil }
     }
 
-    /// 撤销刚才的卸载：与「最近卸载」中的恢复走同一套预览与核对，只是不再弹确认窗。
-    private func undo(_ removal: ToolRemoval) {
-        perform {
-            let plan = try await library.previewRestore(removal)
-            try await library.apply(plan)
-            await refresh()
-            feedback = .init(message: L("Removal undone. \(removal.name) is back.", "已撤销卸载，\(removal.name) 已恢复。"))
+    // MARK: Actions
+
+    private func perform(_ action: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
+        feedback = nil
+        Task {
+            defer { busy = false }
+            do { try await action() } catch {
+                feedback = .init(message: toolErrorText(error), isError: true)
+                await store.refresh()
+            }
         }
     }
-
-    // MARK: - 操作
 
     private func prepare(_ tool: LibraryTool, _ agent: ToolAgent) {
-        guard preparation == nil else { return }
+        guard preparation == nil, !busy else { return }
         feedback = nil
         preparation = Task {
             defer { preparation = nil }
             do {
                 let bundle = try await ToolCatalog.prepare(tool)
+                let next = try await library.preview(tool, agent: agent, bundle: bundle)
                 try Task.checkCancellation()
-                let preview = try await library.preview(tool, agent: agent, bundle: bundle)
-                try Task.checkCancellation()
-                change = preview
+                plan = next
             } catch {
-                if !Task.isCancelled {
-                    feedback = .init(message: issueText(error), isError: true)
-                    await refresh()
-                }
+                if !Task.isCancelled { feedback = .init(message: toolErrorText(error), isError: true) }
             }
         }
     }
 
-    private func refresh() async {
-        refreshing = true
-        inventory = await library.inventory()
-        inventoryVersion += 1
-        loaded = true; refreshing = false
-    }
+    private func uninstall(_ install: ToolInstall) { perform { plan = try await library.previewUninstall(install) } }
 
-    private func perform(_ action: @escaping () async throws -> Void) {
-        guard !busy else { return }; busy = true; feedback = nil
-        Task {
-            defer { busy = false }
-            do { try await action() }
-            catch {
-                feedback = .init(message: issueText(error), isError: true)
-                await refresh()
-            }
+    private func apply(_ plan: ToolChange) {
+        perform {
+            try await library.apply(plan)
+            await store.refresh()
+            feedback = .init(message: done(plan), undo: plan.action == .remove ? plan.removal : nil)
         }
     }
 
-    /// 结束在线搜索。切换视图时保留操作结果提示（例如一键纳管后自动切到「已安装」）。
-    private func resetSearch(keepFeedback: Bool = false) {
-        searchTask?.cancel()
-        searchTask = nil
-        searchID = UUID()
-        searching = false
-        online = []
-        if !keepFeedback, feedback?.undo == nil, feedback?.isError != true { feedback = nil }
+    private func undo(_ removal: ToolRemoval) {
+        perform {
+            try await library.apply(library.previewRestore(removal))
+            await store.refresh()
+            feedback = .init(message: L("\(removal.name) is back.", "\(removal.name) 已恢复。"))
+        }
     }
+
+    private func done(_ plan: ToolChange) -> String {
+        let names = toolAgentList(plan.affectedAgents.filter(clients.contains))
+        return switch plan.action {
+        case .install, .restore: L("\(plan.name) is on for \(names). New sessions will load it.", "\(plan.name) 已在 \(names) 启用，新会话会加载它。")
+        case .remove: L("\(plan.name) is off for \(names).", "\(plan.name) 已在 \(names) 停用。")
+        case .adopt: ""
+        }
+    }
+
+    private func cancelSearch() { searchTask?.cancel(); searchTask = nil; online = [] }
 
     /// 两个在线来源并行请求；任一来源失败只影响它自己的结果。
-    private func search() {
+    private func searchOnline() {
         guard !term.isEmpty else { return }
-        let text = term
-        resetSearch()
-        let token = searchID, kinds = kind.map { [$0] } ?? ToolKind.allCases
-        searching = true
+        cancelSearch()
+        feedback = nil
+        let text = term, kinds: [ToolKind] = switch filter { case .mcp: [.mcp]; case .skill: [.skill]; default: ToolKind.allCases }
         searchTask = Task {
             let result = await ToolCatalog.search(text, kinds: kinds)
-            guard searchID == token, !Task.isCancelled else { return }
-            online = result.tools; searching = false; searchTask = nil
-            let failures = result.failures.map { "\($0.0 == .mcp ? "MCP Registry" : "skills.sh")：\(issueText($0.1))" }
-            feedback = .init(message: failures.isEmpty ? L("\(result.tools.count) online results", "在线目录返回 \(result.tools.count) 项")
-                                                       : failures.joined(separator: "\n"),
-                             isError: !failures.isEmpty)
+            guard !Task.isCancelled else { return }
+            online = result.tools
+            searchTask = nil
+            let failures = result.failures.map { "\($0.0 == .mcp ? "MCP Registry" : "skills.sh")：\(toolErrorText($0.1))" }
+            feedback = failures.isEmpty ? .init(message: L("\(result.tools.count) results online", "在线找到 \(result.tools.count) 项")) : .init(message: failures.joined(separator: "\n"), isError: true)
         }
     }
 
     private func add(_ tool: LibraryTool) {
-        mode = .discover; query = ""; kind = nil; resetSearch(); added.removeAll { $0.id == tool.id }
+        mode = .discover
+        added.removeAll { $0.id == tool.id }
         added.insert(tool, at: 0)
+        filter = .all
         DispatchQueue.main.async { selection = tool.id }
     }
 
@@ -792,7 +456,42 @@ struct AgentToolLibraryView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         perform {
             let bundle = try await Task.detached { try SkillBundle.read(folder: url) }.value
-            add(.init(bundle.name, title: bundle.name, summary: "SKILL.md", source: url.path, kind: .skill, payload: .folder(url)))
+            add(.init(bundle.name, title: bundle.name, summary: "", source: url.path, kind: .skill, payload: .folder(url)))
         }
     }
+}
+
+/// 列表里的一行。
+private struct ToolRow<Trailing: View>: View {
+    let kind: ToolKind
+    let title: String
+    var subtitle: String?
+    let isSelected: Bool
+    let action: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+    @State private var hovered = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: kind.librarySymbol).font(.system(size: 13)).foregroundStyle(.secondary).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(isSelected ? AppFont.bodyStrong : AppFont.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                    if let subtitle { Text(subtitle).font(AppFont.tick).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                }
+                Spacer(minLength: 4)
+                trailing()
+            }
+            .padding(.horizontal, 10).frame(height: subtitle == nil ? 38 : 46)
+            .background(isSelected ? AppSurface.selection(scheme) : Color.primary.opacity(hovered ? 0.035 : 0), in: RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovered = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+#Preview {
+    AgentToolLibraryView().frame(width: 1_080, height: 760)
 }

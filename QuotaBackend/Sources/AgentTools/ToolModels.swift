@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 public enum ToolAgent: String, CaseIterable, Identifiable, Sendable, Codable {
-    case codex = "Codex", claude = "Claude Code", openCode = "OpenCode"
+    case codex = "Codex", claude = "Claude Code", openCode = "OpenCode", harness = "DeepSeek Harness"
     public var id: Self { self }
 }
 
@@ -230,23 +230,6 @@ struct SkillFrontMatter {
         }
         return value
     }
-}
-
-/// 一次批量纳管：每个可纳管的物理位置一项预览；不能纳管的列出原因。纳管只写收据，不改任何配置或文件。
-public struct ToolBatch: Identifiable, Sendable {
-    public struct Skipped: Identifiable, Sendable {
-        public let item: ToolInstall, issue: LibraryIssue
-        public var id: String { item.location }
-    }
-    public let id = UUID()
-    public let changes: [ToolChange]
-    public let skipped: [Skipped]
-}
-
-public struct ToolBatchResult: Sendable {
-    public struct Failure: Sendable { public let change: ToolChange, issue: LibraryIssue }
-    public internal(set) var applied: [ToolChange] = []
-    public internal(set) var failed: [Failure] = []
 }
 
 /// 一次卸载的记录：原位置、所属客户端与留存副本。可从「最近卸载」恢复。

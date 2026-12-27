@@ -34,6 +34,7 @@ final class ToolLibraryTests: XCTestCase {
             case .codex: before = "# comments\nmodel = \"fixture\"\n[mcp_servers.'other']\ncommand = 'another'\n"
             case .claude: before = "{\"projects\": {\"fixture\": {}}, \"mcpServers\": {\"other\": {\"command\":\"another\"}}}"
             case .openCode: before = "{ // annotations\n \"provider\": {}, \"mcp\": {\"other\": {\"type\":\"local\", \"command\":[\"another\"]},},}"
+            case .harness: before = "# 我的配置\n- id: mcp-manager\n  config:\n    servers:\n      other: {transport: stdio, command: another} # 旧写法\n- id: agent-default-model\n  config: {provider: p, model: m}\n"
             }
             try write(path, before)
             try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: path)
@@ -52,7 +53,7 @@ final class ToolLibraryTests: XCTestCase {
             let after = try String(contentsOfFile: path, encoding: .utf8)
             XCTAssertTrue(after.contains("another"))
             XCTAssertFalse(after.contains("example.org"))
-            if agent == .codex { XCTAssertEqual(after, before) }
+            if agent == .codex || agent == .harness { XCTAssertEqual(after, before) }
             if agent == .openCode { XCTAssertTrue(after.contains("// annotations")) }
             XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int, 0o640)
         }
@@ -129,7 +130,7 @@ final class ToolLibraryTests: XCTestCase {
             let e = try XCTUnwrap(inv.entries.first { $0.agent == agent })
             XCTAssertEqual(e.path, plan.path)
             XCTAssertEqual(e.state, .managed)
-            if agent != .openCode {
+            if agent == .codex || agent == .claude {
                 XCTAssertTrue(inv.entries.contains { $0.agent == .openCode && $0.path == plan.path && $0.state == .managed })
             }
             XCTAssertEqual(try String(contentsOfFile: plan.path + "/refs/notes.md", encoding: .utf8), "Notes")

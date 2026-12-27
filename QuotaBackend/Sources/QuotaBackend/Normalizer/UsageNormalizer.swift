@@ -57,6 +57,7 @@ public enum UsageNormalizer {
         "cursor":  ThemeInfo(accent: "emerald",glow: "#4dd4aa"),
         "droid":   ThemeInfo(accent: "amber",  glow: "#ffb34d"),
         "gemini":  ThemeInfo(accent: "iris",   glow: "#7f8cff"),
+        "harness-cost": ThemeInfo(accent: "blue", glow: "#4d6bfe"),
         "kimi":    ThemeInfo(accent: "blue",   glow: "#1783ff"),
         "kiro":    ThemeInfo(accent: "violet", glow: "#9046ff"),
         "minimax": ThemeInfo(accent: "magenta",glow: "#e2167e"),
@@ -119,6 +120,7 @@ public enum UsageNormalizer {
         case "kiro":    return normalizeKiro(base: &base, usage: usage)
         case "minimax": return normalizeMiniMax(base: &base, usage: usage)
         case "opencode": return normalizeOpenCode(base: &base, usage: usage)
+        case "harness-cost": return normalizeHarness(base: &base, usage: usage)
         case "cursor":  return normalizeCursor(base: &base, usage: usage)
         case "droid":   return normalizeDroid(base: &base, usage: usage)
         default:
@@ -503,6 +505,7 @@ public enum UsageNormalizer {
             "codex-session-logs": "Local Codex logs",
             "codex-proxy-non-proxy": "Proxy + non-proxy ledger",
             "opencode-session-db": "Local OpenCode sessions",
+            "harness-session-logs": "Local Harness sessions",
             "gemini-cli": "Gemini CLI OAuth",
             "kiro-ide-auth-file": "Kiro IDE session",
             "pasted-cookie": "Pasted cookie",
@@ -515,7 +518,7 @@ public enum UsageNormalizer {
         switch providerId {
         case "cursor", "copilot", "kiro", "antigravity", "warp":
             return "ide"
-        case "claude", "codex-cost", "opencode", "antigravity-cost":
+        case "claude", "codex-cost", "opencode", "harness-cost", "antigravity-cost":
             return "local"
         default:
             return "cli"
@@ -536,6 +539,8 @@ public enum UsageNormalizer {
             return "Gemini CLI"
         case "opencode":
             return "OpenCode"
+        case "harness-cost":
+            return "Harness"
         default:
             return fallback
         }

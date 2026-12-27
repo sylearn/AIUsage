@@ -226,16 +226,6 @@ func formatNumber(_ value: Int) -> String {
     return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
 }
 
-func stablePaletteIndex(for value: String, paletteCount: Int) -> Int {
-    guard paletteCount > 0 else { return 0 }
-
-    let hash = value.unicodeScalars.reduce(5381) { partial, scalar in
-        ((partial << 5) &+ partial) &+ Int(scalar.value)
-    }
-
-    return abs(hash) % paletteCount
-}
-
 struct StatsLegendChip: View {
     let color: Color
     let title: String

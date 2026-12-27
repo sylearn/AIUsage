@@ -126,4 +126,35 @@ final class CallAnalyticsEngineTests: XCTestCase {
         XCTAssertEqual(residual.count, 1)
         XCTAssertEqual(residual.first?.count, 2)
     }
+
+    /// App 下午关掉、第二天才打开时，昨天剩下的调用要补上；更早的日子不动，会话被删也不会变少。
+    func testTheLastRecordedDayIsCompletedOnTheNextScan() async throws {
+        let home = NSTemporaryDirectory() + "codex-reopen-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        let zone = TimeZone(identifier: "UTC")!, clock = CallAnalyticsClock(timeZone: zone)
+        let yesterday = clock.calendar.date(byAdding: .day, value: -1, to: clock.calendar.startOfDay(for: Date()))!
+        let key = clock.dayKey(yesterday), older = clock.dayKey(yesterday.addingTimeInterval(-86_400))
+        func entry(_ day: String) -> CallAnalyticsEntry { .init(source: .codex, kind: .builtin, name: "exec", server: nil, dayKey: day, count: 1) }
+        let archive = CallAnalyticsArchive(version: 1, updatedAt: ISO8601DateFormatter().string(from: yesterday.addingTimeInterval(15 * 3600)),
+                                           fullHistoryImportedAt: "done", days: [key: .init(entries: [entry(key)], agentInvocations: []),
+                                                                                older: .init(entries: [entry(older)], agentInvocations: [])])
+        let file = CallAnalyticsArchiveStore.fileURL(homeDirectory: home)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(archive).write(to: file)
+        let log = URL(fileURLWithPath: home + "/.codex/sessions/a.jsonl")
+        try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lines = [older + "T10:00:00Z", older + "T11:00:00Z", key + "T10:00:00Z", key + "T18:00:00Z", key + "T19:00:00Z"].map {
+            #"{"timestamp":"\#($0)","type":"response_item","payload":{"type":"function_call","name":"exec","arguments":"{}"}}"#
+        }
+        try lines.joined(separator: "\n").write(to: log, atomically: true, encoding: .utf8)
+        func counts() async -> [String: Int] {
+            let snapshot = await CallAnalyticsEngine(homeDirectory: home, timeZone: zone, environment: [:]).computeSnapshot(rangeKey: "all", cutoff: nil)
+            return Dictionary(snapshot.entries.map { ($0.dayKey, $0.count) }, uniquingKeysWith: +)
+        }
+        let first = await counts()
+        XCTAssertEqual(first, [older: 1, key: 3])
+        try FileManager.default.removeItem(at: log)
+        let afterDeletion = await counts()
+        XCTAssertEqual(afterDeletion, [older: 1, key: 3])
+    }
 }

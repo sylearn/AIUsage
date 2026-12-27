@@ -18,6 +18,7 @@ final class ProviderRegistryTests: XCTestCase {
                 "cursor",
                 "droid",
                 "gemini",
+                "harness-cost",
                 "kimi",
                 "kiro",
                 "minimax",

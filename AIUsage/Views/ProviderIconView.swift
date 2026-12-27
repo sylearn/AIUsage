@@ -17,6 +17,7 @@ struct ProviderIconView: View {
         case "gemini-cli": return "gemini"
         case "github-copilot": return "copilot"
         case "antigravity-cost": return "antigravity"
+        case "harness", "harness-cost": return "dsh"
         default: return providerId
         }
     }

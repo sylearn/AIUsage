@@ -17,8 +17,9 @@ struct MenuBarCostSection: View {
         let summary: CostSummary
     }
 
-    private static let sources = [("claude", "Claude", "claude"), ("codex-cost", "Codex", "codex"),
-                                  ("opencode", "OpenCode", "opencode"), ("antigravity-cost", "Antigravity", "antigravity")]
+    private static let sources = [("codex-cost", "Codex", "codex"), ("claude", "Claude", "claude"),
+                                  ("opencode", "OpenCode", "opencode"), ("harness-cost", "Harness", "dsh"),
+                                  ("antigravity-cost", "Antigravity", "antigravity")]
 
     var body: some View {
         let rows = rows

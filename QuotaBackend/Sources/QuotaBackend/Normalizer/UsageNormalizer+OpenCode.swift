@@ -7,6 +7,20 @@ extension UsageNormalizer {
     // 订阅渠道 cost 恒 0 属正常语义，不产生未定价告警（unpricedModels 恒 nil）。
 
     static func normalizeOpenCode(base: inout ProviderSummary, usage: ProviderUsage) -> ProviderSummary {
+        normalizeSessionLedger(
+            base: &base, usage: usage, name: "OpenCode",
+            spotlight: "This tracker reads the local OpenCode session database. Costs are frozen at request time using models.dev pricing; OAuth subscription usage is recorded at $0."
+        )
+    }
+
+    static func normalizeHarness(base: inout ProviderSummary, usage: ProviderUsage) -> ProviderSummary {
+        normalizeSessionLedger(
+            base: &base, usage: usage, name: "DeepSeek Harness",
+            spotlight: "This tracker reads the local DeepSeek Harness session logs. Costs are estimated from public or configured model prices."
+        )
+    }
+
+    private static func normalizeSessionLedger(base: inout ProviderSummary, usage: ProviderUsage, name: String, spotlight: String) -> ProviderSummary {
         let monthUsd = extraDouble(usage, "currentMonth.estimatedCostUsd") ?? 0
         let weekUsd = extraDouble(usage, "currentWeek.estimatedCostUsd") ?? 0
         let todayUsd = extraDouble(usage, "today.estimatedCostUsd") ?? 0
@@ -51,7 +65,7 @@ extension UsageNormalizer {
         base.headline = HeadlineInfo(
             eyebrow: "Local session ledger",
             primary: "\(formatInt(monthTokens)) tokens",
-            secondary: "OpenCode session usage this month",
+            secondary: "\(name) session usage this month",
             supporting: "Week \(formatInt(weekTokens)) tokens / Today \(formatInt(todayTokens))"
         )
         base.metrics = [
@@ -78,7 +92,7 @@ extension UsageNormalizer {
         )
         base.models = topModels.isEmpty ? nil : topModels
         base.nextResetAt = nil
-        base.spotlight = "This tracker reads the local OpenCode session database. Costs are frozen at request time using models.dev pricing; OAuth subscription usage is recorded at $0."
+        base.spotlight = spotlight
         base.unpricedModels = nil
         return base
     }

@@ -1,12 +1,13 @@
 import Foundation
 
 // MARK: - Call Analytics Models
-// 「调用分析」的统一数据模型：把 Claude Code / Codex / OpenCode 三家本地会话日志里的
+// 「调用分析」的统一数据模型：把 Claude Code / Codex / OpenCode / DeepSeek Harness 本地会话日志里的
 // 工具调用、MCP 调用、Skill 调用归一化为同一套结构，供 UI 做 Top-N / 热力图 / 零调用检测。
 // 数据来源（只读、零埋点）：
 //   • Claude: ~/.claude/projects/**/*.jsonl 的 assistant.message.content[].tool_use
 //   • Codex:  ~/.codex/sessions/**/*.jsonl 的 function_call / mcp_tool_call_end
 //   • OpenCode: opencode.db 的 part 表（type==tool）
+//   • Harness: ~/.dsh/sessions/**/session.v*.jsonl.zstd 的 tool/call 与 tool/result
 // 设计见 docs/CALL_ANALYTICS_DESIGN.md。
 
 /// 调用类别。MCP 与 Skill 是本功能的高价值主线；内置工具量大价值低，单列便于 UI 折叠。
@@ -18,17 +19,19 @@ public enum CallKind: String, Codable, Sendable, CaseIterable {
     case other
 }
 
-/// 数据来源（哪个 CLI）。
+/// 数据来源（哪个 CLI）。顺序与 App 侧栏一致。
 public enum CallSourceKind: String, Codable, Sendable, CaseIterable {
-    case claude
     case codex
+    case claude
     case opencode
+    case harness
 
     public var displayName: String {
         switch self {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
         case .opencode: return "OpenCode"
+        case .harness: return "DeepSeek Harness"
         }
     }
 }
@@ -45,7 +48,7 @@ public struct CallAnalyticsEntry: Codable, Sendable, Hashable {
     public let name: String
     /// 仅 MCP 有值，便于「按 server 折叠」。
     public let server: String?
-    /// 执行该调用的 agent：Claude 为 `"main"` / `"subagent"`（按 isSidechain 或 subagents/ 路径判定）；
+    /// 执行该调用的 agent：Claude 与 Harness 为 `"main"` / `"subagent"`（按 isSidechain 或 subagents/ 路径判定）；
     /// 其余来源无此概念为 nil。仅用于 Claude 的「按 agent 分组」，不影响既有排行（排行按名聚合时忽略）。
     public let agent: String?
     public let dayKey: String        // yyyy-MM-dd（本地时区）
@@ -96,19 +99,7 @@ public struct CallAnalyticsEntry: Codable, Sendable, Hashable {
     }
 }
 
-/// 一条「本地已安装/已配置」的清单项，带来源归属，用于按应用做零调用检测。
-/// 同名项在不同来源各算一条（如同一技能装在 Claude/Codex/OpenCode 三处 → 三条）。
-public struct InstalledItem: Codable, Sendable, Hashable {
-    public let source: CallSourceKind
-    public let name: String
-
-    public init(source: CallSourceKind, name: String) {
-        self.source = source
-        self.name = name
-    }
-}
-
-/// 一个 agent 被「启动」的次数（Claude 专属）。
+/// 一个 agent 被「启动」的次数（Claude 与 Harness）。
 /// 主会话 `"main"` = 根会话文件数；子代理 = `subagents/` 下该 `agentType` 的会话数
 /// （一份 `agent-<id>.jsonl` = 一次调用）。与「该 agent 调了多少工具」无关——
 /// 纯文本输出、不调任何工具的子代理也会被计入，自定义子代理类型同样如此。
@@ -117,11 +108,14 @@ public struct AgentInvocationCount: Codable, Sendable, Hashable {
     /// `"main"` 或具体 `agentType`（Explore / Plan / ui-sketcher…，读不到类型时为 `"subagent"`）。
     public let agent: String
     public let count: Int
+    /// 快照里标明是哪一天；归档按天分桶存放，桶内不重复记。
+    public let dayKey: String?
 
-    public init(source: CallSourceKind, agent: String, count: Int) {
+    public init(source: CallSourceKind, agent: String, count: Int, dayKey: String? = nil) {
         self.source = source
         self.agent = agent
         self.count = count
+        self.dayKey = dayKey
     }
 }
 
@@ -153,7 +147,8 @@ public struct CallAnalyticsSnapshot: Codable, Sendable {
     //     不再受「子代理是否调过工具」影响，纯文本输出 / 自定义子代理也能显示。
     // v6：解析窗口从「滚动天数 windowDays」改为「日历口径 rangeKey」（today/week/month/all，与用量统计同口径），
     //     并按事件日期精确过滤。字段类型变更会令旧缓存自动失效、整份重建。
-    public static let currentSchemaVersion = 6
+    // v7：来源加入 DeepSeek Harness；agentInvocations 按天给出；已装清单改由工具库提供，不再放在这里。
+    public static let currentSchemaVersion = 7
 
     public let schemaVersion: Int
     public let generatedAt: Date
@@ -161,11 +156,7 @@ public struct CallAnalyticsSnapshot: Codable, Sendable {
     /// 仅作缓存/快照身份标识用；实际裁剪由引擎按 cutoff/end 精确完成。
     public let rangeKey: String
     public let entries: [CallAnalyticsEntry]
-    /// 本地已安装的 skill（带来源，用于按应用做零调用检测）。
-    public let installedSkills: [InstalledItem]
-    /// 本地已配置的 MCP server（带来源，用于按应用做零调用检测）。
-    public let installedMCPServers: [InstalledItem]
-    /// 各 agent 的被调用次数（当前仅 Claude 提供），供「按 Agent 分组」展示。
+    /// 各 agent 每天的被调用次数（Claude 与 Harness）。
     public let agentInvocations: [AgentInvocationCount]
     public let sources: [CallSourceStatus]
 
@@ -174,8 +165,6 @@ public struct CallAnalyticsSnapshot: Codable, Sendable {
         generatedAt: Date,
         rangeKey: String,
         entries: [CallAnalyticsEntry],
-        installedSkills: [InstalledItem],
-        installedMCPServers: [InstalledItem],
         agentInvocations: [AgentInvocationCount] = [],
         sources: [CallSourceStatus]
     ) {
@@ -183,8 +172,6 @@ public struct CallAnalyticsSnapshot: Codable, Sendable {
         self.generatedAt = generatedAt
         self.rangeKey = rangeKey
         self.entries = entries
-        self.installedSkills = installedSkills
-        self.installedMCPServers = installedMCPServers
         self.agentInvocations = agentInvocations
         self.sources = sources
     }
@@ -193,8 +180,6 @@ public struct CallAnalyticsSnapshot: Codable, Sendable {
         generatedAt: .distantPast,
         rangeKey: "all",
         entries: [],
-        installedSkills: [],
-        installedMCPServers: [],
         agentInvocations: [],
         sources: []
     )

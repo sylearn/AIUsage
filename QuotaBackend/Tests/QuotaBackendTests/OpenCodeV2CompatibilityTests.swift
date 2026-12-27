@@ -225,31 +225,10 @@ final class OpenCodeCallClassificationTests: XCTestCase {
 // MARK: MCP server 清单解析
 
 final class OpenCodeMCPServerInventoryTests: XCTestCase {
-    private func makeInventory() -> CallAnalyticsInventory {
-        CallAnalyticsInventory(homeDirectory: "/tmp", environment: [:])
-    }
-
-    func testV2NestedMCPServers() {
-        let config: [String: Any] = [
-            "mcp": ["servers": ["drawio_next": [String: Any](), "dbx": [String: Any]()]],
-        ]
-        var names = Set<String>()
-        makeInventory().addServerKeys(from: config, into: &names)
-        XCTAssertEqual(names, ["drawio_next", "dbx"])
-    }
-
-    func testV1FlatMCPServers() {
-        let config: [String: Any] = ["mcp": ["docs": [String: Any]()]]
-        var names = Set<String>()
-        makeInventory().addServerKeys(from: config, into: &names)
-        XCTAssertEqual(names, ["docs"])
-    }
-
-    func testClaudeFlatMCPServers() {
-        let config: [String: Any] = ["mcpServers": ["github": [String: Any]()]]
-        var names = Set<String>()
-        makeInventory().addServerKeys(from: config, into: &names)
-        XCTAssertEqual(names, ["github"])
+    func testServerNamesFromBothSchemaVersions() {
+        XCTAssertEqual(CallAnalyticsInventory.serverNames(in: ["mcp": ["servers": ["drawio_next": [String: Any](), "dbx": [String: Any]()]]]), ["drawio_next", "dbx"])
+        XCTAssertEqual(CallAnalyticsInventory.serverNames(in: ["mcp": ["docs": [String: Any]()]]), ["docs"])
+        XCTAssertEqual(CallAnalyticsInventory.serverNames(in: [:]), [])
     }
 }
 

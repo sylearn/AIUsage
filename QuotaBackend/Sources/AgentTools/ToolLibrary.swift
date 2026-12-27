@@ -59,7 +59,7 @@ public actor ToolLibrary {
         guard let loginShell else { return baseVariables }
         return baseVariables.merging(LoginShellEnvironment.read(Self.locationVariables, shell: loginShell)) { _, shell in shell }
     }()
-    static let locationVariables: Set<String> = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME",
+    static let locationVariables: Set<String> = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "DSH_HOME",
                                                  "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"]
     /// 测试用：在原子交换之前执行，用来模拟第三方程序恰好在这一刻写入。
     private var beforeSwap: (@Sendable (URL) -> Void)?
@@ -100,7 +100,21 @@ public actor ToolLibrary {
             return .init(scopeKey: "XDG_CONFIG_HOME", config: URL(fileURLWithPath: resolver.resolve().managementTarget.path), format: .openCodeJSONC, skillHome: skills,
                          skillRoots: [skills, home.appendingPathComponent(".claude/skills"), home.appendingPathComponent(".agents/skills")],
                          markers: [dir])
+        case .harness:
+            let dir = override("DSH_HOME", ".dsh"), skills = dir.appendingPathComponent("skills")
+            return .init(scopeKey: "DSH_HOME", config: harnessPatch(harnessProfiles(in: dir).first ?? "web", in: dir), format: .harnessYAML, skillHome: skills,
+                         skillRoots: [skills, home.appendingPathComponent(".agents/skills")], markers: [dir])
         }
+    }
+
+    /// 能管理 MCP 的 Harness 配置档，Web 优先，其次桌面版。
+    private func harnessProfiles(in directory: URL) -> [String] {
+        let installed = HarnessProfile.installedNames(home: directory)
+        return ["web", "desktop"].filter(installed.contains) + installed.filter { !["web", "desktop"].contains($0) }
+    }
+
+    private func harnessPatch(_ profile: String, in directory: URL) -> URL {
+        directory.appendingPathComponent("profiles/\(profile)/cordis.patch.yml")
     }
 
     // MARK: - Skill 目录实体
@@ -210,8 +224,12 @@ public actor ToolLibrary {
 
     public func destination(_ agent: ToolAgent, kind: ToolKind, name: String) -> String {
         if kind == .mcp { return layout(agent).config.path }
-        let skillHome = layout(agent).skillHome
-        return (group(containing: skillHome, in: rootGroups())?.canonical ?? skillHome).appendingPathComponent(name).path
+        // 默认放共享目录；那里若会让别的客户端看到两个同名技能，就放到只有它自己读的目录。
+        let home = layout(agent), groups = rootGroups()
+        let paths = ([home.skillHome] + home.skillRoots.filter { group(containing: $0, in: groups)?.readers == [agent] }).map {
+            (group(containing: $0, in: groups)?.canonical ?? $0).appendingPathComponent(name).path
+        }
+        return paths.first { (try? checkVacantSkill(agent, name, destination: $0)) != nil } ?? paths[0]
     }
 
     private func validateScope(_ agent: ToolAgent) throws {
@@ -271,8 +289,19 @@ public actor ToolLibrary {
             for (layer, doc) in try openCodeLayers(listing: false) where layer != url.path && doc.entries[name] != nil {
                 throw LibraryIssue("Another OpenCode layer defines this server: \(layer)", "其他 OpenCode 配置层已定义此服务：\(layer)")
             }
+        case .harness:
+            guard fm.fileExists(atPath: url.deletingLastPathComponent().path) else {
+                throw LibraryIssue("Open DeepSeek Harness once first so it creates its profile.", "请先打开一次 DeepSeek Harness，让它建好配置档。")
+            }
         case .claude: break
         }
+    }
+
+    /// Harness 的每个配置档各有一份服务；除了默认那份，其余只列出，不改写。
+    private func otherHarnessPatches(_ agent: ToolAgent) -> [URL] {
+        guard agent == .harness else { return [] }
+        let directory = override("DSH_HOME", ".dsh")
+        return harnessProfiles(in: directory).dropFirst().map { harnessPatch($0, in: directory) }
     }
 
     private func openCodeLayers(listing: Bool) throws -> [(String, MCPDocument)] {
@@ -327,8 +356,8 @@ public actor ToolLibrary {
 
     private func mcpEntries(_ agent: ToolAgent) throws -> [ToolInstall] {
         let url = layout(agent).config
-        let docs = agent == .openCode ? try openCodeLayers(listing: true)
-            : [(url.path, try MCPDocument(readForListing(url), format: layout(agent).format, modern: false))]
+        let docs = agent == .openCode ? try openCodeLayers(listing: true) : try ([url] + otherHarnessPatches(agent)).reversed()
+            .map { ($0.path, try MCPDocument(readForListing($0), format: layout(agent).format, modern: false)) }
         var items: [String: ToolInstall] = [:], projects: [ToolInstall] = []
         for (path, doc) in docs {
             let layerBlocker = path == url.path ? configBlocker(url) : layerIssue(path)
@@ -483,11 +512,14 @@ public actor ToolLibrary {
     }
 
     /// 纳管只登记现有内容，不安装、不改写。预演一次移除，确保承诺的管理动作确实可用。
-    public func previewAdoption(_ item: ToolInstall) throws -> ToolChange {
+    public func previewAdoption(_ item: ToolInstall) throws -> ToolChange { try previewAdoption(item, replacingRecord: false) }
+
+    private func previewAdoption(_ item: ToolInstall, replacingRecord: Bool) throws -> ToolChange {
         if let blocker = item.blocker { throw blocker }
         try validateExisting(agent: item.agent, kind: item.kind, name: item.name, path: item.path, scope: item.scope)
         let owner = receiptOwner(item.agent, kind: item.kind, path: item.path, name: item.name)
-        guard item.state == .external, try read(receiptURL(item.path, item.name, owner)) == nil else { throw LibraryIssue.changed }
+        let record = try read(receiptURL(item.path, item.name, owner))
+        guard replacingRecord ? record != nil : item.state == .external && record == nil else { throw LibraryIssue.changed }
         let url = URL(fileURLWithPath: item.path)
         try validateParents(url)
         var change = ToolChange(agent: item.agent, kind: item.kind, name: item.name, source: item.path, path: item.path, action: .adopt)
@@ -509,32 +541,32 @@ public actor ToolLibrary {
         }
         change.receipt = try JSONEncoder().encode(ToolReceipt(marker: change.marker, name: item.name, path: item.path, source: item.path,
                                                               digest: digest, blockHash: nil, adopted: true))
+        change.oldReceipt = record
         return change
     }
 
-    /// 批量纳管的预览：同一物理位置只取一次；已托管或登记后被修改的不在此列。
-    public func previewAdoptions(_ items: [ToolInstall]) -> ToolBatch {
-        var changes: [ToolChange] = [], skipped: [ToolBatch.Skipped] = [], seen = Set<String>()
-        for item in items where item.state == .external && seen.insert(item.location).inserted {
-            switch item.nextAction {
-            case .adopt:
-                do { changes.append(try previewAdoption(item)) }
-                catch { skipped.append(.init(item: item, issue: issue(error))) }
-            case .unavailable(let reason): skipped.append(.init(item: item, issue: reason))
-            case .remove: continue
-            }
-        }
-        return ToolBatch(changes: changes, skipped: skipped)
+    /// 不论是不是 AIUsage 装的都能卸载。没有登记过，或登记后又改过的，先按现状登记，这样卸载时才能留底、之后能恢复。
+    /// 登记只写收据，不改动工具本身；用户取消卸载也没有影响。
+    public func previewUninstall(_ item: ToolInstall) throws -> ToolChange {
+        if item.state != .managed { try apply(previewAdoption(item, replacingRecord: item.state == .modified)) }
+        return try previewRemoval(item)
     }
 
-    /// 逐项提交，每项各自核对；某一项在预览后变了只跳过它，其余照常登记。
-    public func applyAll(_ batch: ToolBatch) -> ToolBatchResult {
-        var result = ToolBatchResult()
-        for change in batch.changes {
-            do { try apply(change); result.applied.append(change) }
-            catch { result.failed.append(.init(change: change, issue: issue(error))) }
+    /// 把已经装在某个客户端的工具变成可以装到别处的模板。MCP 带有请求头或环境变量时不照抄，那里通常是密钥。
+    public func template(for item: ToolInstall) throws -> LibraryTool {
+        let source = item.source ?? item.path
+        guard item.kind == .mcp else {
+            return LibraryTool(item.name, title: item.name, summary: item.summary.description ?? "", source: source, kind: .skill,
+                               payload: .folder(URL(fileURLWithPath: item.path).resolvingSymlinksInPath()))
         }
-        return result
+        guard item.summary.environment == 0, item.summary.headers == 0 else {
+            throw LibraryIssue("This server uses environment variables or headers, often secrets, so it isn't copied automatically. Add it with those values filled in.",
+                               "这个服务带有环境变量或请求头，通常是密钥，不会自动复制。请手动添加并填写。")
+        }
+        let doc = try MCPDocument(readForListing(URL(fileURLWithPath: item.path)), format: layout(item.agent).format, modern: modernOpenCode)
+        guard let entry = (item.scope.map { doc.projectEntries[$0] ?? [:] } ?? doc.entries)[item.name] as? MCPDocument.Object,
+              let payload = MCPDocument.payload(of: entry) else { throw LibraryIssue.manualSetup }
+        return LibraryTool(item.name, title: item.name, summary: "", source: source, kind: .mcp, payload: payload)
     }
 
     public func previewRemoval(_ item: ToolInstall) throws -> ToolChange {
@@ -596,7 +628,7 @@ public actor ToolLibrary {
         if plan.action == .restore { return try restoreSkill(plan, url: url, record: record) }
         if plan.action == .adopt {
             guard Data(try ExistingSkillContent(url).digest.utf8) == plan.before else { throw LibraryIssue.changed }
-            try replace(record, data: plan.receipt, expected: nil)
+            try replace(record, data: plan.receipt, expected: plan.oldReceipt)
             return
         }
         try safeParents(url); try safeParents(record)
@@ -642,7 +674,7 @@ public actor ToolLibrary {
         guard doc.digest(plan.name) == plan.entryDigest else { throw LibraryIssue.changed }
         if plan.action == .adopt {
             _ = try doc.edited(name: plan.name, payload: nil, marker: plan.marker, blockHash: nil, adopted: true)
-            try replace(record, data: plan.receipt, expected: nil)
+            try replace(record, data: plan.receipt, expected: plan.oldReceipt)
             return
         }
         let after: Data
@@ -656,6 +688,7 @@ public actor ToolLibrary {
             after = try doc.edited(name: plan.name, payload: nil, marker: plan.marker, blockHash: plan.blockHash, adopted: plan.adoptedEntry).data
         }
         try safeParents(url); try safeParents(record)
+        if layout(plan.agent).format.syntax == .yaml, let current { try HarnessProfile.keepOriginal(current, beside: url, ifReplacedBy: after) }
         if plan.action == .remove, let archive = plan.archive, let path = plan.archivePath {
             try writeRemovalRecord(plan)
             try writePrivate(archive, to: URL(fileURLWithPath: path))

@@ -17,27 +17,31 @@ nonisolated struct UsageDay: Identifiable, Equatable, Sendable {
 }
 
 nonisolated enum UsageDays {
+    /// 一周从周一开始，与账本的「本周」合计一致，不随系统地区变化。
+    static var calendar: Calendar {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        return calendar
+    }
+
     /// 从有记录的第一天到今天，每天一项，没有用量的日子补零。
-    static func build(_ timelines: [(family: StatsDataAdapter.SourceFamily, points: [CostTimelinePoint])], now: Date,
-                      calendar: Calendar = .current) -> [UsageDay] {
-        var days: [Date: UsageDay] = [:]
-        for (family, points) in timelines {
-            for point in points where point.usd != 0 || point.tokens != 0 {
-                guard let parsed = BucketDateParser.parseOptional(point.bucket) else { continue }
-                let date = calendar.startOfDay(for: parsed)
-                var amount = days[date]?.amounts[family] ?? .init()
-                amount.usd += point.usd
-                amount.tokens += point.tokens
-                days[date, default: UsageDay(date: date)].amounts[family] = amount
-            }
+    static func build(_ points: [CostTimelinePoint], family: StatsDataAdapter.SourceFamily, now: Date) -> [UsageDay] {
+        let calendar = calendar
+        var amounts: [Date: [StatsDataAdapter.SourceFamily: UsageDay.Amount]] = [:]
+        for point in points where point.usd != 0 || point.tokens != 0 {
+            guard let date = BucketDateParser.parseOptional(point.bucket).map(calendar.startOfDay) else { continue }
+            amounts[date, default: [:]][family, default: .init()].usd += point.usd
+            amounts[date]?[family]?.tokens += point.tokens
         }
-        let today = calendar.startOfDay(for: now)
-        guard var date = days.keys.filter({ $0 <= today }).min() else { return [] }
-        var result: [UsageDay] = []
-        while date <= today {
-            result.append(days[date] ?? UsageDay(date: date))
-            guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
-            date = next
+        return fill(amounts, now: now)
+    }
+
+    /// 把几个客户端各自的记录并到一起。每份都止于今天，起点可以不同。
+    static func merge(_ parts: [[UsageDay]]) -> [UsageDay] {
+        var result = parts.max { $0.count < $1.count } ?? []
+        for part in parts where !part.isEmpty {
+            let offset = result.count - part.count
+            for (index, day) in part.enumerated() { result[offset + index].amounts.merge(day.amounts) { first, _ in first } }
         }
         return result
     }
@@ -48,32 +52,37 @@ nonisolated enum UsageDays {
         let isMonth: Bool
         let isCurrent: Bool
         var amounts: [StatsDataAdapter.SourceFamily: UsageDay.Amount]
+
+        /// 这根柱子覆盖的日期。
+        var range: Range<Date> {
+            start..<(UsageDays.calendar.date(byAdding: isMonth ? .month : .day, value: 1, to: start) ?? start.addingTimeInterval(86_400))
+        }
     }
 
-    static func columns(_ days: [UsageDay], period: DistributionPeriod, now: Date, calendar: Calendar = .current) -> [Column] {
-        let today = calendar.startOfDay(for: now)
-        func daily(from start: Date) -> [Column] {
-            let known = Dictionary(days.map { ($0.date, $0.amounts) }, uniquingKeysWith: { first, _ in first })
-            var date = start, result: [Column] = []
-            while date <= today {
-                result.append(.init(start: date, isMonth: false, isCurrent: date == today, amounts: known[date] ?? [:]))
-                guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
-                date = next
-            }
-            return result
-        }
+    /// 时间段对应的日期；「全部」不设限。
+    static func span(_ period: DistributionPeriod, custom: Range<Date>, now: Date) -> Range<Date>? {
+        let calendar = calendar, today = calendar.startOfDay(for: now)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return nil }
         switch period {
-        case .today:
-            // 账本没有小时粒度；给出最近两周，今天才有参照。
-            return daily(from: calendar.date(byAdding: .day, value: -13, to: today) ?? today)
-        case .week:
-            return daily(from: calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today)
-        case .month:
-            return daily(from: calendar.dateInterval(of: .month, for: today)?.start ?? today)
-        case .overall:
-            guard days.count > 92 else { return daily(from: days.first?.date ?? today) }
+        case .today: return today..<tomorrow
+        case .week: return (calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today)..<tomorrow
+        case .month: return (calendar.dateInterval(of: .month, for: today)?.start ?? today)..<tomorrow
+        case .overall: return nil
+        case .custom: return custom
+        }
+    }
+
+    /// 图表的柱子：平时一天一根，超过三个月时一个月一根。
+    static func columns(_ days: [UsageDay], period: DistributionPeriod, span: Range<Date>?, now: Date) -> [Column] {
+        let calendar = calendar, today = calendar.startOfDay(for: now)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return [] }
+        // 账本没有小时粒度；看今天时给出最近两周，才有参照。
+        let start = period == .today ? calendar.date(byAdding: .day, value: -13, to: today) ?? today : span?.lowerBound ?? days.first?.date ?? today
+        let range = start..<max(start, min(span?.upperBound ?? tomorrow, tomorrow))
+        let shown = range.lowerBound == days.first?.date && range.upperBound == tomorrow ? days : days.filter { range.contains($0.date) }
+        if (calendar.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day ?? 0) > 92 {
             var months: [Column] = []
-            for day in days {
+            for day in shown {
                 let start = calendar.dateInterval(of: .month, for: day.date)?.start ?? day.date
                 if months.last?.start != start {
                     months.append(.init(start: start, isMonth: true, isCurrent: calendar.isDate(start, equalTo: today, toGranularity: .month), amounts: [:]))
@@ -82,16 +91,59 @@ nonisolated enum UsageDays {
             }
             return months
         }
+        let known = Dictionary(shown.map { ($0.date, $0.amounts) }, uniquingKeysWith: { first, _ in first })
+        return dates(in: range).map { .init(start: $0, isMonth: false, isCurrent: $0 == today, amounts: known[$0] ?? [:]) }
     }
 
-    /// 本月到今天，与上个月同样天数相比的变化；上个月没有记录时不比较。
-    static func monthChange(_ days: [UsageDay], byCost: Bool, now: Date, calendar: Calendar = .current) -> Double? {
-        guard let month = calendar.dateInterval(of: .month, for: now)?.start,
-              let previous = calendar.date(byAdding: .month, value: -1, to: month) else { return nil }
-        let elapsed = calendar.dateComponents([.day], from: month, to: calendar.startOfDay(for: now)).day ?? 0
-        guard let end = calendar.date(byAdding: .day, value: elapsed, to: previous), let first = days.first?.date, first <= previous else { return nil }
-        let before = days.filter { $0.date >= previous && $0.date <= min(end, month.addingTimeInterval(-1)) }.reduce(0) { $0 + $1.total(byCost: byCost) }
-        let current = days.filter { $0.date >= month }.reduce(0) { $0 + $1.total(byCost: byCost) }
-        return before > 0 ? (current - before) / before : nil
+    /// 从有记录的第一天到今天，没有用量的日子补零。
+    static func fill(_ amounts: [Date: [StatsDataAdapter.SourceFamily: UsageDay.Amount]], now: Date) -> [UsageDay] {
+        let today = calendar.startOfDay(for: now)
+        guard let first = amounts.keys.min(), first <= today, let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return [] }
+        return dates(in: first..<tomorrow).map { UsageDay(date: $0, amounts: amounts[$0] ?? [:]) }
+    }
+
+    private static func dates(in range: Range<Date>) -> [Date] {
+        let calendar = calendar
+        var date = range.lowerBound, result: [Date] = []
+        while date < range.upperBound {
+            result.append(date)
+            guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
+            date = next
+        }
+        return result
+    }
+
+    /// 本周或本月到今天，与上一周期同样天数相比的变化；今天与昨天全天相比。上一周期没有完整记录时不比较。
+    static func change(_ days: [UsageDay], period: DistributionPeriod, byCost: Bool, now: Date, calendar: Calendar = UsageDays.calendar) -> Double? {
+        let today = calendar.startOfDay(for: now), unit: Calendar.Component
+        switch period {
+        case .today: unit = .day
+        case .week: unit = .weekOfYear
+        case .month: unit = .month
+        case .overall, .custom: return nil
+        }
+        guard let start = calendar.dateInterval(of: unit, for: now)?.start, let previous = calendar.date(byAdding: unit, value: -1, to: start),
+              let first = days.first?.date, first <= previous else { return nil }
+        let elapsed = calendar.dateComponents([.day], from: start, to: today).day ?? 0
+        guard let sameDay = calendar.date(byAdding: .day, value: elapsed, to: previous) else { return nil }
+        func sum(_ matches: (Date) -> Bool) -> Double { days.reduce(0) { $0 + (matches($1.date) ? $1.total(byCost: byCost) : 0) } }
+        let before = sum { $0 >= previous && $0 <= sameDay && $0 < start }
+        return before > 0 ? (sum { $0 >= start } - before) / before : nil
+    }
+}
+
+/// 统计页的时间段。
+nonisolated enum DistributionPeriod: String, CaseIterable, Identifiable, Sendable {
+    case today, week, month, overall, custom
+    var id: String { rawValue }
+
+    @MainActor var label: String {
+        switch self {
+        case .today:   return L("Today", "今日")
+        case .week:    return L("Week", "本周")
+        case .month:   return L("Month", "本月")
+        case .overall: return L("All", "全部")
+        case .custom:  return L("Custom", "自选")
+        }
     }
 }

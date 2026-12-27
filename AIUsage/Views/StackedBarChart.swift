@@ -25,11 +25,15 @@ struct StackedBarChart: View {
     let format: (Double) -> String
     var height: CGFloat = 122
     var showsScale = false
+    /// 刻度用的写法，不给就和浮层一样。
+    var scaleFormat: ((Double) -> String)?
+    /// 点一根柱子，再点一次取消。为 nil 时不可点。
+    var onSelect: ((Int) -> Void)?
+    var selected: Int?
     @State private var hovered: Int?
     @State private var width: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
 
-    private static let tooltipWidth: CGFloat = 176
     private var peak: Double { Self.niceCeiling(columns.map(\.total).max() ?? 0) }
     private var plotWidth: CGFloat { max(0, width - (showsScale ? 48 : 0)) }
 
@@ -40,6 +44,8 @@ struct StackedBarChart: View {
                 .onContinuousHover { phase in
                     if case .active(let point) = phase { hovered = index(at: point.x) } else { hovered = nil }
                 }
+                .contentShape(Rectangle())
+                .onTapGesture { point in if let onSelect, let index = index(at: point.x), columns[index].total > 0 { onSelect(index) } }
                 .overlay(alignment: .topTrailing) { if showsScale, peak > 0 { scale } }
                 .overlay(alignment: .topLeading) { tooltip }
             axis
@@ -68,7 +74,7 @@ struct StackedBarChart: View {
                 continue
             }
             var context = context
-            context.opacity = hovered.map { $0 == index ? 1 : 0.42 } ?? (column.isCurrent ? 1 : 0.72)
+            context.opacity = (hovered ?? selected).map { $0 == index || index == selected ? 1 : 0.42 } ?? (column.isCurrent ? 1 : 0.78)
             let total = max(2, height * column.total / peak)
             context.clip(to: Path(roundedRect: CGRect(x: x, y: height - total, width: barWidth, height: total + 4), cornerRadius: min(3, barWidth / 3)))
             var y = height
@@ -82,10 +88,10 @@ struct StackedBarChart: View {
 
     private var scale: some View {
         ZStack(alignment: .topTrailing) {
-            Text(format(peak)).offset(y: -2)
-            Text(format(peak / 2)).offset(y: height / 2 - 7)
+            Text((scaleFormat ?? format)(peak)).offset(y: -2)
+            Text((scaleFormat ?? format)(peak / 2)).offset(y: height / 2 - 7)
         }
-        .font(AppFont.tick).monospacedDigit().foregroundStyle(.tertiary).allowsHitTesting(false)
+        .font(AppFont.tick).monospacedDigit().foregroundStyle(AppContent.tertiary(scheme)).allowsHitTesting(false)
     }
 
     /// 刻度画在浮层里：位置由测得的宽度算出，若参与布局，窗口缩小时会反过来把图撑宽。
@@ -95,14 +101,13 @@ struct StackedBarChart: View {
 
     private var tickLabels: some View {
         ZStack(alignment: .topLeading) {
+            // 占住原点，否则整排文字会以最左边那个为起点。
+            Color.clear.frame(width: 0, height: 0)
             ForEach(ticks, id: \.index) { tick in
-                let isFirst = tick.index == 0, isLast = tick.index == columns.count - 1
-                Text(tick.text).font(AppFont.tick).monospacedDigit().foregroundStyle(.tertiary).fixedSize()
+                Text(tick.text).font(AppFont.tick).monospacedDigit().foregroundStyle(AppContent.tertiary(scheme)).fixedSize()
+                    // 对准柱子中间；两头放不下时贴边。
                     .alignmentGuide(.leading) { size in
-                        let center = (CGFloat(tick.index) + 0.5) * slot
-                        if isFirst { return -max(0, center - slot / 2) }
-                        if isLast { return -(plotWidth - size.width) }
-                        return -(center - size.width / 2)
+                        -max(0, min(plotWidth - size.width, (CGFloat(tick.index) + 0.5) * slot - size.width / 2))
                     }
             }
         }
@@ -112,27 +117,10 @@ struct StackedBarChart: View {
     private var tooltip: some View {
         if let hovered, columns.indices.contains(hovered) {
             let column = columns[hovered], center = (CGFloat(hovered) + 0.5) * slot
-            let shape = RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous)
-            VStack(spacing: 5) {
-                HStack { Text(column.title).foregroundStyle(.secondary); Spacer(minLength: 8); Text(format(column.total)).font(AppFont.number()) }
-                ForEach(Array(zip(series, column.values)).filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }, id: \.0.id) { item, value in
-                    HStack(spacing: 7) {
-                        Circle().fill(item.color).frame(width: 7, height: 7)
-                        Text(item.name).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(format(value)).font(AppFont.number(12))
-                    }
-                }
-            }
-            .font(AppFont.note)
-            .padding(.horizontal, 12).padding(.vertical, 10).frame(width: Self.tooltipWidth)
-            .background(AppSurface.floatingPanel(scheme), in: shape)
-            .overlay(shape.strokeBorder(AppStroke.card(scheme)))
-            .shadow(color: .black.opacity(scheme == .dark ? 0.4 : 0.14), radius: 12, y: 4)
-            // 放在柱子旁边，靠右放不下就换到左边。
-            .offset(x: center + slot / 2 + 8 + Self.tooltipWidth > width ? max(0, center - slot / 2 - 8 - Self.tooltipWidth) : center + slot / 2 + 8, y: 4)
-            .allowsHitTesting(false)
-            .transition(.identity)
+            ChartTooltip(title: column.title, value: format(column.total), rows: zip(series, column.values).filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+                .map { .init(id: $0.id, name: $0.name, color: $0.color, value: format($1)) })
+                // 放在柱子旁边，靠右放不下就换到左边。
+                .offset(x: center + slot / 2 + 8 + ChartTooltip.width > width ? max(0, center - slot / 2 - 8 - ChartTooltip.width) : center + slot / 2 + 8, y: 4)
         }
     }
 
@@ -145,6 +133,43 @@ struct StackedBarChart: View {
     }
 }
 
+/// 图表旁的浮层：标题、合计，再逐项列出。
+struct ChartTooltip: View {
+    struct Row: Identifiable {
+        let id: String
+        let name: String
+        let color: Color
+        let value: String
+    }
+
+    static let width: CGFloat = 176
+    let title: String
+    let value: String
+    var rows: [Row] = []
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous)
+        VStack(spacing: 5) {
+            HStack { Text(title).foregroundStyle(.secondary); Spacer(minLength: 8); Text(value).font(AppFont.number()) }
+            ForEach(rows) { row in
+                HStack(spacing: 7) {
+                    Circle().fill(row.color).frame(width: 7, height: 7)
+                    Text(row.name).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(row.value).font(AppFont.number(12))
+                }
+            }
+        }
+        .font(AppFont.note).lineLimit(1)
+        .padding(.horizontal, 12).padding(.vertical, 10).frame(width: Self.width)
+        .background(AppSurface.floatingPanel(scheme), in: shape)
+        .overlay(shape.strokeBorder(AppStroke.card(scheme)))
+        .shadow(color: .black.opacity(scheme == .dark ? 0.4 : 0.14), radius: 12, y: 4)
+        .allowsHitTesting(false).transition(.identity)
+    }
+}
+
 extension StatsDataAdapter.SourceFamily {
     var displayName: String {
         switch self {
@@ -152,20 +177,22 @@ extension StatsDataAdapter.SourceFamily {
         case .claude: "Claude"
         case .codex: "Codex"
         case .opencode: "OpenCode"
+        case .harness: "Harness"
         case .antigravity: "Antigravity"
         }
     }
 
-    var iconName: String { rawValue }
+    var iconName: String { self == .harness ? "dsh" : rawValue }
 
     /// 图表和图例里的品牌色，全应用一致。
     var tint: Color {
         switch self {
         case .all: .accentColor
-        case .claude: ProxyTint.anthropic
-        case .codex: ProxyTint.codex
-        case .opencode: ProxyTint.openCode
-        case .antigravity: ProxyTint.antigravity
+        case .claude: ChartTint.claude
+        case .codex: ChartTint.codex
+        case .opencode: ChartTint.openCode
+        case .harness: ChartTint.harness
+        case .antigravity: ChartTint.antigravity
         }
     }
 }
@@ -195,9 +222,9 @@ enum UsageChart {
         return result
     }
 
-    private static var locale: Locale { Locale(identifier: AppSettings.shared.language == "zh" ? "zh_CN" : "en_US") }
+    static var locale: Locale { Locale(identifier: AppSettings.shared.language == "zh" ? "zh_CN" : "en_US") }
 
-    private static func title(_ column: UsageDays.Column) -> String {
+    static func title(_ column: UsageDays.Column) -> String {
         column.isMonth
             ? column.start.formatted(.dateTime.year().month().locale(locale))
             : column.start.formatted(.dateTime.month().day().weekday().locale(locale))

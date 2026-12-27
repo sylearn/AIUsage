@@ -7,11 +7,12 @@ import QuotaBackend
 // 官方配额 provider id）。隐藏状态来源: AppSettings.hiddenSidebarSections。
 // 隐藏只影响展示，不删除菜单栏固定偏好；重新显示后原选择仍在。
 
-/// 三个 CLI agent（数据源）的统一标识，避免各界面各写一份 Claude/Codex/OpenCode 平行表示。
+/// 四个 CLI agent（数据源）的统一标识，避免各界面各写一份平行表示。
 enum AgentKind: String, CaseIterable {
-    case claude
     case codex
+    case claude
     case opencode
+    case harness
 
     /// 对应的侧边栏导航 section——隐藏状态以其 rawValue 为键存于 hiddenSidebarSections。
     var section: AppSection {
@@ -19,6 +20,7 @@ enum AgentKind: String, CaseIterable {
         case .claude:   return .proxyManagement
         case .codex:    return .codexProxyManagement
         case .opencode: return .opencodeManagement
+        case .harness:  return .harnessManagement
         }
     }
 
@@ -28,6 +30,7 @@ enum AgentKind: String, CaseIterable {
         case .claude:   return "claude"
         case .codex:    return "codex-cost"
         case .opencode: return "opencode"
+        case .harness:  return "harness-cost"
         }
     }
 
@@ -37,6 +40,7 @@ enum AgentKind: String, CaseIterable {
         case .claude:   return .claude
         case .codex:    return .codex
         case .opencode: return .opencode
+        case .harness:  return .harness
         }
     }
 }
@@ -52,7 +56,7 @@ enum AgentVisibility {
         !isHidden(agent, hidden: hidden)
     }
 
-    /// 未被隐藏的 agent（保持 claude → codex → opencode 顺序）。
+    /// 未被隐藏的 agent（保持 与侧栏一致的 顺序）。
     static func visibleAgents(hidden: Set<String>) -> [AgentKind] {
         AgentKind.allCases.filter { isVisible($0, hidden: hidden) }
     }
@@ -73,6 +77,7 @@ enum AgentVisibility {
         case "claude", "claude-subscription": return .claude
         case "codex", "codex-cost": return .codex
         case "opencode": return .opencode
+        case "harness-cost": return .harness
         default: return nil
         }
     }
@@ -82,11 +87,11 @@ enum AgentVisibility {
         return isHidden(agent, hidden: hidden)
     }
 
-    /// Claude / Codex / OpenCode 本地账本在目录里的 id。未刷新时 live category
+    /// Claude / Codex / OpenCode / Harness 本地账本在目录里的 id。未刷新时 live category
     /// 可能是 nil，不能靠 `category != local-cost` 把它们当成配额账号。
     static func isLocalCostCatalogId(_ providerId: String) -> Bool {
         switch providerId {
-        case "claude", "codex-cost", "opencode", "antigravity-cost": return true
+        case "claude", "codex-cost", "opencode", "harness-cost", "antigravity-cost": return true
         default: return false
         }
     }

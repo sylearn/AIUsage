@@ -199,7 +199,7 @@ struct ContentView: View {
                     AgentToolLibraryView()
                         .navigationTitle(L("Tool Library", "工具库", key: "nav.agent_tools"))
                 case .costTracking:
-                    StatsHubView()
+                    UsageStatsView()
                         .navigationTitle(L("Usage Stats", "用量统计"))
                 case .callAnalytics:
                     CallAnalyticsView()

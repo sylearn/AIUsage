@@ -128,10 +128,7 @@ final class OpenCodeConfigResolverTests: XCTestCase {
         try write("{\"mcp\":{\"json-server\":{}}}", to: directory, name: "opencode.json")
         try write("{// comment\n\"mcp\":{\"jsonc-server\":{},},\n}", to: directory, name: "opencode.jsonc")
 
-        let items = CallAnalyticsInventory(homeDirectory: home, environment: [:]).installedMCPServers()
-        let openCodeNames = Set(items.filter { $0.source == .opencode }.map(\.name))
-
-        XCTAssertEqual(openCodeNames, ["json-server", "jsonc-server"])
+        XCTAssertEqual(CallAnalyticsInventory(homeDirectory: home, environment: [:]).openCodeServerNames(), ["json-server", "jsonc-server"])
     }
 
     private func makeTemporaryHome() throws -> String {

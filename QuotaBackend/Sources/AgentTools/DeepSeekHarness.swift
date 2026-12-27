@@ -224,10 +224,20 @@ public struct HarnessProfile: Sendable {
 
     /// YAML 重新序列化会丢掉注释，首次改写带注释的文件前留一份原文。
     private func keepOriginal() throws {
-        let copy = patch.appendingPathExtension("aiusage-original")
+        let copy = Self.originalCopy(of: patch)
         guard let original, original.contains(UInt8(ascii: "#")),
               !FileManager.default.fileExists(atPath: copy.path) else { return }
         try write(original, to: copy)
+    }
+
+    private static func originalCopy(of patch: URL) -> URL { patch.appendingPathExtension("aiusage-original") }
+
+    /// 工具库改写同一份补丁时用。只在末尾增删一段时注释都还在，不必留底。
+    static func keepOriginal(_ original: Data, beside patch: URL, ifReplacedBy after: Data) throws {
+        let copy = originalCopy(of: patch)
+        guard original.contains(UInt8(ascii: "#")), !after.starts(with: original), !original.starts(with: after),
+              !FileManager.default.fileExists(atPath: copy.path) else { return }
+        guard FileManager.default.createFile(atPath: copy.path, contents: original, attributes: [.posixPermissions: 0o600]) else { throw Problem.storage }
     }
 
     private func update(_ node: HarnessNode, key: String?, selection: String?, remove: Bool) throws {

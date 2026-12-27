@@ -61,7 +61,7 @@ final class HarnessSessionSource {
 
     // MARK: Files
 
-    private static func entries(of directory: String) -> [String] {
+    static func entries(of directory: String) -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [])
             .filter { !$0.hasPrefix(".") }
             .map { (directory as NSString).appendingPathComponent($0) }

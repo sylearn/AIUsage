@@ -64,22 +64,25 @@ final class ToolReviewRegressionTests: XCTestCase {
 
     // MARK: 2. 共享目录与软链接按目录实体判断
 
-    func testSkillInstallRefusesNameAlreadyLoadedByAnotherReader() async throws {
+    func testSkillInstallNeverShowsAnotherReaderTwoOfTheSameName() async throws {
         let lib = library()
         try skill(".config/opencode/skills/shared", name: "shared")
         let (tool, package) = try bundle("shared")
-        for agent in [ToolAgent.codex, .claude] {
-            let issue = await failure { _ = try await lib.preview(tool, agent: agent, bundle: package) }
-            XCTAssertEqual(issue?.en, "OpenCode already loads a skill named shared from ~/.config/opencode/skills/shared.")
-        }
+        // Claude 只有一个技能目录，而 OpenCode 也读它，只能拒绝。
+        let issue = await failure { _ = try await lib.preview(tool, agent: .claude, bundle: package) }
+        XCTAssertEqual(issue?.en, "OpenCode already loads a skill named shared from ~/.config/opencode/skills/shared.")
+        // Codex 还有自己的目录，避开共享的那个。
+        let own = try await lib.preview(tool, agent: .codex, bundle: package)
+        XCTAssertEqual(own.path, path(".codex/skills/shared"))
+        XCTAssertEqual(own.affectedAgents, [.codex])
         let targets = await lib.targets(for: tool, in: lib.inventory())
         XCTAssertEqual(targets.first { $0.agent == .openCode }?.action, .adopt)
-        guard case .unavailable? = targets.first(where: { $0.agent == .codex })?.action else { return XCTFail("Codex 应不可安装") }
-        XCTAssertFalse(fm.fileExists(atPath: path(".agents/skills/shared")))
+        XCTAssertEqual(targets.first { $0.agent == .codex }?.action, .install)
+        guard case .unavailable? = targets.first(where: { $0.agent == .claude })?.action else { return XCTFail("Claude 应不可安装") }
 
         let (fresh, freshPackage) = try bundle("fresh")
         let plan = try await lib.preview(fresh, agent: .codex, bundle: freshPackage)
-        XCTAssertEqual(plan.affectedAgents, [.codex, .openCode], "确认页需说明 OpenCode 也会加载")
+        XCTAssertEqual(plan.affectedAgents, [.codex, .openCode, .harness], "确认页需说明 OpenCode 与 Harness 也会加载")
     }
 
     func testLinkedSkillRootIsOneLocationForEveryReader() async throws {
@@ -89,7 +92,7 @@ final class ToolReviewRegressionTests: XCTestCase {
         let lib = library(), inventory = await lib.inventory()
         let locations = inventory.locations.filter { $0.name == "review" }
         XCTAssertEqual(locations.count, 1)
-        XCTAssertEqual(Set(locations[0].readers), [.codex, .claude, .openCode])
+        XCTAssertEqual(Set(locations[0].readers), [.codex, .claude, .openCode, .harness])
         XCTAssertEqual(locations[0].path, path(".agents/skills/review"))
         XCTAssertEqual(inventory.usage(of: .claude).shared, 1)
 
@@ -99,7 +102,7 @@ final class ToolReviewRegressionTests: XCTestCase {
         let managed = try XCTUnwrap(refreshed.entries.first { $0.agent == .claude && $0.name == "review" })
         XCTAssertEqual(managed.state, .managed)
         let removal = try await lib.previewRemoval(managed)
-        XCTAssertEqual(Set(removal.affectedAgents), [.codex, .claude, .openCode], "卸载会让三个 CLI 都失去它")
+        XCTAssertEqual(Set(removal.affectedAgents), [.codex, .claude, .openCode, .harness], "卸载会让四个 CLI 都失去它")
         let destination = await lib.destination(.claude, kind: .skill, name: "other")
         XCTAssertEqual(destination, path(".agents/skills/other"), "经软链接的目录写入落在实体目录上")
     }
@@ -158,7 +161,8 @@ final class ToolReviewRegressionTests: XCTestCase {
         let registry = LibraryTool("context7", title: "Context7", summary: "", source: "io.github.upstash/context7", kind: .mcp,
                                    payload: .http("https://mcp.context7.com/mcp"))
         var targets = await lib.targets(for: featured, in: lib.inventory())
-        XCTAssertEqual(targets.map(\.action), [.install, .adopt, .install])
+        XCTAssertEqual(targets.prefix(3).map(\.action), [.install, .adopt, .install])
+        guard case .unavailable? = targets.last?.action else { return XCTFail("Harness 还没有配置档，不能安装") }
         XCTAssertEqual(targets.first { $0.agent == .claude }?.detected, true)
         XCTAssertEqual(targets.first { $0.agent == .openCode }?.detected, false)
 
@@ -170,14 +174,14 @@ final class ToolReviewRegressionTests: XCTestCase {
         XCTAssertTrue(reason.en.contains("github.com/upstash/context7"))
         let manual = LibraryTool("manual", title: "Manual", summary: "", source: "demo/manual", kind: .mcp, payload: .unavailable("manual"))
         let manualTargets = await lib.targets(for: manual, in: lib.inventory())
-        XCTAssertEqual(manualTargets.map(\.action), Array(repeating: .unavailable(.manualSetup), count: 3))
+        XCTAssertEqual(manualTargets.map(\.action), Array(repeating: .unavailable(.manualSetup), count: 4))
     }
 
     func testInventoryCountsSharedSkillsOnce() async throws {
         try skill(".agents/skills/shared", name: "shared")
         try skill(".claude/skills/own", name: "own")
         let inventory = await library().inventory()
-        XCTAssertEqual(inventory.entries.count, 4)
+        XCTAssertEqual(inventory.entries.count, 5)
         XCTAssertEqual(inventory.locations.count, 2)
         XCTAssertEqual(inventory.usage(of: .openCode).own, 0)
         XCTAssertEqual(inventory.usage(of: .openCode).shared, 2)
@@ -245,39 +249,63 @@ final class ToolBatchAdoptionTests: XCTestCase {
         return files
     }
 
-    func testAdoptAllRegistersEveryUnmanagedLocationWithoutChangingFiles() async throws {
-        try write(".claude.json", #"{"mcpServers":{"github":{"type":"http","url":"https://api.example.com/mcp"},"files":{"command":"npx","args":["-y","fs"]}},"projects":{"/work":{"mcpServers":{"db":{"command":"db"}}}}}"#)
-        try write(".codex/config.toml", "[mcp_servers.docs]\nurl = \"https://docs.example.com/mcp\"\n")
-        try write(".agents/skills/review/SKILL.md", "---\nname: review\ndescription: r\n---\n")
-        try write(".claude/skills/notes/SKILL.md", "# no front matter\n")
-        let before = try snapshot()
-        let lib = ToolLibrary(home: home, variables: [:])
-        let inventory = await lib.inventory()
-        let batch = await lib.previewAdoptions(inventory.locations)
-        XCTAssertEqual(Set(batch.changes.map(\.name)), ["github", "files", "docs", "review", "notes"])
-        XCTAssertEqual(batch.skipped.map(\.item.name), ["db"], "项目级条目保持只读并说明原因")
-        XCTAssertEqual(batch.changes.first { $0.name == "review" }?.affectedAgents, [.codex, .openCode], "共享目录只登记一次并列出全部使用者")
-
-        let result = await lib.applyAll(batch)
-        XCTAssertEqual(result.applied.count, 5)
-        XCTAssertTrue(result.failed.isEmpty)
-        XCTAssertEqual(try snapshot(), before, "纳管不得改动任何配置或文件")
-        let after = await lib.inventory()
-        XCTAssertEqual(after.locations.filter { $0.state == .managed }.count, 5)
-        XCTAssertTrue(after.entries.filter { $0.name == "review" }.allSatisfy { $0.state == .managed })
-        let again = await lib.previewAdoptions(after.locations)
-        XCTAssertTrue(again.changes.isEmpty)
+    private func location(_ name: String, in library: ToolLibrary) async throws -> ToolInstall {
+        let locations = await library.inventory().locations
+        return try XCTUnwrap(locations.first { $0.name == name })
     }
 
-    func testAdoptAllSkipsOnlyTheEntryThatChangedAfterPreview() async throws {
-        try write(".claude.json", #"{"mcpServers":{"a":{"command":"a"},"b":{"command":"b"}}}"#)
+    func testAnyToolCanBeUninstalledAndRestoredWithoutRegisteringItFirst() async throws {
+        try write(".claude.json", #"{"mcpServers":{"github":{"type":"http","url":"https://api.example.com/mcp"}},"projects":{"/p":{"mcpServers":{"db":{"command":"db"}}}}}"#)
+        try write(".codex/config.toml", "# keep\n[mcp_servers.docs]\nurl = \"https://docs.example.com/mcp\"\n")
+        try write(".agents/skills/review/SKILL.md", "---\nname: review\ndescription: r\n---\n")
         let lib = ToolLibrary(home: home, variables: [:])
-        let batch = await lib.previewAdoptions(await lib.inventory().locations)
-        try write(".claude.json", #"{"mcpServers":{"a":{"command":"a"},"b":{"command":"changed"}}}"#)
-        let result = await lib.applyAll(batch)
-        XCTAssertEqual(result.applied.map(\.name), ["a"])
-        XCTAssertEqual(result.failed.map(\.change.name), ["b"])
-        let states = await lib.inventory().locations.map { "\($0.name):\($0.state.rawValue)" }
-        XCTAssertEqual(states, ["a:managed", "b:external"])
+        for name in ["github", "docs", "review"] {
+            let before = try snapshot()
+            let item = try await location(name, in: lib)
+            XCTAssertEqual(item.state, .external)
+            _ = try await lib.previewUninstall(item)
+            XCTAssertEqual(try snapshot(), before, "确认之前不改动任何配置或文件")
+            // 取消后再来一次：此时已登记，照样可以卸载。
+            let again = try await location(name, in: lib)
+            let removal = try await lib.previewUninstall(again)
+            try await lib.apply(removal)
+            let left = await lib.inventory().locations.contains { $0.name == name }
+            XCTAssertFalse(left)
+            try await lib.apply(lib.previewRestore(XCTUnwrap(removal.removal)))
+        }
+        // 登记之后又在别处改过，也能按现状卸载。
+        try write(".claude.json", #"{"mcpServers":{"github":{"type":"http","url":"https://changed.example.com/mcp"}}}"#)
+        let modified = try await location("github", in: lib)
+        XCTAssertEqual(modified.state, .modified)
+        let removal = try await lib.previewUninstall(modified)
+        try await lib.apply(removal)
+        try await lib.apply(lib.previewRestore(XCTUnwrap(removal.removal)))
+        let restored = try String(contentsOf: home.appendingPathComponent(".claude.json"), encoding: .utf8)
+        XCTAssertTrue(restored.contains("changed.example.com"))
+        try write(".claude.json", #"{"projects":{"/p":{"mcpServers":{"db":{"command":"db"}}}}}"#)
+        let project = try await location("db", in: lib)
+        do { _ = try await lib.previewUninstall(project); XCTFail("项目级条目只读") } catch {}
+    }
+
+    func testInstalledToolsCanBeCopiedToOtherClientsUnlessTheyCarrySecrets() async throws {
+        try write(".claude.json", #"{"mcpServers":{"files":{"command":"npx","args":["-y","fs"]},"secret":{"command":"x","env":{"KEY":"k"}},"local":{"type":"http","url":"http://localhost:1"}}}"#)
+        try write(".claude/skills/review/SKILL.md", "---\nname: review\ndescription: r\n---\n")
+        try write(".dsh/profiles/web/cordis.patch.yml", "")
+        let lib = ToolLibrary(home: home, variables: [:]), items = await lib.inventory().locations
+        func item(_ name: String) throws -> ToolInstall { try XCTUnwrap(items.first { $0.name == name }) }
+        let files = try await lib.template(for: item("files"))
+        for agent in [ToolAgent.codex, .openCode, .harness] { try await lib.apply(lib.preview(files, agent: agent)) }
+        let readers = await lib.inventory().locations.filter { $0.name == "files" }
+        XCTAssertEqual(Set(readers.map(\.agent)), Set(ToolAgent.allCases))
+        XCTAssertTrue(readers.allSatisfy { $0.summary.endpoint == "npx" && $0.summary.arguments == 2 })
+        for name in ["secret", "local"] {
+            do { _ = try await lib.template(for: item(name)); XCTFail("\(name) 不应自动复制") } catch {}
+        }
+        let review = try await lib.template(for: item("review"))
+        let bundle = try await ToolCatalog.prepare(review)
+        try await lib.apply(lib.preview(review, agent: .codex, bundle: bundle))
+        let copied = await lib.inventory().locations.filter { $0.name == "review" }
+        XCTAssertEqual(Set(copied.map(\.path)), [home.path + "/.claude/skills/review", home.path + "/.codex/skills/review"],
+                       "OpenCode 已经读到 .claude 里那份，不能再放进共享目录让它看到两份")
     }
 }

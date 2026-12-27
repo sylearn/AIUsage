@@ -98,15 +98,11 @@ final class ClaudeUsageLedgerTests: XCTestCase {
         XCTAssertEqual(next.extra["overall.uncertainTokens"]?.value as? Int, 0)
     }
 
-    func testConnectedProfileDirectoryFeedsTokensCallsAndInventoryWithoutEnvironmentChange() async throws {
+    func testConnectedProfileDirectoryFeedsTokensAndCallsWithoutEnvironmentChange() async throws {
         let root = try home(); defer { try? FileManager.default.removeItem(at: root) }
         let config = root.appendingPathComponent("official-work")
         try connect(config: config, home: root)
         try writeSession([assistant(id: "response", tool: "Read")], config: config)
-        let marker = config.appendingPathComponent("skills/test-skill/SKILL.md")
-        try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("测试".utf8).write(to: marker)
-        try Data(#"{"mcpServers":{"test-server":{"command":"test"}}}"#.utf8).write(to: config.appendingPathComponent(".claude.json"))
         let resolver = ClaudeLogDirectoryResolver(homeDirectory: root.path, environment: ["CLAUDE_CONFIG_DIR": config.path + "/projects," + config.path])
         XCTAssertEqual(resolver.configDirectories, [config.path])
         let provider = ClaudeProvider(homeDirectory: root.path, timeZone: zone, environment: [:])
@@ -114,8 +110,6 @@ final class ClaudeUsageLedgerTests: XCTestCase {
         XCTAssertEqual(UsageNormalizer.normalize(provider: provider, usage: usage).costSummary?.overall?.tokens, 38)
         let snapshot = await CallAnalyticsEngine(homeDirectory: root.path, timeZone: zone, environment: [:]).computeSnapshot(rangeKey: "all", cutoff: nil)
         XCTAssertEqual(snapshot.entries.filter { $0.source == .claude }.reduce(0) { $0 + $1.count }, 1)
-        XCTAssertTrue(snapshot.installedSkills.contains(InstalledItem(source: .claude, name: "test-skill")))
-        XCTAssertTrue(snapshot.installedMCPServers.contains(InstalledItem(source: .claude, name: "test-server")))
     }
 
     func testNewDirectoryBackfillsPastCallsAndDeletionKeepsCounts() async throws {

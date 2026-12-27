@@ -129,8 +129,8 @@ struct DashboardUsage: View {
     }
 
     private func content(_ scope: StatsScopeData) -> some View {
-        let now = Date(), families = scope.heatmaps.map(\.family)
-        let columns = UsageDays.columns(scope.daily, period: .month, now: now)
+        let now = Date(), families = scope.families
+        let columns = UsageDays.columns(scope.daily, period: .month, span: UsageDays.span(.month, custom: now..<now, now: now), now: now)
         let month = scope.overall[.month], today = scope.overall[.today]
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 26) {
@@ -138,7 +138,7 @@ struct DashboardUsage: View {
                     figure(L("Today", "今天"), byCost ? formatCurrency(today.cost) : formatCompactNumber(Double(today.tokens)))
                     VStack(alignment: .leading, spacing: 2) {
                         figure(L("This month", "本月"), byCost ? formatCurrency(month.cost) : formatCompactNumber(Double(month.tokens)))
-                        if let change = UsageDays.monthChange(scope.daily, byCost: byCost, now: now) {
+                        if let change = UsageDays.change(scope.daily, period: .month, byCost: byCost, now: now) {
                             Text(Self.changeText(change)).font(AppFont.note).foregroundStyle(.secondary)
                         }
                     }
@@ -176,7 +176,7 @@ struct DashboardUsage: View {
     }
 
     private var placeholder: some View {
-        Text(stats.snapshot == nil ? L("Reading local usage…", "正在读取本机用量…") : L("Usage appears after you use Claude Code, Codex or OpenCode on this Mac.", "在这台 Mac 上用过 Claude Code、Codex 或 OpenCode 后，这里会显示用量。"))
+        Text(stats.snapshot == nil ? L("Reading local usage…", "正在读取本机用量…") : L("Usage appears after you use Claude Code, Codex, OpenCode or DeepSeek Harness on this Mac.", "在这台 Mac 上用过 Claude Code、Codex、OpenCode 或 DeepSeek Harness 后，这里会显示用量。"))
             .font(AppFont.body).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 150)
     }
 }

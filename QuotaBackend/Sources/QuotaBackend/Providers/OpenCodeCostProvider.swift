@@ -130,6 +130,17 @@ public struct OpenCodeCostProvider: ProviderFetcher {
             throw ProviderError("no_usage_data", "No OpenCode usage recorded (opencode.db not found or empty; requires OpenCode >= 1.2)")
         }
 
+        let extra = usageExtra(days: days, sessionCount: sessionIds.count, now: now)
+        var usage = ProviderUsage(provider: id, label: displayName, extra: extra)
+        var source = SourceInfo(mode: "auto", type: "opencode-session-db")
+        source.roots = dataDirectory.map { [$0] } ?? []
+        usage.source = source
+        return usage
+    }
+
+    /// 把每日桶编码成 UsageNormalizer 读取的字段。Harness 的账本也用这一套。
+    func usageExtra(days: [String: CodexAggregateBucket], sessionCount: Int, now: Date) -> [String: AnyCodable] {
+        let todayKey = dayKey(now)
         let weekRange = currentWeekRange(now)
         let monthKey = monthKeyStr(now)
 
@@ -163,7 +174,7 @@ public struct OpenCodeCostProvider: ProviderFetcher {
         extra["overall.totalTokens"] = AnyCodable(overall.totalTokens)
         extra["overall.usageRows"] = AnyCodable(overall.usageRows)
         extra["overall.rangeLabel"] = AnyCodable(overallRangeLabel)
-        extra["overall.sessionCount"] = AnyCodable(sessionIds.count)
+        extra["overall.sessionCount"] = AnyCodable(sessionCount)
 
         func encodeModelBreakdown(_ agg: CodexAggregateBucket) -> [AnyCodable] {
             let sorted = agg.models.values.sorted {
@@ -207,12 +218,7 @@ public struct OpenCodeCostProvider: ProviderFetcher {
             ] as [String: AnyCodable]))
         }
         extra["timeline.byModel"] = AnyCodable(modelTimelines)
-
-        var usage = ProviderUsage(provider: id, label: displayName, extra: extra)
-        var source = SourceInfo(mode: "auto", type: "opencode-session-db")
-        source.roots = dataDirectory.map { [$0] } ?? []
-        usage.source = source
-        return usage
+        return extra
     }
 
     /// 扫描窗口起点（epoch 毫秒）：全量 → nil；已有游标 → 游标带 24h 安全重叠补采；无游标 → 回退默认窗口。

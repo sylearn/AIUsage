@@ -1,12 +1,12 @@
 import Foundation
 
 // MARK: - Call Analytics Engine
-// 调用分析的后台编排：运行三家来源 + 已装清单探测，合并为一份快照。
+// 调用分析的后台编排：运行四家来源，合并为一份快照。
 // 在 actor 内串行执行（重活在后台线程，不阻塞主线程）；无成本冻结，整份可重建。
 // 设计见 docs/CALL_ANALYTICS_DESIGN.md。
 
 public actor CallAnalyticsEngine {
-    public static let shared = CallAnalyticsEngine()
+    public static let shared = CallAnalyticsEngine(harnessLedger: .shared)
 
     let homeDirectory: String
     let timeZone: TimeZone
@@ -16,11 +16,13 @@ public actor CallAnalyticsEngine {
     /// OpenCode 明细账本（issue #67 调用分析部分）：按 part.id upsert、读不到的不删，删 session 后调用明细不丢。
     private let opencodeLedger: OpenCodeCallLedgerStore
     private let claudeLedger: ClaudeCallLedgerStore
+    private let harnessLedger: HarnessUsageLedger
 
     public init(
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
         timeZone: TimeZone = .current,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        harnessLedger: HarnessUsageLedger? = nil
     ) {
         self.homeDirectory = homeDirectory
         self.timeZone = timeZone
@@ -28,6 +30,7 @@ public actor CallAnalyticsEngine {
         self.archive = CallAnalyticsArchiveStore(homeDirectory: homeDirectory)
         self.opencodeLedger = OpenCodeCallLedgerStore(homeDirectory: homeDirectory)
         self.claudeLedger = ClaudeCallLedgerStore(homeDirectory: homeDirectory)
+        self.harnessLedger = harnessLedger ?? HarnessUsageLedger(homeDirectory: homeDirectory, environment: environment, timeZone: timeZone)
     }
 
     /// 计算调用分析快照。
@@ -42,22 +45,20 @@ public actor CallAnalyticsEngine {
         let clock = CallAnalyticsClock(timeZone: timeZone)
         let todayKey = clock.dayKey(Date())
 
-        // 先建清单：OpenCode 已装 MCP server 名要回灌给其事件源做精确前缀匹配。
-        // 清单（已装技能/MCP）读本地目录与配置，与会话无关，不需冻结。
-        let inventory = CallAnalyticsInventory(homeDirectory: homeDirectory, environment: environment)
-        let installedSkills = inventory.installedSkills()
-        let installedMCP = inventory.installedMCPServers()
-        let openCodeServers = Set(installedMCP.filter { $0.source == .opencode }.map(\.name))
+        // OpenCode 已装 MCP server 名要回灌给其事件源做精确前缀匹配。
+        let openCodeServers = CallAnalyticsInventory(homeDirectory: homeDirectory, environment: environment).openCodeServerNames()
 
         // Claude 按文件变化补采全目录，新增配置可补入过去日；Codex 保留既有冻结语义。
         // OpenCode 明细账本与日聚合归档是两套独立的全量导入标记，scan cutoff 也分开计算：
-        // - Codex 按 archive 自身的全量标记决定是否全量；
+        // - Codex 按 archive 自身的全量标记决定是否全量；之后从上次写入归档的那天读起，更早的日子已经冻结；
         // - opencode 账本未全量时也全量；已全量则从上次成功扫描游标带安全重叠补采
         //   （不能固定只扫今天，否则 23:xx 产生、00:xx 才首次同步的调用永久漏掉）。
         //   两者互不影响，避免因 opencode 一直无法全量（如未安装）导致 Claude/Codex 每轮全量扫。
         let archiveNeedsFullImport = !archive.fullHistoryImported
         let ledgerNeedsFullImport = !opencodeLedger.fullHistoryImported
-        let nonOpenCodeScanCutoff: Date? = archiveNeedsFullImport ? nil : cutoff
+        // 上次写入时那天还没过完，之后的调用要补上，所以那天本身要重读。
+        let reopenedDay = archive.lastUpdated.map { clock.calendar.startOfDay(for: $0) }
+        let codexScanCutoff: Date? = archiveNeedsFullImport ? nil : [cutoff, reopenedDay].compactMap { $0 }.min()
         let openCodeScanCutoff = Self.openCodeScanCutoff(
             ledgerNeedsFullImport: ledgerNeedsFullImport,
             lastSuccessfulScanDate: opencodeLedger.lastSuccessfulScanDate,
@@ -76,7 +77,7 @@ public actor CallAnalyticsEngine {
                 eventCount: 0, filesScanned: 0, errorCode: "ledger_io_failed"))
         }
         let codex = CodexCallEventSource(homeDirectory: homeDirectory, timeZone: timeZone, environment: environment)
-            .collect(cutoff: nonOpenCodeScanCutoff)
+            .collect(cutoff: codexScanCutoff)
         let opencodeRaw = OpenCodeCallEventSource(
             homeDirectory: homeDirectory, timeZone: timeZone, environment: environment,
             knownMCPServers: openCodeServers
@@ -104,7 +105,8 @@ public actor CallAnalyticsEngine {
         }
 
         // 冻结 Codex → 拿回全量归档日（同时保留历史版本条目供迁移）。
-        let frozenDays = archive.freeze(computed: nonOpenCodeComputed, todayKey: todayKey, completedFullHistory: archiveNeedsFullImport)
+        let frozenDays = archive.freeze(computed: nonOpenCodeComputed, todayKey: todayKey, completedFullHistory: archiveNeedsFullImport,
+                                        reopenedKey: reopenedDay.map { clock.dayKey($0) })
 
         // 展示组装：Claude 从文件账本，Codex 从冻结归档；
         // OpenCode 从账本聚合（含补采回的历史日，且删 session 不丢账）。
@@ -118,7 +120,7 @@ public actor CallAnalyticsEngine {
         let lowerKey = cutoff.map { clock.dayKey($0) }
         let upperKey = end.map { clock.dayKey($0) }
         var entries: [CallAnalyticsEntry] = []
-        var agentTotals: [AgentInvocationKey: Int] = [:]
+        var agentInvocations: [AgentInvocationCount] = []
         for (day, bucket) in frozenDays {
             if let lowerKey, day < lowerKey { continue }
             if let upperKey, day > upperKey { continue }
@@ -127,17 +129,13 @@ public actor CallAnalyticsEngine {
                 legacyArchiveMigrated: opencodeLedger.legacyArchiveMigrated
             )
             entries.append(contentsOf: deduped.filter { $0.source != .claude })
-            for inv in bucket.agentInvocations where inv.source != .claude {
-                agentTotals[AgentInvocationKey(source: inv.source, agent: inv.agent), default: 0] += inv.count
-            }
         }
-        for (day, bucket) in claude.days {
+        let harness = harnessLedger.refresh()
+        for (day, bucket) in Array(claude.days) + Array(harness.callDays()) {
             if let lowerKey, day < lowerKey { continue }
             if let upperKey, day > upperKey { continue }
             entries.append(contentsOf: bucket.entries)
-            for inv in bucket.agentInvocations {
-                agentTotals[AgentInvocationKey(source: inv.source, agent: inv.agent), default: 0] += inv.count
-            }
+            agentInvocations += bucket.agentInvocations.map { .init(source: $0.source, agent: $0.agent, count: $0.count, dayKey: day) }
         }
         for entry in opencodeEntries {
             if let lowerKey, entry.dayKey < lowerKey { continue }
@@ -149,13 +147,12 @@ public actor CallAnalyticsEngine {
             if let upperKey, entry.dayKey > upperKey { continue }
             entries.append(entry)
         }
-        let agentInvocations = agentTotals.map {
-            AgentInvocationCount(source: $0.key.source, agent: $0.key.agent, count: $0.value)
-        }
 
         // 各源对外展示的「调用次数」以归档展示条目为准，避免页脚 M 次调用与上方 KPI 对不上；
         // available / filesScanned / errorCode 沿用本次实时扫描状态。
-        let rawStatuses = [claude.status, codex.status, opencodeRaw.status]
+        let rawStatuses = [claude.status, codex.status, opencodeRaw.status,
+                           CallSourceStatus(source: .harness, available: harness.isAvailable, eventCount: 0,
+                                            filesScanned: harness.sessions.count, errorCode: nil)]
         let statuses = rawStatuses.map { status -> CallSourceStatus in
             let count = entries.filter { $0.source == status.source }.reduce(0) { $0 + $1.count }
             return CallSourceStatus(
@@ -171,8 +168,6 @@ public actor CallAnalyticsEngine {
             generatedAt: Date(),
             rangeKey: rangeKey,
             entries: entries,
-            installedSkills: installedSkills,
-            installedMCPServers: installedMCP,
             agentInvocations: agentInvocations,
             sources: statuses
         )
@@ -264,11 +259,5 @@ public actor CallAnalyticsEngine {
             ))
         }
         return residual
-    }
-
-    /// agentInvocations 跨日聚合键。
-    private struct AgentInvocationKey: Hashable {
-        let source: CallSourceKind
-        let agent: String
     }
 }

@@ -5,7 +5,7 @@ import QuotaBackend
 /// 一种 MCP 配置格式。客户端只需在 ClientLayout 里选用格式；Gemini CLI、Cursor 等
 /// 使用 `mcpServers` JSON 的客户端可以直接复用 `.claudeJSON`。
 struct MCPFormat: Sendable {
-    enum Syntax: Sendable { case toml, json, jsonc }
+    enum Syntax: Sendable { case toml, json, jsonc, yaml }
     enum Stdio: Sendable {
         /// `{"type": "stdio", "command": "x", "args": [...]}`
         case split(type: String)
@@ -29,6 +29,8 @@ struct MCPFormat: Sendable {
                                  nestedServers: false, reservedNames: [], projectScopes: true)
     static let openCodeJSONC = Self(syntax: .jsonc, section: "mcp", remoteType: "remote", stdio: .commandArray(type: "local"),
                                     nestedServers: true, reservedNames: ["servers", "timeout"], projectScopes: false)
+    static let harnessYAML = Self(syntax: .yaml, section: "transport", remoteType: "streamable-http", stdio: .split(type: "stdio"),
+                                  nestedServers: false, reservedNames: [], projectScopes: false)
 }
 
 /// 新装的 TOML 服务用标记块管理；纳管的原有条目按其原始声明移除。
@@ -47,7 +49,7 @@ struct MCPDocument {
     }
 
     init(_ data: Data?, format: MCPFormat, modern: Bool) throws {
-        guard let text = data.map({ String(data: $0, encoding: .utf8) }) ?? (format.syntax == .toml ? "" : "{}") else { throw LibraryIssue.invalid }
+        guard let text = data.map({ String(data: $0, encoding: .utf8) }) ?? ([.toml, .yaml].contains(format.syntax) ? "" : "{}") else { throw LibraryIssue.invalid }
         self.text = text; self.format = format
         var projects: [String: Object] = [:]
         if format.syntax == .toml {
@@ -56,6 +58,10 @@ struct MCPDocument {
                 root = [:]
                 entries = table.contains(key: format.section) ? try Object(table.table(forKey: format.section)) : [:]
             } catch { throw LibraryIssue.invalid }
+            self.modern = false
+        } else if format.syntax == .yaml {
+            root = [:]
+            entries = try HarnessServers(text).entries
             self.modern = false
         } else {
             if format.syntax == .json {
@@ -118,9 +124,22 @@ struct MCPDocument {
         return summary
     }
 
+    /// 从已有条目还原连接方式，供装到别的客户端。认不出的写法返回 nil。
+    static func payload(of server: Object) -> ToolPayload? {
+        if let url = server["url"] as? String { return ToolRules.https(url) ? .http(url) : nil }
+        if let command = server["command"] as? [Any] {
+            let parts = command.compactMap { $0 as? String }
+            guard parts.count == command.count, let first = parts.first else { return nil }
+            return .stdio(first, Array(parts.dropFirst()))
+        }
+        guard let command = server["command"] as? String else { return nil }
+        let arguments = server["args"] as? [Any] ?? [], parts = arguments.compactMap { $0 as? String }
+        return parts.count == arguments.count ? .stdio(command, parts) : nil
+    }
+
     func edited(name: String, payload: ToolPayload?, marker: UUID, blockHash: String?, adopted: Bool = false) throws -> Edit {
         guard (adopted && payload == nil) || ToolRules.name(name) else { throw LibraryIssue.unsafe }
-        if adopted, format.syntax != .toml, JSONCEditor.parseObject(text, rejectingDuplicateKeys: true) == nil {
+        if adopted, [.json, .jsonc].contains(format.syntax), JSONCEditor.parseObject(text, rejectingDuplicateKeys: true) == nil {
             throw LibraryIssue("This configuration contains ambiguous or unreadable keys.", "此配置有重复键或无法确认的内容，未改动。")
         }
         if payload != nil, entries[name] != nil { throw LibraryIssue.occupied }
@@ -147,6 +166,7 @@ struct MCPDocument {
         }
         let result: String, hash: String?, snippet: String?
         var removed: String?
+        if format.syntax == .yaml { return try editedHarness(name: name, value: value) }
         if format.syntax == .toml {
             let start = "\n# AIUsage MCP \(marker) begin\n", end = "\n# AIUsage MCP \(marker) end\n"
             if value != nil {
@@ -188,6 +208,10 @@ struct MCPDocument {
     /// 并核对解析结果与留存的条目一致（若有）。
     func restoring(name: String, entry: Object?, toml: String?) throws -> Edit {
         guard entries[name] == nil else { throw LibraryIssue.occupied }
+        if format.syntax == .yaml {
+            guard let entry else { throw LibraryIssue.invalid }
+            return try editedHarness(name: name, value: entry)
+        }
         let result: String
         if format.syntax == .toml {
             guard let toml, !toml.isEmpty else { throw LibraryIssue.invalid }
@@ -208,6 +232,27 @@ struct MCPDocument {
         if let entry, JSONSerialization.isValidJSONObject(entry), JSONSerialization.isValidJSONObject(restored),
            !NSDictionary(dictionary: entry).isEqual(to: restored as? Object ?? [:]) { throw LibraryIssue.invalid }
         return Edit(data: data, blockHash: nil, snippet: toml ?? entry.flatMap { Self.pretty([name: $0]) }, removed: nil)
+    }
+
+    /// Harness 的条目把连接方式写在 `transport`；value 为 nil 表示移除。
+    private func editedHarness(name: String, value: Object?) throws -> Edit {
+        let servers = try HarnessServers(text)
+        guard var value else {
+            guard let entry = entries[name] as? Object else { throw LibraryIssue.external }
+            let data = Data(try servers.removing(name, value: entry, from: text).utf8)
+            guard try MCPDocument(data, format: format, modern: false).entries[name] == nil else { throw LibraryIssue.invalid }
+            return Edit(data: data, blockHash: nil, snippet: nil, removed: Self.pretty([name: entry]))
+        }
+        guard name.count <= HarnessServers.maxNameLength else {
+            throw LibraryIssue("DeepSeek Harness allows server names of up to \(HarnessServers.maxNameLength) characters.",
+                               "DeepSeek Harness 的服务名最长 \(HarnessServers.maxNameLength) 个字符。")
+        }
+        if let type = value.removeValue(forKey: "type") { value["transport"] = type }
+        let block = try HarnessServers.block(name: name, value: value)
+        let data = Data(try servers.appending(block, to: text).utf8)
+        guard let written = try MCPDocument(data, format: format, modern: false).entries[name] as? Object,
+              NSDictionary(dictionary: written).isEqual(to: value) else { throw LibraryIssue.invalid }
+        return Edit(data: data, blockHash: nil, snippet: block, removed: nil)
     }
 
     static func pretty(_ object: Object) -> String? {
