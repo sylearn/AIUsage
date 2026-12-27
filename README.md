@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sylearn/AIUsage/releases/latest"><strong>Download for Mac</strong></a> · <a href="#menu-bar">Features</a> · <a href="#install">Install</a> · <a href="README.zh-CN.md">中文</a>
+  <a href="https://github.com/sylearn/AIUsage/releases/latest"><strong>Download for Mac</strong></a> · <a href="https://github.com/user-attachments/assets/a909b0d1-5d6b-4cf0-b4ff-555ae8036777"><strong>▶ Watch demo (54s, Chinese)</strong></a> · <a href="#menu-bar">Features</a> · <a href="#install">Install</a> · <a href="README.zh-CN.md">中文</a>
 </p>
 
 <picture>
