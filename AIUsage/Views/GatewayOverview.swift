@@ -35,6 +35,8 @@ private struct GatewayFlow: View {
     @ObservedObject private var pool = GatewayPoolModel.shared
     @ObservedObject private var navigation = CLIProxyGatewayNavigation.shared
     @State private var busy: ProxyTarget?
+    /// 关闭会删掉客户端里的网关节点，先确认。
+    @State private var removing: ProxyTarget?
     @State private var width: CGFloat = 900
     @Environment(\.colorScheme) private var scheme
 
@@ -63,6 +65,13 @@ private struct GatewayFlow: View {
         .padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 14)
         .appPanel()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .alert(L("Stop using the gateway in \(removing?.displayName ?? "")?", "\(removing?.displayName ?? "") 不再使用网关？"),
+               isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { target in
+            Button(L("Remove", "移除"), role: .destructive) { connect(target, on: false) }
+            Button(L("Cancel", "取消"), role: .cancel) {}
+        } message: { _ in
+            Text(L("The gateway node there is removed, along with any changes you made to it. Other nodes stay.", "那里的网关节点会被移除，你对它做的修改也会丢失。其他节点不受影响。"))
+        }
     }
 
     private var isNarrow: Bool { width < 780 }
@@ -199,7 +208,7 @@ private struct GatewayFlow: View {
                     }
                     Spacer(minLength: 4)
                     if busy == target { ProgressView().controlSize(.small) }
-                    Toggle(target.displayName, isOn: Binding(get: { manager.currentDistributionTargets.contains(target) }, set: { toggle(target, on: $0) }))
+                    Toggle(target.displayName, isOn: Binding(get: { manager.currentDistributionTargets.contains(target) }, set: { if $0 { connect(target, on: true) } else { removing = target } }))
                         .labelsHidden().toggleStyle(.switch).controlSize(.small)
                         .disabled(busy != nil || manager.isApplyingDistribution || (!isOn && !manager.currentDistributionTargets.contains(target)))
                         .help(isOn ? L("Adds or removes a gateway node there", "在那里添加或移除网关节点") : L("Turn the gateway on first", "请先启动网关"))
@@ -241,7 +250,7 @@ private struct GatewayFlow: View {
         .help(L("How this client talks to the gateway", "这个客户端用哪种接口连接网关"))
     }
 
-    private func toggle(_ target: ProxyTarget, on: Bool) {
+    private func connect(_ target: ProxyTarget, on: Bool) {
         busy = target
         Task {
             let error = await manager.setClient(target, connected: on)

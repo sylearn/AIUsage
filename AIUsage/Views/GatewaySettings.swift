@@ -13,6 +13,7 @@ struct GatewaySettingsPage: View {
     @State private var showsRetries = false
     @State private var width: CGFloat = 900
     @State private var isApplying = false
+    @State private var confirmsLAN = false
     @State private var proxy = ""
     @State private var protectsPools = false
     @State private var protectionError: String?
@@ -45,6 +46,12 @@ struct GatewaySettingsPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .bottom) { if let draft = navigation.draft { applyBar(draft) } }
         .animation(.easeOut(duration: 0.18), value: navigation.draft == nil)
+        .alert(L("Let other devices connect?", "允许其他设备连接？"), isPresented: $confirmsLAN) {
+            Button(L("Allow", "允许"), role: .destructive) { binding(\.allowLANAccess).wrappedValue = true }
+            Button(L("Cancel", "取消"), role: .cancel) {}
+        } message: {
+            Text(L("Anyone on the same network who has the key can use your accounts, and traffic isn't encrypted.", "同一网络里拿到密钥的人都能使用你的账号，而且连接没有加密。"))
+        }
         .onAppear { proxy = value.proxyURL; protectsPools = AntigravityPoolProtectionSettings.isEnabled() }
     }
 
@@ -77,7 +84,8 @@ struct GatewaySettingsPage: View {
                            note: value.allowLANAccess
                                ? L("Traffic isn't encrypted. Use it only on networks you trust.", "连接没有加密，只在信任的网络里使用。") + lanAddresses
                                : L("Off: only this Mac can use the gateway.", "关闭时只有这台 Mac 能用。"),
-                           noteTint: value.allowLANAccess ? AppSignal.fast : nil, isOn: binding(\.allowLANAccess))
+                           noteTint: value.allowLANAccess ? AppSignal.fast : nil,
+                           isOn: Binding(get: { value.allowLANAccess }, set: { if $0 { confirmsLAN = true } else { binding(\.allowLANAccess).wrappedValue = false } }))
         }
     }
 

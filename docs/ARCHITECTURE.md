@@ -54,11 +54,12 @@ AIUsage/
     ├── DashboardView.swift         # Main dashboard
     ├── ProviderCard.swift          # Rich quota card UI
     ├── ProvidersView.swift         # Subscriptions (.accounts) + API Providers (.apiProviders) — split of legacy "Providers"
-    ├── SubscriptionGatewayView.swift # CPA shell and overview/accounts/connections/settings navigation
-    ├── SubscriptionGatewayOverviewView.swift # Runtime summary and deduplicated live model catalog
-    ├── SubscriptionGatewayAccountsView.swift # OAuth/import/sync account pool workflows
-    ├── SubscriptionGatewayConnectionsView.swift # Managed app targets and local API setup details
-    ├── SubscriptionGatewaySettingsView.swift # Network, routing, plugins, versions and diagnostics
+    ├── GatewayView.swift           # CPA page shell: header, power switch, notices, four tabs
+    ├── GatewayOverview.swift       # Accounts → gateway → clients diagram, addresses, model catalog
+    ├── GatewayAccounts.swift       # Account list, rows and inspector (data: ViewModels/GatewayPoolModel.swift)
+    ├── GatewayTrafficView.swift    # Request records (shares ProxyTrafficBoard with the proxy pages)
+    ├── GatewaySettings.swift       # Running, account order, network, keys, versions, log
+    ├── GatewayAddAccount.swift     # Add-account sheet; GatewayImport.swift imports sign-in files
     ├── CallAnalyticsView.swift     # "Call Analytics" entry (proxy request inspection)
     ├── StatsHubView.swift          # "Usage Stats" entry (thin wrapper over ProxyStatsView)
     ├── ProxyManagementView.swift   # Proxy node list (family-filtered: .claude / .codex) + gesture drag-to-reorder
@@ -67,7 +68,7 @@ AIUsage/
     ├── CodexProxyEditorView.swift  # Codex node editor (single model)
     ├── SystemProxyWarningBanner.swift # System-proxy notice in Codex menu
     ├── ProxyStatsView.swift        # Proxy usage statistics (family-aware)
-    ├── SettingsView.swift          # Preferences UI (sidebar navigation, 7 categories)
+    ├── SettingsView.swift          # Settings shell and search (pages: SettingsPages / SettingsMenuBar / SettingsDevices; rows: SettingsKit)
     ├── JSONRawEditorView.swift     # Raw JSON editor for node profiles
     ├── SettingsVisualEditorView.swift # Visual settings.json editor
     ├── ProfileExportView.swift     # Batch profile export UI
@@ -186,7 +187,7 @@ the two places.
 |------------------------|---------------------------|-------------|---------|
 | `.dashboard`            | Dashboard / 仪表盘          | `DashboardView` | ✅ always |
 | `.providerAccounts`     | Subscriptions / 订阅账号     | `ProvidersView(category: .accounts)` | hideable |
-| `.subscriptionGateway`  | CPA Gateway / CPA 网关       | `SubscriptionGatewayView` | hideable |
+| `.subscriptionGateway`  | CPA Gateway / CPA 网关       | `GatewayView` | hideable |
 | `.apiProviders`         | API Providers / API 提供商   | `ProvidersView(category: .apiProviders)` | hideable |
 | `.codexProxyManagement` | Codex Proxy / Codex 代理     | `CodexProxyManagementView` | hideable |
 | `.opencodeManagement`   | OpenCode Proxy / OpenCode 代理 | `OpenCodeManagementView` | hideable |

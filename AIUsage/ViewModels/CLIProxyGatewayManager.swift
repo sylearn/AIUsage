@@ -431,10 +431,12 @@ final class CLIProxyGatewayManager: ObservableObject {
         if files != authFiles { authFiles = files }
         pruneAccountCaches(models: catalogs)
         // 链接的 API 提供商需要修复时会重启 CPA，这一步要和用户操作互斥。
-        isManagingAccounts = true
-        let repaired = (try? await repairLinkedAPIProviderUpstreams(using: client)) ?? false
-        isManagingAccounts = false
-        if repaired { await refreshAccounts(refreshCandidates: false); return }
+        if !APIProviderCPALinkStore.shared.links.isEmpty {
+            isManagingAccounts = true
+            let repaired = (try? await repairLinkedAPIProviderUpstreams(using: client)) ?? false
+            isManagingAccounts = false
+            if repaired { await refreshAccounts(refreshCandidates: false); return }
+        }
         await refreshSyncStates(using: client)
         await reconcileManagedDistributionIfNeeded()
     }
@@ -2132,10 +2134,10 @@ final class CLIProxyGatewayManager: ObservableObject {
         }
         let eligibleNames = Set(eligibleFiles.map { $0.name.lowercased() })
         managedAuthCache = managedAuthCache.filter { eligibleNames.contains($0.key) }
-        authFileIdentities = identityByName
+        if authFileIdentities != identityByName { authFileIdentities = identityByName }
 
         guard syncManifestHealthy else {
-            authDeduplicationConflictCount = 0
+            if authDeduplicationConflictCount != 0 { authDeduplicationConflictCount = 0 }
             return files
         }
 
@@ -2234,7 +2236,7 @@ final class CLIProxyGatewayManager: ObservableObject {
             }
         }
 
-        authDeduplicationConflictCount = conflictingIdentityKeys.count
+        if authDeduplicationConflictCount != conflictingIdentityKeys.count { authDeduplicationConflictCount = conflictingIdentityKeys.count }
         guard !deletedNames.isEmpty else { return files }
         authFileIdentities = authFileIdentities.filter { !deletedNames.contains($0.key) }
         managedAuthCache = managedAuthCache.filter { !deletedNames.contains($0.key) }

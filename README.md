@@ -192,14 +192,37 @@ Save an API once, with its address, key and models. Then click the clients that 
 
 ## CPA gateway
 
-Turn several subscriptions into one local API with [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI). AIUsage installs, updates and rolls it back for you, connects your clients, and can show success rate, time to first token and output speed per model and route once you turn on collection.
+Turn several subscriptions into one local API with [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI). Turn on a client and it shares the accounts. When one runs out, the next takes over. For any other tool, copy the address and key.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gateway-dark.webp">
-  <img src="docs/images/gateway-light.webp" alt="CPA gateway overview with five accounts, ten models and three connected clients." width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/gateway-still.webp">
+  <img src="docs/images/gateway.webp" alt="Turn on DeepSeek Harness in the gateway diagram, look at the quota left in each account, open one whose sign-in expired, then see which account answered each request." width="100%">
 </picture>
 
-It listens on this Mac only, unless you allow LAN access. [Architecture and settings](docs/CLIPROXYAPI_INTEGRATION_DESIGN.md)
+AIUsage installs, updates and rolls CPA back for you. It listens on this Mac only, unless you allow other devices. [Architecture and settings](docs/CLIPROXYAPI_INTEGRATION_DESIGN.md)
+
+## Settings
+
+Short pages, and a search box for when you can't remember where something is. Turn on alerts to hear when an account in use runs low, or when a day's spending passes your limit.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-menu-dark.webp">
+<img src="docs/images/settings-menu-light.webp" alt="Menu bar settings with a live preview, chosen accounts and spending" width="100%">
+</picture>
+<br><strong>Menu bar</strong><br>Choose what to show and see it in the preview. Drag accounts to reorder them.
+</td>
+<td width="50%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-alerts-dark.webp">
+<img src="docs/images/settings-alerts-light.webp" alt="Refresh intervals and alerts for low quotas and daily spending" width="100%">
+</picture>
+<br><strong>Refresh and alerts</strong><br>At most one alert per account and reset period.
+</td>
+</tr>
+</table>
 
 ## Install
 

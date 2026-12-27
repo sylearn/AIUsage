@@ -179,10 +179,8 @@ struct ProxyTrafficBoard: View, Equatable {
         }
         let visible = selectedGroup == nil ? base : base.filter { groupKey($0) == selectedGroup }
         VStack(alignment: .leading, spacing: 14) {
-            // 量可用宽度，而不是内容宽度：内容放不下时，内容宽度会一直偏大。
-            Color.clear.frame(maxWidth: .infinity).frame(height: 0).padding(.bottom, -14)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            toolbar
+            // 量工具栏而不是整块内容：表格放不下时，整块的宽度会一直偏大，再也缩不回来。
+            toolbar.frame(maxWidth: .infinity).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             if visible.isEmpty {
                 VStack(spacing: 12) {
                     PanelPlaceholder(icon: hasFilter ? "magnifyingglass" : "waveform.path.ecg",

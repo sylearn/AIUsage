@@ -192,14 +192,37 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 
 ## CPA 网关
 
-用 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 把多个订阅合成一个本地 API。安装、更新和回滚都由 AIUsage 完成，还能一键接入各客户端。开启采集后，可以按模型和渠道查看成功率、首字时间和输出速度。
+用 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) 把多个订阅合成一个本地 API。打开哪个客户端的开关，它就能共用这些账号；一个用完，自动换下一个。其他工具复制地址和密钥就能接入。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/gateway-dark-zh.webp">
-  <img src="docs/images/gateway-light-zh.webp" alt="CPA 网关概览：5 个账号、10 个模型、3 个已接入的客户端。" width="100%">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/gateway-still-zh.webp">
+  <img src="docs/images/gateway-zh.webp" alt="在网关图里打开 DeepSeek Harness，查看每个账号的余量，点开一个登录失效的账号，再看每个请求由谁完成。" width="100%">
 </picture>
 
-默认只在本机监听，允许后才能从局域网访问。[架构与设置](docs/CLIPROXYAPI_INTEGRATION_DESIGN.md)
+CPA 的安装、更新和回退都由 AIUsage 完成。默认只在本机监听，允许后其他设备才能连接。[架构与设置](docs/CLIPROXYAPI_INTEGRATION_DESIGN.md)
+
+## 设置
+
+每页都很短，记不住在哪就直接搜。打开提醒后，正在用的账号额度不足，或当天费用超出上限时，会收到通知。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-menu-dark-zh.webp">
+<img src="docs/images/settings-menu-light-zh.webp" alt="菜单栏设置：顶部是实时预览，下面是选中的账号和费用" width="100%">
+</picture>
+<br><strong>菜单栏</strong><br>选好显示什么，预览里马上能看到。账号可以拖动排序。
+</td>
+<td width="50%" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-alerts-dark-zh.webp">
+<img src="docs/images/settings-alerts-light-zh.webp" alt="刷新间隔，以及额度不足和当天费用的提醒" width="100%">
+</picture>
+<br><strong>刷新与提醒</strong><br>同一个账号每个周期最多提醒一次。
+</td>
+</tr>
+</table>
 
 ## 安装
 

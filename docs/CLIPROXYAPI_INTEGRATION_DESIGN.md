@@ -1,7 +1,7 @@
 # CLIProxyAPI（CPA 网关）集成架构
 
 > 状态：CPA 网关已随 AIUsage v0.14.0 正式发布；v0.14.1 补充原生账号身份、历史副本安全收敛与防复发事务；v0.14.2 引入能力矩阵驱动的账号语义与安全导入中心
-> 更新日期：2026-07-13
+> 更新日期：2026-12-27（v0.20.1 重做界面，见第 3 节；第 0 节保留首版到 v0.14.2 的演进记录）
 > 上游核对基线：`router-for-me/CLIProxyAPI` 发布版 `v7.2.67`（`2075f77c`）
 > 最近一次官方完整资产 live 回归：`v7.2.69`，2026-07-12；路由与安全源码引用仍固定到上面的可复核提交。
 > 参考实现：`nguyenphutrong/quotio` master `ecd9d6f1`，发布版 `v0.22.0`
@@ -23,7 +23,7 @@ AIUsage 将 CLIProxyAPI（下文简称 CPA）作为受管 sidecar 集成，而�
 - 账号详情展示状态、成功/失败请求数、账号级模型、刷新/重试信息，并可编辑 CPA `note` 和 `priority`；
 - 账号同步改为持久化单向同步清单与规范化 JSON SHA-256 状态机，不再只凭确定性文件名判断“已同步”；
 - 历史托管副本只在强身份、强所有权、refresh lineage 与持久设置均一致时安全收敛；冲突全部保留并计入“需要处理”，删除前复核与回滚 payload 均只在内存完成；
-- 接入页面读取磁盘中的真实分发结果，区分“已连接”和“待应用”，移除已有连接前必须确认；
+- 概览里每个客户端一个开关，状态读取磁盘中的真实分发结果；关闭前确认（v0.20.1 起，取代“先勾选再应用”）；
 - 账号语义由 `CLIProxyCapabilityMatrix` 能力矩阵驱动：只有拥有已验证转换适配器的 Provider（当前为 Codex、Antigravity）才成为“从 AIUsage 接入”候选；Claude/Kimi/xAI 显示为“需要在 CPA 中独立授权”，Gemini 指向官方插件，Cursor/Copilot 等仅监控账号不再出现在 CPA 候选中；通用“请使用 CPA 登录”兜底状态被结构化状态取代；
 - 账号中心主列表只展示真实存在于 CPA 的上游；未同步的 AIUsage 账号收敛为顶部“可从 AIUsage 接入 N 个账号”紧凑入口，点击进入“添加上游”向导的对应分区；
 - “添加账号”升级为“添加上游”向导，按凭据来源分五个分区：订阅账号登录（核心 OAuth）、官方 Provider 插件、从 AIUsage 接入、API 上游、高级迁移；
@@ -121,56 +121,42 @@ CPA 网关 · CLIProxyAPI
 
 概念条只说明关系，不伪装成按钮或设置项；页头仍保留“添加账号”和运行状态这两个真实操作/状态入口。
 
-### 3.2 四个任务区
+### 3.2 四个页面
+
+页头只有一处总开关、更多菜单和「添加账号」。错误、密钥更换、CPA 有新版本等提示统一出现在标签下方，四页共用，不重复。
 
 #### 概览
 
-- CPA 安装、运行与版本状态；
-- 原先重复的“启动 CPA”引导与“本地网关”卡合并为一张运行卡：停止时承担启动，运行后展示状态、PID、本机/LAN 地址、刷新与停止；
-- 账号、模型、已接入应用、CPA 版本四个紧凑指标；账号显示 `可用数 / 总数`，应用显示四个实际应用中已接入的数量；
-- 实时模型目录：合并默认 OpenAI `/v1/models`、带 `Anthropic-Version` 的 Anthropic `/v1/models` 与 Gemini `/v1beta/models`；精确解码 CPA 的 `claude-fable-5-dd-<reversed-id>` Anthropic 兼容别名，再按规范 ID 合并，同一个逻辑模型只计数、展示一次；
-- 页面打开时立即读取，运行中每 30 秒轻量刷新；账号操作与页面轮询共享按 CPA PID 隔离的单飞任务，重启不会复用旧进程响应；单协议暂时失败时保留成功结果和上次目录，并显示 partial/stale 状态；
-- 模型按真实厂商分组，Logo 仅由 `owned_by → canonical ID → display name` 推断，API 格式绝不参与品牌判断；列表只展示厂商 Logo、模型名和规范 ID，避免重复 API 标签挤压或换行；点击详情后再查看兼容的 OpenAI / Anthropic / Gemini API，并分别复制对应路由 ID；
-- 搜索同时覆盖名称、规范 ID、厂商、API 格式和全部路由 ID；未知或未来别名不猜测合并，以 CPA 中性标识保守展示；
-- 启动、停止、安装/更新、添加账号等主操作；同一个运行状态不重复出现两个启动按钮；
-- 从“未安装 → 已安装 → 运行 → 添加账号 → 接入应用”的引导步骤。
+- 从左到右画出请求走的路：账号（按服务分组，显示可用数）→ 网关（地址、密钥、选号方式）→ 客户端；
+- Codex、Claude Code、OpenCode、DeepSeek Harness 各一个开关，打开即写入网关节点，关闭前确认；Claude Code 与 OpenCode 可选接入协议；
+- 状态来自 `APIProviderDistributor.currentTargets(for:)`，不保存草稿；
+- 「接入其他客户端」按 OpenAI、Anthropic、Gemini 三类列出地址；完整路由和 cURL 示例在行尾菜单里，示例不含真实密钥；
+- 模型按厂商分组，点一下复制名称；各接口名称不同的，在旁边的菜单里分别复制。
 
 #### 账号
 
-- 统一账号中心，按 Provider 分组；
-- 搜索和 `全部 / 可用 / 异常 / 已停用 / 来自 AIUsage` 筛选；
-- CPA 账号与尚未接入的 AIUsage 候选账号合并展示；
-- 启停、重新同步、同步模式、详情和删除；
-- 明显的“添加账号”入口和完整添加向导。
+- 一次登录和它名下的项目算一个账号（`GatewayPoolModel`），页头、概览和列表的数字来自同一份数据；
+- 每个账号只有一种状态：可用、检测中、受限（会自动恢复）、要处理、停用；
+- 余量取自「订阅账号」里的同一个账号，按凭据或原生身份匹配，不按邮箱；
+- 点一行在右侧看详情：原因和处理办法、额度、项目开关、优先级、备注、模型。
 
-四区导航使用覆盖整个视觉胶囊的显式命中区，文字、图标与周围留白均可一次点击。AIUsage 账号候选不再由 SwiftUI `body` 同步读取 Keychain 和凭据文件，而是在账号注册表变化时于后台生成一次快照；CPA stdout/stderr 也按短时间窗批量发布，避免高流量日志反复使根视图失效。
+#### 请求
 
-#### 接入
-
-- Codex、Claude 系列、OpenCode 三个紧凑、可自适应排列的配置目标卡片，并明确展示其对应的四个实际应用；Claude 系列只使用一个 Claude Logo，双应用关系由文字说明；卡片正文只显示应用名与连接状态；
-- 从 `APIProviderDistributor.currentTargets(for:)` 读取真实链接状态；
-- 本地选择只表示待应用草稿，不把 checkbox 当成已连接真值；
-- 应用后重新读取真实状态；
-- 移除已有受管节点前显示目标清单并确认；
-- 独立的“客户端 API 接口”卡向本机/LAN 外部应用说明多协议端点；这与上方 AIUsage 一键托管接入是两种不同使用方式；
-- 四个主协议卡只展示协议名、HTTP 方法、最多两行的用途摘要和 Base/REST 层级，不再在有限空间塞入完整 route 与认证头；
-- 点击协议卡打开接入详情小窗，完整展示用途、认证要求以及服务器 Origin、客户端 `Base URL` 或 REST API Root、完整请求 endpoint；所有值可完整显示、选择和复制；
-- Gemini 详情明确区分直接 REST 请求与 Google GenAI SDK：前者使用 `/v1beta` REST API Root，后者使用 Origin 作为 `base_url` 并单独设置 `api_version=v1beta`；
-- Gemini 详情允许从实时模型目录选择或手动填写模型 ID；留空复制 `{model}` 模板，输入 `gemini-…` 或 `models/gemini-…` 都会规范化为恰好一层 `/models/`；含空格、额外 `/`、`?`、`#` 或路径片段的值不会被标记为完整端点；
-- “更多支持路由”折叠区补充 legacy Completions、模型列表、Responses compact、Anthropic count tokens、Gemini stream、Codex alias 等路由；
-- 展示遮罩的共用 CPA client key，并明确 `Authorization: Bearer`、`X-Api-Key`、`X-Goog-Api-Key` 三种认证头。
+- 默认不记录；开启后显示速度、成功率、按模型或账号的对比和逐条记录，只在内存保留最近 500 条。
 
 #### 设置
 
-- 自动启动、端口、round-robin/fill-first、重试和上游代理；
-- 默认关闭的“允许局域网客户端访问”：开启前二次确认，应用后绑定 `0.0.0.0`；产品用途是开放带 client key 的推理接口，但底层监听器上的其他路由仍需依靠关闭控制面板、remote policy 与独立 management key 防护；
-- CPA 官方插件总开关；
-- 设置草稿采用逐字段三方合并：用户已修改的字段继续保留，账号/插件页产生的外部运行时更新只合入未修改字段；
-- CPA 独立检查更新、安装、版本切换与删除回退副本；
-- 折叠的诊断区提供脱敏日志、受管存储入口、官方仓库与第三方声明；
-- 不再放置没有操作价值的大块安全说明卡，避免将实现约束重复成界面文案。
+- 不用重启就能生效的立即应用；端口、局域网、选号、重试、代理和插件先进入草稿，由底部提示条一次重启生效；
+- 「允许局域网设备连接」默认关闭，开启前确认；
+- 密钥、版本和日志在同一页，日志展开后才订阅。
 
-诊断与更新不再占用顶层标签，而是收拢到“设置与维护”；安全边界仍由本文第 8 节定义并由底层代码执行，不依赖用户阅读界面说明。运行摘要和接入目标都使用紧凑信息密度，不再以原始表单或纯说明卡占满页面。
+### 3.3 后台刷新
+
+开启自动刷新时按间隔读取本机 CPA（`refreshPoolInBackground`），规则如下：
+
+- 不锁住账号开关，不清除还没看到的错误；期间用户操作过账号，这次结果作废；
+- 内容没有变化时不通知界面；
+- 地址、密钥、模型和各客户端里的节点都没变时不重新分发。重新写入会停用再启用正在使用的节点，中断进行中的请求。
 
 ## 4. 统一账号中心
 
@@ -413,12 +399,13 @@ struct CLIProxyAccountSyncRecord: Codable {
 
 ### 7.1 真实分发状态
 
-接入页不把本地 checkbox 当作连接真值。页面加载和每次应用后，调用现有 `APIProviderDistributor` 读取固定受管 Provider 的真实目标集合：
+界面不把开关的本地状态当作连接真值。页面加载和每次操作后，调用现有 `APIProviderDistributor` 读取固定受管 Provider 的真实目标集合：
 
 ```text
 Codex
 Claude Code（同时覆盖既有 Science 消费路径）
 OpenCode
+DeepSeek Harness（Web / Desktop 配置档）
 ```
 
 应用规则：
@@ -428,17 +415,18 @@ OpenCode
 3. 链接节点的本地 `overriddenKeys` 保留；
 4. 重复应用不会创建重复节点；
 5. 端口、key 或模型变化后从主 Provider 同步；
-6. 用户取消勾选已连接目标时，先列出将移除的代理并确认；
-7. 只移除 CPA 受管链接节点，不删除其他节点，也不影响 CPA 账号池。
+6. 关闭某个客户端的开关时先确认；
+7. 内容与现有节点一致时不写入；
+8. 只移除 CPA 受管链接节点，不删除其他节点，也不影响 CPA 账号池。
 
 第一阶段仍不直接改写 Codex/Claude/OpenCode 的用户配置。用户激活节点时继续走现有可恢复的 CLI 配置接管事务。
 
 ### 7.2 外部客户端与协议边界
 
-接入页把两类行为明确分开：
+概览把两类行为明确分开：
 
-1. **AIUsage 托管接入**：上方三个紧凑目标卡通过现有 Distributor 一键创建或移除受管节点；
-2. **本地 API 接入**：下方端点卡提供 CPA 的本机/LAN 地址、协议和认证帮助，供 Cursor、Cherry Studio、SDK、脚本及其他客户端自行配置，不改写这些应用的配置。LAN 未显式开启时只显示本机地址。
+1. **AIUsage 接入的客户端**：流程图右侧每个客户端一个开关，通过现有 Distributor 创建或移除受管节点；
+2. **其他客户端**：下方按 OpenAI、Anthropic、Gemini 列出本机/LAN 地址，供 Cursor、Cherry Studio、SDK、脚本等自行配置，不改写这些应用的配置。LAN 未开启时只显示本机地址。
 
 所有外部协议共用同一把 **gateway client key**，但沿用各协议惯用的认证头：
 
@@ -457,7 +445,7 @@ OpenCode
 | Gemini REST | `http://127.0.0.1:<port>/v1beta`（REST API Root） | `/models/{model}:generateContent` |
 | Google GenAI SDK | `base_url=http://127.0.0.1:<port>`，另设 `api_version=v1beta` | SDK 自行拼接版本与模型路径 |
 
-若用户在设置中显式开启 LAN，可在“本机 / 局域网”分段选择器之间切换；检测到多个私有或 RFC 6598 共享 IPv4 地址时，再从地址菜单选择具体地址。路径规则不变，只把 origin 换成所选地址，例如 `http://192.168.1.20:<port>`。界面不会把 `0.0.0.0` 当作可复制地址。
+若用户在设置中显式开启 LAN，可从地址菜单选择本机或某个私有、RFC 6598 共享 IPv4 地址。路径规则不变，只把 origin 换成所选地址，例如 `http://192.168.1.20:<port>`。界面不会把 `0.0.0.0` 当作可复制地址。
 
 界面不推荐把 key 放到 query string。gateway client key 只授权推理/模型路由，不能用于 `/v0/management`；Management API 始终使用另一把仅供 AIUsage 持有的 management key。
 
@@ -471,7 +459,7 @@ http://127.0.0.1:<port>
 
 LAN 模式下 CPA 监听 `0.0.0.0:<port>`，但 UI 只展示从已启用接口检测到的私有或 RFC 6598 共享 IPv4 候选地址；后者常见于 VPN/Tailnet。AIUsage 自己的 Management API、健康检查和受管 Provider 始终从 `127.0.0.1` 连接，不因 LAN 模式改变信任边界。
 
-接入页首先展示四个最常用入口。列表卡只承担协议选择；详情小窗把 Origin、Base URL/REST API Root 与完整 route 分开，避免把 `/responses` 或含 `{model}` 的模板误填到客户端 Base URL 字段：
+概览只列出三类客户端各自要填的 Base URL；完整 route 收在行尾菜单里，避免把 `/responses` 或含 `{model}` 的模板误填到客户端 Base URL 字段：
 
 | 协议 | 方法与路径 | 典型用途 |
 | --- | --- | --- |
@@ -626,28 +614,28 @@ AIUsage/
 │   └── CLIProxyCredentialAdapter.swift
 ├── ViewModels/
 │   ├── CLIProxyGatewayManager.swift
-│   └── CLIProxyGatewayManager+Import.swift
+│   ├── CLIProxyGatewayManager+Import.swift
+│   └── GatewayPoolModel.swift
 └── Views/
-    ├── SubscriptionGatewayView.swift
-    ├── SubscriptionGatewayComponents.swift
-    ├── SubscriptionGatewayOverviewView.swift
-    ├── SubscriptionGatewayAccountsView.swift
-    ├── SubscriptionGatewayAccountDetailSheet.swift
-    ├── SubscriptionGatewayAddUpstreamSheet.swift
-    ├── SubscriptionGatewayImportSheet.swift
-    ├── SubscriptionGatewayConnectionsView.swift
-    └── SubscriptionGatewaySettingsView.swift
+    ├── GatewayView.swift
+    ├── GatewaySupport.swift
+    ├── GatewayOverview.swift
+    ├── GatewayAccounts.swift
+    ├── GatewayTrafficView.swift
+    ├── GatewaySettings.swift
+    ├── GatewayAddAccount.swift
+    └── GatewayImport.swift
 ```
 
 职责约束：
 
-- `SubscriptionGatewayView` 只负责页头、四区导航、sheet/alert 编排；
+- `GatewayView` 只负责页头、四区导航、sheet/alert 编排；
 - 四个 section view 负责各自用户任务，不直接访问 Process、Keychain、YAML 或 HTTP；
-- `SubscriptionGatewayComponents` 提供网关卡片、状态 pill、Provider icon、copy field 和导航状态；
+- `GatewaySupport` 提供导航状态、服务商名称、账号来源和页面顶部提示；
 - `CLIProxyUpstreamCapability` 是账号角色判定的单一事实来源；
 - `CLIProxyAuthImportPlanner` 只做导入识别与去重/冲突规划，不做 I/O，便于回归验证；
 - `CLIProxyGatewayManager+Import` 负责导入执行、逐项结果与整批刷新；
-- `SubscriptionGatewayAddUpstreamSheet` 承载“添加上游”五分区；`SubscriptionGatewayImportSheet` 承载导入五阶段界面；
+- `GatewayAddAccount` 先列服务再决定走登录、插件还是订阅副本；`GatewayImport` 承载文件导入；
 - `CLIProxyGatewayManager` 聚合更新、账号、OAuth、插件、单向同步、模型和分发状态；
 - `CLIProxyManagementClient` 是 Management API 的 typed transport boundary；
 - `CLIProxyCredentialAdapter` 只转换 allowlist 内已验证格式；
@@ -720,7 +708,7 @@ live 回归不能使用或提交个人真实 token。需要真实订阅授权的
 - 三个 AIUsage 托管目标卡在窄/宽窗口下均保持紧凑，并准确映射四个应用；
 - 本地 API 主端点及折叠路由与当前 runtime port 一致，三类认证头正确，复制 client key 不暴露 management key；
 - 四个协议卡的两行摘要可完整换行，长说明进入详情；详情小窗能分别复制 Origin、Base/REST Root 和完整 endpoint，Gemini 输入模型后路径即时解析，低频 HTTP/WebSocket 路由按正确 scheme 复制完整值或明确模板；
-- 概览只有一张运行卡；设置中开启 LAN 必须确认，接入页可在本机/LAN Base URL 间切换并在多网卡时选择具体地址，关闭后立即恢复仅本机；
+- 运行状态和总开关只在页头出现；设置中开启 LAN 必须确认，概览可在本机与各局域网地址间切换，关闭后立即恢复仅本机；
 - CPA 更新无需更新 AIUsage，旧版本仍可回滚。
 
 ### 11.4 发布前真实链路
