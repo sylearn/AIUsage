@@ -21,7 +21,7 @@ extension UsageNormalizer {
         let primaryModels = coreModels.isEmpty ? trackedModels : coreModels
         let remainingPercent = primaryModels.map(\.remainingPercent).min() ?? pickSmallestRemaining(windows)
         let (status, statusLabel) = resolveStatus(remainingPercent)
-        let plan = usage.accountPlan ?? "Unknown"
+        let plan = usage.accountPlan
         let projectId = extraString(usage, "projectId")
         let modelCount = extraInt(usage, "modelCount") ?? trackedModels.count
         let authFileCount = extraInt(usage, "authFileCount") ?? 1
@@ -38,7 +38,7 @@ extension UsageNormalizer {
         base.nextResetAt = primaryModels.compactMap { $0.resetAt }.compactMap(parseDate).min().map { SharedFormatters.iso8601String(from: $0) }
         base.nextResetLabel = formatShortDateTime(base.nextResetAt)
         base.headline = HeadlineInfo(
-            eyebrow: "Plan · \(plan)",
+            eyebrow: plan.map { "Plan · \($0)" } ?? "Live snapshot",
             primary: remainingPercent.map { formatPercent($0) } ?? "Connected",
             secondary: remainingPercent == nil
                 ? "Antigravity quota snapshot"

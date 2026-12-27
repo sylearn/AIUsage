@@ -330,6 +330,12 @@ struct QuotaFreshnessLine: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { clock in
             let stale = refresh.isQuotaStale(provider, now: clock.date)
+            if let reason = refresh.quotaFailureReason(provider) {
+                Text(reason).font(.system(size: 10)).foregroundStyle(.orange)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(reason)
+            }
             HStack(spacing: 5) {
                 if stale {
                     Text(refresh.quotaRefreshFailed(provider) ? L("Refresh failed", "刷新失败") : L("Stale", "已过期"))

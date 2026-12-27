@@ -399,12 +399,19 @@ public struct AntigravityProvider: MultiAccountProviderFetcher, CredentialAccept
             return SubscriptionInfo(tierId: nil, tierName: nil, projectId: nil)
         }
 
-        let tier = (json["paidTier"] as? [String: Any]) ?? (json["currentTier"] as? [String: Any])
+        let tier = Self.activeTier(in: json)
         return SubscriptionInfo(
             tierId: tier?["id"] as? String,
             tierName: tier?["name"] as? String,
             projectId: normalizeProjectId(json["cloudaicompanionProject"])
         )
+    }
+
+    /// 个人订阅在 paidTier，其余在 currentTier；两者可能是空对象，要跳过。
+    static func activeTier(in json: [String: Any]) -> [String: Any]? {
+        ["paidTier", "currentTier"].lazy.compactMap { json[$0] as? [String: Any] }.first { tier in
+            ["id", "name"].contains { (tier[$0] as? String)?.isEmpty == false }
+        }
     }
 
     private func fetchQuota(accessToken: String, projectId: String?) async throws -> QuotaSnapshot {
@@ -494,7 +501,10 @@ public struct AntigravityProvider: MultiAccountProviderFetcher, CredentialAccept
 
         var usage = ProviderUsage(provider: "antigravity", label: "Antigravity")
         usage.accountEmail = authFile.email
-        usage.accountPlan = subscription.tierName ?? parsePlanName(tierId: subscription.tierId)
+        // 学校统一开通的 Workspace 账号没有个人套餐，接口不返回当前档位，按邮箱域名识别。
+        usage.accountPlan = subscription.tierName.flatMap { $0.isEmpty ? nil : $0 }
+            ?? parsePlanName(tierId: subscription.tierId)
+            ?? (EducationEmail.matches(authFile.email) ? "Education" : nil)
         usage.primary = sortedModels.indices.contains(0) ? modelWindow(from: sortedModels[0]) : nil
         usage.secondary = sortedModels.indices.contains(1) ? modelWindow(from: sortedModels[1]) : nil
         usage.tertiary = sortedModels.indices.contains(2) ? modelWindow(from: sortedModels[2]) : nil

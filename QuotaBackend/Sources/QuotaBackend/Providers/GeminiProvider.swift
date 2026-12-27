@@ -524,7 +524,7 @@ public struct GeminiProvider: ProviderFetcher, CredentialAcceptingProvider {
     }
 
     private func parsePlan(_ tierId: String?, email: String?) -> String? {
-        guard let tier = tierId else { return email?.hasSuffix(".edu") == true ? "Education" : nil }
+        guard let tier = tierId else { return EducationEmail.matches(email) ? "Education" : nil }
         switch tier.lowercased() {
         case "free": return "Free"
         case "standard": return "Standard"

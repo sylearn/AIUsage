@@ -209,6 +209,12 @@ public actor ProviderEngine {
         } catch {
             let redactedError = SensitiveDataRedactor.redactedDescription(for: error)
             engineLog.warning("\(provider.id) credential-backed fetch failed: \(redactedError)")
+            if (error as? ProviderError)?.code == "invalid_credentials", let renewed = await retryWithRenewedDesktopSession(
+                provider: provider, credentialProvider: credentialProvider, credential: credential,
+                uniqueId: uniqueId, label: label, fallbackAccountId: fallbackAccountId
+            ) {
+                return renewed
+            }
             if let refreshed = await refreshFromSourceAndRetry(
                 provider: provider, credentialProvider: credentialProvider, credential: credential,
                 uniqueId: uniqueId, label: label, fallbackAccountId: fallbackAccountId
@@ -288,6 +294,28 @@ public actor ProviderEngine {
             usage: usage,
             summary: summary
         )
+    }
+
+    /// Grok Build 应用会定期更换登录令牌，接入时保存的那份随后失效；同一账号仍在应用里登录时改用新的。
+    private func retryWithRenewedDesktopSession(
+        provider: any ProviderFetcher,
+        credentialProvider: any CredentialAcceptingProvider,
+        credential: AccountCredential,
+        uniqueId: String,
+        label: String?,
+        fallbackAccountId: String
+    ) async -> ProviderResult? {
+        guard let cursor = provider as? CursorProvider else { return nil }
+        for cookie in CursorProvider.renewedDesktopSessions(for: credential.credential, homeDirectory: cursor.homeDirectory) {
+            let renewed = credential.replacingValue(cookie)
+            guard let usage = try? await performCredentialFetch(
+                credentialProvider: credentialProvider, credential: renewed,
+                label: label, fallbackAccountId: fallbackAccountId
+            ) else { continue }
+            AccountCredentialStore.shared.replaceValue(of: credential, with: renewed)
+            return buildCredentialSuccess(provider: provider, usage: usage, credential: renewed, uniqueId: uniqueId, label: label)
+        }
+        return nil
     }
 
     private func refreshFromSourceAndRetry(

@@ -480,6 +480,10 @@ extension ProviderRefreshCoordinator {
             "Business": "商业",
             "Enterprise": "企业",
             "Edu": "教育",
+            "Education": "教育版",
+            "Grok Build session cookie expired. Please log in again.": "Grok Build 登录已过期，请重新连接这个账号。",
+            "Grok Build API returned invalid JSON.": "Grok Build 返回的数据无法识别，请稍后重试。",
+            "No Grok Build session cookie found. Log in to cursor.com in Chrome/Edge/Brave, or save a valid cookie.": "没有找到 Grok Build 的登录信息，请重新连接这个账号。",
             "Google stopped serving Gemini CLI for personal Google accounts (free, Google AI Pro and Ultra) on June 18, 2026. Only Gemini Code Assist Standard or Enterprise licenses still work — track personal accounts with Antigravity instead.": "Google 已于 2026 年 6 月 18 日停止为个人 Google 账号（免费、Google AI Pro / Ultra）提供 Gemini CLI，只有 Gemini Code Assist Standard / Enterprise 许可仍可使用。个人账号请改用 Antigravity 查看额度。"
     ]
 

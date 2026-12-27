@@ -21,12 +21,20 @@ extension CursorProvider {
     public static func discoverDesktopAppSession(
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
     ) -> DesktopAppSession? {
-        // 新目录优先；升级后沿用 Cursor 目录的账号仍可直接连接。
-        for app in ["Grok Build", "Cursor"] {
-            let path = desktopStatePath(home: homeDirectory, app: app)
-            if let session = desktopSession(at: path) { return session }
+        desktopSessions(homeDirectory: homeDirectory).first
+    }
+
+    /// 新目录优先；升级后沿用 Cursor 目录的账号仍可直接连接。
+    private static func desktopSessions(homeDirectory: String) -> [DesktopAppSession] {
+        ["Grok Build", "Cursor"].compactMap { desktopSession(at: desktopStatePath(home: homeDirectory, app: $0)) }
+    }
+
+    /// 应用里同一账号、但令牌已经不同的会话。登录的是别的账号时返回空，不会串号。
+    static func renewedDesktopSessions(for cookieHeader: String, homeDirectory: String) -> [String] {
+        guard let user = userId(fromCookieHeader: cookieHeader), let current = accessToken(fromCookieHeader: cookieHeader) else { return [] }
+        return desktopSessions(homeDirectory: homeDirectory).map(\.cookieHeader).filter {
+            userId(fromCookieHeader: $0) == user && accessToken(fromCookieHeader: $0) != current
         }
-        return nil
     }
 
     private static func desktopSession(at path: String) -> DesktopAppSession? {

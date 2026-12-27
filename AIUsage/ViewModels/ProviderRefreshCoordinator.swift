@@ -88,6 +88,14 @@ final class ProviderRefreshCoordinator: ObservableObject {
         provider.status == .error || quotaSnapshot(for: provider)?.failed == true
     }
 
+    /// 这次为什么没刷新成功。远程模式下账号在另一台 Mac 上，要到那里处理。
+    func quotaFailureReason(_ provider: ProviderData) -> String? {
+        guard provider.status == .error, let reason = provider.headline.secondary.nilIfBlank else { return nil }
+        guard settings.backendMode != "local",
+              ["invalid_credentials", "not_logged_in", "missing_token"].contains(provider.errorCode ?? "") else { return reason }
+        return reason + " " + L("Do this on the Mac that shares the quota.", "请在共享额度的那台 Mac 上操作。")
+    }
+
     func hasFreshLocalQuota(_ provider: ProviderData, now: Date) -> Bool {
         settings.backendMode == "local" && quotaSnapshot(for: provider)?.failed == false && !isQuotaStale(provider, now: now)
     }

@@ -96,7 +96,8 @@ struct ProviderCard: View {
                         .font(.system(size: 26, weight: .bold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
-                    if provider.providerId != "claude-subscription", let secondary = provider.headline.secondary.nilIfBlank {
+                    if provider.providerId != "claude-subscription",
+                       let secondary = refreshCoordinator.quotaFailureReason(provider) ?? provider.headline.secondary.nilIfBlank {
                         Text(secondary)
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -91,14 +91,23 @@ extension CursorProvider {
 
     /// `WorkosCursorSessionToken=<userId>%3A%3A<accessToken>` 里的 accessToken（必须是 JWT）。
     static func accessToken(fromCookieHeader header: String) -> String? {
+        guard let token = sessionParts(fromCookieHeader: header)?.token else { return nil }
+        return token.split(separator: ".", omittingEmptySubsequences: false).count == 3 ? token : nil
+    }
+
+    static func userId(fromCookieHeader header: String) -> String? {
+        sessionParts(fromCookieHeader: header).flatMap { $0.userId.isEmpty ? nil : $0.userId }
+    }
+
+    private static func sessionParts(fromCookieHeader header: String) -> (userId: String, token: String)? {
         for part in header.split(separator: ";") {
             let pair = part.trimmingCharacters(in: .whitespaces)
             guard pair.hasPrefix("WorkosCursorSessionToken=") else { continue }
             let raw = String(pair.dropFirst("WorkosCursorSessionToken=".count))
             let decoded = raw.removingPercentEncoding ?? raw
             guard let separator = decoded.range(of: "::") else { return nil }
-            let token = decoded[separator.upperBound...].trimmingCharacters(in: .whitespaces)
-            return token.split(separator: ".", omittingEmptySubsequences: false).count == 3 ? token : nil
+            return (decoded[..<separator.lowerBound].trimmingCharacters(in: .whitespaces),
+                    decoded[separator.upperBound...].trimmingCharacters(in: .whitespaces))
         }
         return nil
     }

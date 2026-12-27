@@ -163,6 +163,22 @@ public final class AccountCredentialStore: @unchecked Sendable {
         }
     }
 
+    /// 来源应用换新了令牌，更新已保存的值。请求期间账号被删除或重新登录过时不写，避免覆盖更新的登录。
+    func replaceValue(of credential: AccountCredential, with renewed: AccountCredential) {
+        lock.lock()
+        defer { lock.unlock() }
+        var vault = loadCredentialVaultUnsafe()
+        let key = storageKey(credential)
+        guard vault[key]?.credential == credential.credential else { return }
+        vault[key] = renewed
+        do {
+            try saveCredentialVaultUnsafe(vault)
+            cachedCredentialsByStorageKey = vault
+        } catch {
+            credentialLog.error("Keychain write failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     public func updateLastUsed(_ credential: AccountCredential, codexIdentity: CodexAccountIdentity? = nil) {
         lock.lock()
         defer { lock.unlock() }

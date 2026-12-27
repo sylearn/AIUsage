@@ -59,6 +59,18 @@ public struct AccountCredential: Codable, Sendable, Identifiable {
         self.lastUsedAt = nil
         self.metadata = metadata
     }
+
+    /// 同一个账号换了新的令牌：保留 ID 与其余信息，只换值。旧会话的指纹不再适用，一并去掉。
+    func replacingValue(_ value: String) -> AccountCredential {
+        var metadata = metadata
+        metadata["sessionFingerprint"] = nil
+        var copy = AccountCredential(
+            id: id, providerId: providerId, accountLabel: accountLabel,
+            authMethod: authMethod, credential: value, metadata: metadata
+        )
+        copy.lastUsedAt = lastUsedAt
+        return copy
+    }
 }
 
 // MARK: - Account Fetch Result

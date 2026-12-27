@@ -63,6 +63,38 @@ final class LocalLoginDiscoveryTests: XCTestCase {
         XCTAssertEqual(CursorProvider.discoverDesktopAppSession(homeDirectory: home.path)?.email, "legacy@example.com")
     }
 
+    /// 应用换新令牌后，已保存的旧会话要能跟上；应用里换成别的账号时不能串号。
+    func testRenewedDesktopSessionOnlyFollowsTheSameAccount() throws {
+        let old = Self.jwt(claims: ["sub": "auth0|user_03", "exp": 1])
+        let new = Self.jwt(claims: ["sub": "auth0|user_03", "exp": 2])
+        let other = Self.jwt(claims: ["sub": "auth0|user_99", "exp": 3])
+        let saved = try XCTUnwrap(CursorProvider.sessionCookieHeader(fromAccessToken: old))
+        func renewed() -> [String] { CursorProvider.renewedDesktopSessions(for: saved, homeDirectory: home.path) }
+
+        XCTAssertEqual(renewed(), [], "应用没有登录")
+        try writeCursorState(["cursorAuth/accessToken": old])
+        XCTAssertEqual(renewed(), [], "令牌没有换过")
+        try writeCursorState(["cursorAuth/accessToken": new], app: "Grok Build")
+        XCTAssertEqual(renewed(), [try XCTUnwrap(CursorProvider.sessionCookieHeader(fromAccessToken: new))])
+        try FileManager.default.removeItem(atPath: CursorProvider.desktopStatePath(home: home.path, app: "Grok Build"))
+        try writeCursorState(["cursorAuth/accessToken": other], app: "Grok Build")
+        XCTAssertEqual(renewed(), [], "别的账号")
+        XCTAssertEqual(CursorProvider.renewedDesktopSessions(for: "wos-session=opaque", homeDirectory: home.path), [])
+    }
+
+    func testReplacingCredentialValueKeepsTheAccount() {
+        var credential = AccountCredential(id: "c1", providerId: "cursor", accountLabel: "dev@example.com", authMethod: .webSession,
+                                           credential: "old", metadata: ["sessionFingerprint": "abc", "accountEmail": "dev@example.com"])
+        credential.lastUsedAt = "2026-12-01T00:00:00Z"
+        let renewed = credential.replacingValue("new")
+        XCTAssertEqual(renewed.id, "c1")
+        XCTAssertEqual(renewed.credential, "new")
+        XCTAssertEqual(renewed.accountLabel, "dev@example.com")
+        XCTAssertEqual(renewed.authMethod, .webSession)
+        XCTAssertEqual(renewed.lastUsedAt, credential.lastUsedAt)
+        XCTAssertEqual(renewed.metadata, ["accountEmail": "dev@example.com"])
+    }
+
     func testCursorDesktopSessionIsNilWhenSignedOut() throws {
         try writeCursorState(["cursorAuth/cachedEmail": "dev@example.com"])
         XCTAssertNil(CursorProvider.discoverDesktopAppSession(homeDirectory: home.path))

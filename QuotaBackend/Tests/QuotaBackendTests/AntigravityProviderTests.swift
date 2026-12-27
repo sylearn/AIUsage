@@ -195,6 +195,31 @@ final class AntigravityProviderTests: XCTestCase {
     }
 
     /// 401 必须走令牌刷新，不能被当成「这份部署不可用」吞掉后去读旧接口。
+    /// 学校统一开通的账号没有个人套餐：不能显示 Unknown，按邮箱域名识别为教育版。
+    func testSchoolAccountWithoutTierIsEducation() async throws {
+        for tier in [#"{"allowedTiers":[{"id":"standard-tier","isDefault":true}]}"#, #"{"paidTier":{},"currentTier":{}}"#] {
+            let usage = try await usage(email: "student@snu.ac.kr", loadCodeAssist: tier)
+            XCTAssertEqual(usage.accountPlan, "Education")
+            XCTAssertEqual(UsageNormalizer.normalize(provider: provider, usage: usage).membershipLabel, "Education")
+        }
+        let paid = try await usage(email: "student@snu.ac.kr", loadCodeAssist: #"{"paidTier":{"id":"g1-pro-tier","name":"Google AI Pro"},"currentTier":{"id":"free-tier"}}"#)
+        XCTAssertEqual(paid.accountPlan, "Google AI Pro", "学校邮箱自己订阅的套餐优先")
+        let personal = try await usage(email: "someone@gmail.com", loadCodeAssist: "{}")
+        XCTAssertNil(personal.accountPlan)
+        let summary = UsageNormalizer.normalize(provider: provider, usage: personal)
+        XCTAssertNil(summary.membershipLabel, "识别不到套餐时不显示徽标")
+        XCTAssertFalse(summary.headline.eyebrow.contains("Unknown"))
+    }
+
+    func testEducationEmailDomains() {
+        for email in ["a@snu.ac.kr", "a@g.harvard.edu", "a@ox.ac.uk", "A@STUDENT.UNIMELB.EDU.AU", "a@pku.edu.cn"] {
+            XCTAssertTrue(EducationEmail.matches(email), email)
+        }
+        for email in [nil, "", "snu.ac.kr", "a@gmail.com", "a@ac.kr", "a@edu.example.com", "a@acme.co.kr", "a@education.com"] {
+            XCTAssertFalse(EducationEmail.matches(email), email ?? "nil")
+        }
+    }
+
     func testUnauthorizedSummaryIsNotSwallowedByFallback() async throws {
         StubURLProtocol.respond(Self.dailySummary, status: 401, body: "{}")
         StubURLProtocol.respond(Self.legacyModels, status: 200, body: #"{"models":{}}"#)
@@ -232,14 +257,21 @@ final class AntigravityProviderTests: XCTestCase {
         (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
     }
 
-    private func makeCredential() throws -> AccountCredential {
+    private func usage(email: String, loadCodeAssist: String) async throws -> ProviderUsage {
+        let credential = try makeCredential(email: email)
+        StubURLProtocol.respond(Self.loadCodeAssist, status: 200, body: loadCodeAssist)
+        StubURLProtocol.respond(Self.dailySummary, status: 200, body: Self.fullSummary)
+        return try await provider.fetchUsage(with: credential)
+    }
+
+    private func makeCredential(email: String = "user@example.com") throws -> AccountCredential {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("antigravity-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
 
-        let authFile = directory.appendingPathComponent("antigravity-user@example.com.json")
-        try Data(#"{"access_token":"test-token","email":"user@example.com"}"#.utf8).write(to: authFile)
+        let authFile = directory.appendingPathComponent("antigravity-\(email).json")
+        try Data(#"{"access_token":"test-token","email":"\#(email)"}"#.utf8).write(to: authFile)
         StubURLProtocol.respond(Self.loadCodeAssist, status: 200, body: #"{"currentTier":{"id":"pro","name":"Pro"},"cloudaicompanionProject":"proj-123"}"#)
         return AccountCredential(providerId: "antigravity", authMethod: .authFile, credential: authFile.path)
     }
