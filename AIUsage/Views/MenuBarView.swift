@@ -60,7 +60,7 @@ struct MenuBarView: View {
             } else {
                 if !clients.isEmpty { MenuBarClientBar(clients: clients, selection: $client) }
                 if let client, clients.contains(client) {
-                    MenuBarClientPanel(client: client) { withAnimation(.easeOut(duration: 0.15)) { self.client = nil } }
+                    MenuBarClientPanel(client: client) { withAnimation(.easeOut(duration: 0.15)) { self.client = nil } } report: { show($0) }
                 } else {
                     MenuBarAccountsSection(toast: $toast, openMain: openMain, openAccount: { id in
                         AccountsModel.shared.revealID = id
@@ -78,6 +78,15 @@ struct MenuBarView: View {
         .environment(\.quotaShowsUsed, settings.quotaIndicatorMetric == .used)
         .background(VisualEffectBlur())
         .onExitCommand { if client == nil { (NSApp.delegate as? AppDelegate)?.closePopover() } else { client = nil } }
+    }
+
+    private func show(_ failure: String) {
+        let next = MenuBarToast(message: failure, isError: true, undoID: nil)
+        toast = next
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if toast == next { toast = nil }
+        }
     }
 
     private func openMain(_ section: AppSection) {
@@ -249,7 +258,7 @@ private struct MenuBarToastView: View {
         HStack(spacing: 8) {
             Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(toast.isError ? AppSignal.short : AppSignal.good)
-            Text(toast.message).font(AppFont.note).lineLimit(2)
+            Text(toast.message).font(AppFont.note).lineLimit(toast.isError ? 4 : 2).fixedSize(horizontal: false, vertical: true)
             if let undo = toast.undoID {
                 Button(L("Undo", "撤销")) { NotificationCenter.default.post(name: .menuBarUndoSwitch, object: undo) }
                     .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppAccent.control(scheme))

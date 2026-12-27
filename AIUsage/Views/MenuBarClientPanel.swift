@@ -6,6 +6,8 @@ import SwiftUI
 struct MenuBarClientPanel: View {
     let client: MenuBarClient
     let close: () -> Void
+    /// 操作失败的原因。面板随操作收起，不说一声就像没点到。
+    let report: (String) -> Void
     private let appState = AppState.shared
     @ObservedObject private var proxyVM = ProxyViewModel.shared
     @ObservedObject private var openCodeStore = OpenCodeNodeStore.shared
@@ -54,8 +56,8 @@ struct MenuBarClientPanel: View {
                         return MenuBarTrackPanelRow(id: entry.id, name: entry.accountPrimaryLabel,
                                                     subtitle: viewOnly ? ProviderActivationManager.remoteViewOnlyLabel : entry.liveProvider?.membershipLabel,
                                                     isActive: isActive, isDisabled: viewOnly) {
-                            try? ProviderActivationManager.shared.activateAccount(entry: entry)
                             close()
+                            do { try ProviderActivationManager.shared.activateAccount(entry: entry) } catch { fail(error) }
                         }
                     }))
             }
@@ -78,7 +80,7 @@ struct MenuBarClientPanel: View {
                         name: node.name,
                         isActive: manager.activeNodeId == node.id && manager.isEnabled
                     ) {
-                        Task {
+                        run(manager) {
                             if manager.isEnabled {
                                 await manager.switchActiveNode(to: node.id)
                             } else {
@@ -110,8 +112,8 @@ struct MenuBarClientPanel: View {
             sections: sections,
             onDeactivateActiveNode: onDeactivate,
             onEnableGlobal: { guard let id = preferred else { return }
-                Task { await manager.enable(activeNodeId: id) } },
-            onDisableGlobal: { Task { await manager.disable() } },
+                run(manager) { await manager.enable(activeNodeId: id) } },
+            onDisableGlobal: { run(manager) { await manager.disable() } },
             modelPicker: picker
         )
     }
@@ -131,7 +133,7 @@ struct MenuBarClientPanel: View {
             current: manager.routedModel(for: nodeId),
             note: L("Hot-swapped · running sessions keep working", "热切换 · 运行中的会话不受影响"),
             onSelect: { _, model in
-                Task { await manager.switchRoutedModel(to: model, for: nodeId) }
+                run(manager) { await manager.switchRoutedModel(to: model, for: nodeId) }
             }
         )
     }
@@ -148,7 +150,7 @@ struct MenuBarClientPanel: View {
             current: node.modelMapping.bigModel.name,
             note: L("Applies to new Codex sessions", "新开的 Codex 会话生效"),
             onSelect: { _, model in
-                Task { await proxyVM.switchDefaultModel(nodeID: activeId, to: model) }
+                runNode { await proxyVM.switchDefaultModel(nodeID: activeId, to: model) }
             }
         )
     }
@@ -179,7 +181,7 @@ struct MenuBarClientPanel: View {
                 : L("Node catalog · restart Claude Code to apply", "节点目录 · 重启 Claude Code 后生效"),
             onSelect: { routeID, model in
                 guard let route = routeID.flatMap(ClaudeAppModelRoute.init(rawValue:)) else { return }
-                Task { await manager.updateClaudeCodeModelOverride(nodeID: nodeId, route: route, model: model) }
+                run(manager) { await manager.updateClaudeCodeModelOverride(nodeID: nodeId, route: route, model: model) }
             }
         )
     }
@@ -230,14 +232,20 @@ struct MenuBarClientPanel: View {
                     id: node.id, name: node.displayName, subtitle: node.effectiveDefaultModel.nilIfBlank, isActive: isActive,
                     isDisabled: !node.isComplete
                 ) {
-                    if isActive { try? openCodeStore.deactivate(node) }
-                    else { Task { try? await openCodeStore.activate(node) } }
                     close()
+                    Task {
+                        do {
+                            if isActive { try openCodeStore.deactivate(node) } else { try await openCodeStore.activate(node) }
+                        } catch { fail(error) }
+                    }
                 }
             }
             sections = [MenuBarTrackPanelSection(id: "nodes", rows: rows)]
             if !openCodeStore.activeNodeIds.isEmpty {
-                onDeactivate = { try? openCodeStore.deactivate(); close() }
+                onDeactivate = {
+                    close()
+                    do { try openCodeStore.deactivate() } catch { fail(error) }
+                }
             }
         }
 
@@ -248,8 +256,8 @@ struct MenuBarClientPanel: View {
             sections: sections,
             onDeactivateActiveNode: onDeactivate,
             onEnableGlobal: { guard let id = preferred else { return }
-                Task { await manager.enable(activeNodeId: id) } },
-            onDisableGlobal: { Task { await manager.disable() } },
+                run(manager) { await manager.enable(activeNodeId: id) } },
+            onDisableGlobal: { run(manager) { await manager.disable() } },
             modelPicker: globalEnabled
                 ? globalRouteModelPicker(manager: manager)
                 : openCodeNodeModelPicker()
@@ -271,7 +279,7 @@ struct MenuBarClientPanel: View {
             rows: nodes.map { node in
                 MenuBarTrackPanelRow(id: node.id, name: node.name,
                                      isActive: manager.activeNodeId == node.id) {
-                    Task { await manager.switchActiveNode(to: node.id) }
+                    run(manager) { await manager.switchActiveNode(to: node.id) }
                     close()
                 }
             })
@@ -281,14 +289,35 @@ struct MenuBarClientPanel: View {
     private func perNodeRow(_ config: ProxyConfiguration) -> MenuBarTrackPanelRow {
         MenuBarTrackPanelRow(id: config.id, name: config.name, subtitle: config.defaultModel.nilIfBlank,
                              isActive: proxyVM.isNodeActivated(config.id)) {
-            Task { await proxyVM.toggleActivation(config.id) }
+            runNode { await proxyVM.toggleActivation(config.id) }
             close()
         }
     }
 
     private func deactivateProxyClosure(activeId: String?) -> (() -> Void)? {
         guard let activeId else { return nil }
-        return { Task { await proxyVM.deactivateConfiguration(activeId) }; close() }
+        return { runNode { await proxyVM.deactivateConfiguration(activeId) }; close() }
+    }
+
+    // MARK: - 结果
+
+    private func fail(_ error: Error) { report(ProviderActivationManager.reason(for: error)) }
+
+    private func run(_ manager: GlobalProxyManager, _ action: @escaping () async -> Void) {
+        // 清掉上一次的原因，免得把旧错误当成这次的结果。
+        if manager.operationError != nil { manager.operationError = nil }
+        Task {
+            await action()
+            if let reason = manager.operationError { report(reason) }
+        }
+    }
+
+    private func runNode(_ action: @escaping () async -> Void) {
+        if proxyVM.operationErrorMessage != nil { proxyVM.operationErrorMessage = nil }
+        Task {
+            await action()
+            if let reason = proxyVM.operationErrorMessage { report(reason) }
+        }
     }
 
     private func codexSubscriptionEntries(family: ProxyNodeFamily) -> [ProviderAccountEntry] {

@@ -31,6 +31,17 @@ public enum CodexProxyAuthIdentityPolicy {
         return .other
     }
 
+    /// Codex 正在用 API Key，而不是 ChatGPT 登录。有的版本登录后也会留下一把 Key，`auth_mode` 或令牌说明是登录时以登录为准。
+    static func apiKey(in object: [String: Any]) -> String? {
+        let key = (object["OPENAI_API_KEY"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !key.isEmpty else { return nil }
+        switch (object["auth_mode"] as? String)?.lowercased() {
+        case "chatgpt": return nil
+        case "apikey": return key
+        default: return CodexLoginTokens(object) == nil ? key : nil
+        }
+    }
+
     /// 是否应把当前 live identity 当作用户身份写入 `.aiusage.bak`。
     /// - 当前/上一把已知代理 key 与旧版空桩不备份；
     /// - ChatGPT、用户自己的 API key 和未知但可读的数据都保留；

@@ -69,6 +69,7 @@ struct CodexSubscriptionSection: View {
 
     @State private var editingNoteEntry: ProviderAccountEntry?
     @State private var activationError: String?
+    @State private var failedEntry: ProviderAccountEntry?
 
     /// 代理占用 config.toml（每节点代理 或 全局统一代理）时即为生效身份，订阅一律视为未激活
     /// （与菜单栏一致，杜绝双高亮）。全局代理启用时还会禁用激活开关（单独激活被互斥拦截）。
@@ -99,6 +100,8 @@ struct CodexSubscriptionSection: View {
         .alert(L("Could not switch account", "无法切换账号"), isPresented: Binding(
             get: { activationError != nil }, set: { if !$0 { activationError = nil } }
         )) {
+            // 重新连接在订阅账号页，直接带过去选中它。
+            if let failedEntry { Button(L("Show Account", "查看账号")) { AccountsModel.shared.reveal(failedEntry.id) } }
             Button(L("OK", "确定"), role: .cancel) { activationError = nil }
         } message: {
             Text(activationError ?? "")
@@ -107,7 +110,10 @@ struct CodexSubscriptionSection: View {
 
     private func toggle(_ entry: ProviderAccountEntry, on: Bool) {
         guard on else { return activation.deactivateAccount(entry: entry) }
-        do { try activation.activateAccount(entry: entry) } catch { activationError = error.localizedDescription }
+        do { try activation.activateAccount(entry: entry) } catch {
+            failedEntry = entry
+            activationError = ProviderActivationManager.reason(for: error)
+        }
     }
 
     // 色彩 plan 标签（对齐服务商卡片样式）：Free/Plus/Pro/Business/Enterprise 用统一色板。

@@ -8,11 +8,9 @@ extension ProviderAuthManager {
     internal static func codexCandidates() -> [ProviderAuthCandidate] {
         var candidates: [ProviderAuthCandidate] = []
 
-        let defaultURL = URL(fileURLWithPath: expand("~/.codex/auth.json"))
-        // API Key 模式（OPENAI_API_KEY）没有 ChatGPT 订阅额度，不作为可连接的账号。
-        if FileManager.default.fileExists(atPath: defaultURL.path),
-           let json = loadJSONObject(at: defaultURL.path),
-           stringValue(json["OPENAI_API_KEY"]) == nil {
+        // API Key 没有 ChatGPT 订阅额度，不作为可连接的账号；登录后顺带留下的 Key 不影响。
+        if let defaultURL = CodexLoginFiles.current().map({ URL(fileURLWithPath: $0.path) }),
+           let json = loadJSONObject(at: defaultURL.path) {
             let idToken = stringValue((json["tokens"] as? [String: Any])?["id_token"])
             let email = jwtEmail(from: idToken) ?? stringValue(json["email"])
             candidates.append(

@@ -249,6 +249,19 @@ extension View {
         background(AppSurface.page(scheme))
     }
 
+    /// 主窗口没有标题栏，滚动的内容会从左上角的窗口按钮底下穿过去。
+    /// 在按钮所在的那一栏上方盖一条同色背景，内容滚到这条线就截住；不在按钮下面的栏不受影响。
+    func coversTitleBar(_ color: Color) -> some View {
+        overlay(alignment: .top) {
+            GeometryReader { proxy in
+                let isUnderWindowButtons = proxy.frame(in: .global).minX < 80
+                let height = isUnderWindowButtons ? proxy.safeAreaInsets.top : 0
+                color.frame(height: height).offset(y: -height)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
     func appPageChrome(_ scheme: ColorScheme) -> some View {
         foregroundStyle(AppContent.primary(scheme))
             .background(AppSurface.page(scheme))

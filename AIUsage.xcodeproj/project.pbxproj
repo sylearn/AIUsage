@@ -24,6 +24,7 @@
 		5EF87F072F8D0EED002FE291 /* ProxyConfigEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF87F052F8D0EED002FE291 /* ProxyConfigEditorView.swift */; };
 		5EF87F082F8D0EED002FE291 /* ProxyManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EF87F062F8D0EED002FE291 /* ProxyManagementView.swift */; };
 		5EFACT012F94000100A15674 /* ProviderActivationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFACT002F94000100A15674 /* ProviderActivationManager.swift */; };
+		BAC36ACF44CB67205284DE81 /* ProviderActivationManager+LoginFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D24E779323721767F52BF2 /* ProviderActivationManager+LoginFiles.swift */; };
 		5EFAD7702F87AFE700A15674 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EFAD7422F87AC7100A15674 /* Assets.xcassets */; };
 		5EFAD7712F87AFE700A15674 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EFAD7402F87AC7100A15674 /* Preview Assets.xcassets */; };
 		5EFAD7732F87AFE700A15674 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD7472F87AC7100A15674 /* DashboardView.swift */; };
@@ -279,6 +280,7 @@
 		5EF87F062F8D0EED002FE291 /* ProxyManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyManagementView.swift; sourceTree = "<group>"; };
 		C1CDH0022FD1000300B26789 /* ClaudeHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeHubView.swift; sourceTree = "<group>"; };
 		5EFACT002F94000100A15674 /* ProviderActivationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderActivationManager.swift; sourceTree = "<group>"; };
+		B3D24E779323721767F52BF2 /* ProviderActivationManager+LoginFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProviderActivationManager+LoginFiles.swift"; sourceTree = "<group>"; };
 		5EFAD72F2F87AC3300A15674 /* AIUsage.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AIUsage.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5EFAD73D2F87AC7100A15674 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		5EFAD73E2F87AC7100A15674 /* ProviderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderModels.swift; sourceTree = "<group>"; };
@@ -572,6 +574,7 @@
 				5EFREF312F93000100A15674 /* ProviderRefreshCoordinator+Conversion.swift */,
 				B1REFB002F97002000A15674 /* ProviderRefreshResult.swift */,
 				5EFACT002F94000100A15674 /* ProviderActivationManager.swift */,
+				B3D24E779323721767F52BF2 /* ProviderActivationManager+LoginFiles.swift */,
 				2D613C7828C6DACECB0171A7 /* StatsDataAdapter.swift */,
 				85760F9D9411F20F82C3793E /* StatsPageModel.swift */,
 				9E3E7768D2A94C7B19550E40 /* ProxyViewModel+UsageArchive.swift */,
@@ -1198,6 +1201,7 @@
 				5EFREF322F93000100A15674 /* ProviderRefreshCoordinator+Conversion.swift in Sources */,
 				B1REFB012F97002000A15674 /* ProviderRefreshResult.swift in Sources */,
 				5EFACT012F94000100A15674 /* ProviderActivationManager.swift in Sources */,
+				BAC36ACF44CB67205284DE81 /* ProviderActivationManager+LoginFiles.swift in Sources */,
 				1E871734213E6EFD191F8398 /* StatsDataAdapter.swift in Sources */,
 				81484502AD3A6936C11A2AF1 /* StatsPageModel.swift in Sources */,
 				BC961583AC5E99AF1F7040E3 /* ProxyUsageArchive.swift in Sources */,
@@ -1370,7 +1374,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.1;
+				MARKETING_VERSION = 0.21.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1402,7 +1406,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.1;
+				MARKETING_VERSION = 0.21.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

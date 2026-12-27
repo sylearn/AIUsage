@@ -188,6 +188,13 @@ class AppState: ObservableObject {
         activationManager.detectActiveCodexAccount()
         activationManager.detectActiveGeminiAccount()
 
+        // 用户可能在终端里换了登录，刷新完顺便更新「在用」。
+        refreshCoordinator.$providerRefreshTimes
+            .dropFirst()
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+            .sink { [weak self] _ in self?.activationManager.detectActiveAccounts() }
+            .store(in: &cancellables)
+
         // 任一上游源变更都可能改变 providerAccountGroups 的输入，先置脏再转发 objectWillChange。
         activationManager.objectWillChange
             .receive(on: RunLoop.main)

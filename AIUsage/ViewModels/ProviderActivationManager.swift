@@ -50,7 +50,11 @@ final class ProviderActivationManager: ObservableObject {
     }()
 
     @Published var activationResult: ActivationResult?
-    @Published var codexActivationResult: CodexActivationResult?
+
+    /// 用户手动停用的账号。文件没换人之前，重新识别时不再把它标成在用。
+    private var dismissedIds: [String: String] = [:]
+    /// 「这台 Mac 上有没有它的登录」要读文件，列表每次重算都会问，几秒内复用同一个答案。
+    private var localLoginCache: [String: (isPresent: Bool, until: TimeInterval)] = [:]
 
     let accountStore = AccountStore.shared
     let settings = AppSettings.shared
@@ -61,11 +65,6 @@ final class ProviderActivationManager: ObservableObject {
             activeProviderAccountIds["codex"] = newValue
             persistActiveIds()
         }
-    }
-
-    enum CodexActivationResult: Equatable {
-        case success(String)
-        case failure(String)
     }
 
     enum ActivationResult: Equatable {
@@ -90,13 +89,17 @@ final class ProviderActivationManager: ObservableObject {
 
     static var remoteViewOnlyLabel: String { L("From remote · view only", "来自远程 · 仅查看") }
 
-    /// 本机是否存有该账号可写入的认证文件——切换就是把它写进 ~/.codex 或 ~/.gemini。
+    /// 本机是否有该账号的登录——切换就是把它写进 ~/.codex 或 ~/.gemini。
     func hasLocalAuthSource(for entry: ProviderAccountEntry) -> Bool {
-        resolveManagedSource(entry: entry) != nil
+        let now = ProcessInfo.processInfo.systemUptime
+        if let cached = localLoginCache[entry.id], cached.until > now { return cached.isPresent }
+        let isPresent = entry.providerId == "codex" ? codexLogin(for: entry) != nil : geminiLogin(for: entry) != nil
+        localLoginCache[entry.id] = (isPresent, now + 10)
+        return isPresent
     }
 
     /// 远程后端模式下本机没有凭据的账号：只有远程共享的额度快照，界面标注「来自远程 · 仅查看」、不提供切换。
-    /// 本地模式维持原行为（缺凭据时点切换会提示重新连接）。
+    /// 本地模式缺登录时仍可点切换，会提示重新连接。
     func isRemoteViewOnly(_ entry: ProviderAccountEntry) -> Bool {
         settings.backendMode == "remote"
             && canActivateProvider(entry.providerId)
@@ -118,13 +121,13 @@ final class ProviderActivationManager: ObservableObject {
     }
 
     func activateAccount(entry: ProviderAccountEntry) throws {
+        localLoginCache = [:]
         if isRemoteViewOnly(entry) {
             let msg = settings.t(
                 "This account comes from the remote device and is view-only here.",
                 "该账号来自远程，只能查看额度，不能在本机切换。"
             )
             activationResult = .failure(msg)
-            if entry.providerId == "codex" { codexActivationResult = .failure(msg) }
             throw ProviderError("remote_view_only", msg)
         }
         switch entry.providerId {
@@ -135,12 +138,29 @@ final class ProviderActivationManager: ObservableObject {
         default:
             break
         }
+        dismissedIds[entry.providerId] = nil
+        localLoginCache = [:]
+    }
+
+    /// 给人看的失败原因，不带内部代号。
+    static func reason(for error: Error) -> String {
+        (error as? ProviderError)?.message ?? SensitiveDataRedactor.redactedMessage(for: error)
+    }
+
+    private func missingLogin(_ label: String) -> ProviderError {
+        let message = settings.t(
+            "This Mac has no sign-in for \(label). Reconnect the account, then switch.",
+            "这台 Mac 上没有 \(label) 的登录信息，重新连接这个账号后就能切换。"
+        )
+        activationResult = .failure(message)
+        return ProviderError("source_not_found", message)
     }
 
     /// 用户主动停用某账号（清除该 provider 的「当前激活」标记，不改动 auth.json 内容）。
     /// 与节点开关「关」对齐：关掉后该 provider 无激活账号（账号轨道与代理轨道仍互斥）。
     func deactivateAccount(entry: ProviderAccountEntry) {
         guard isActiveAccount(entry) else { return }
+        dismissedIds[entry.providerId] = activeProviderAccountIds[entry.providerId]
         activeProviderAccountIds[entry.providerId] = nil
         persistActiveIds()
         providerActivationLog.info("Deactivated \(entry.providerId, privacy: .public) account by user toggle")
@@ -177,87 +197,51 @@ final class ProviderActivationManager: ObservableObject {
     // MARK: Codex activation
 
     func activateCodexAccount(entry: ProviderAccountEntry) throws {
-        let fm = FileManager.default
-        let codexDir = NSString(string: "~/.codex").expandingTildeInPath
-        let targetPath = "\(codexDir)/auth.json"
+        let label = entry.accountPrimaryLabel
+        guard let login = codexLogin(for: entry) else { throw missingLogin(label) }
 
-        let email = entry.accountEmail
-            ?? entry.storedAccount?.email
-            ?? entry.liveProvider?.accountLabel
-        let accountId = entry.storedAccount?.accountId
-            ?? entry.liveProvider?.accountId
-
-        let resolved = resolveManagedSource(entry: entry)
-        guard let resolved, fm.fileExists(atPath: resolved) else {
-            let msg = settings.t("Auth file not found for this account.", "找不到该账号的认证文件")
-            activationResult = .failure(msg)
-            codexActivationResult = .failure(msg)
-            throw ProviderError("source_not_found", msg)
-        }
-
-        let sourceData = try Data(contentsOf: URL(fileURLWithPath: resolved))
-        let nativeData = try convertToCodexNativeFormat(sourceData)
-        let nativeJSON = try JSONSerialization.jsonObject(with: nativeData) as? [String: Any] ?? [:]
-        let nativeIdentity = CodexAccountIdentity(authJSON: nativeJSON)
-        let expectedIdentity = entry.liveProvider.map { AccountIdentityPolicy.codexIdentity(for: $0) }
-            ?? entry.storedAccount.map { AccountIdentityPolicy.codexIdentity(for: $0) }
-        guard let expectedIdentity, expectedIdentity.matches(nativeIdentity) else {
-            throw ProviderError("account_mismatch", settings.t(
-                "The auth file no longer belongs to this account. Reconnect it before switching.",
-                "认证文件已不属于此账号，请重新连接后再切换。"
-            ))
-        }
-
-        // 目标账号验证完成后再解除代理接管，避免坏文件让当前可用路由先被停掉。
+        // 找到目标账号的登录后再解除代理接管，避免当前可用的路由先被停掉。
         // 停进程走通知（异步），但文件必须在写账号之前同步归位，否则异步 restore 会覆盖新账号。
         NotificationCenter.default.post(name: .codexSubscriptionAccountActivating, object: nil)
         try CodexConfigManager.shared.restore()
-        try writeAuthFileWithBackup(targetDir: codexDir, targetPath: targetPath, data: nativeData, fm: fm)
 
-        activeProviderAccountIds["codex"] = nativeIdentity.key
+        let path = CodexLoginFiles.livePath()
+        let current = CodexLoginFiles.read(path)
+        let isSameAccount = current?.identity.matches(login.identity) == true
+        // 代理停用后搬回来的可能正是这个账号，而且更新：它已经在位，不能用旧的盖掉。
+        if let current, isSameAccount, current.issuedAt >= login.issuedAt {
+            providerActivationLog.info("Codex already holds the newest login of this account")
+        } else {
+            try replaceLogin(at: path, with: login.nativeData(), previousIsSaved: isSameAccount || current.map(keepCodexLogin) == true)
+        }
+
+        activeProviderAccountIds["codex"] = login.identity.key
         persistActiveIds()
-
-        let label = email ?? accountId ?? "Codex"
-        let msg = settings.t("Switched to \(label)", "已切换到 \(label)")
-        activationResult = .success(msg)
-        codexActivationResult = .success(msg)
+        activationResult = .success(settings.t("Switched to \(label)", "已切换到 \(label)"))
     }
 
     // MARK: Gemini activation
 
     func activateGeminiAccount(entry: ProviderAccountEntry) throws {
-        let fm = FileManager.default
-        let geminiDir = NSString(string: "~/.gemini").expandingTildeInPath
-        let oauthCredsPath = "\(geminiDir)/oauth_creds.json"
-        let googleAccountsPath = "\(geminiDir)/google_accounts.json"
-
+        let label = entry.accountPrimaryLabel
         let email = entry.accountEmail
             ?? entry.storedAccount?.email
             ?? entry.liveProvider?.accountLabel
+        guard let login = geminiLogin(for: entry) else { throw missingLogin(label) }
 
-        let resolved = resolveManagedSource(entry: entry)
-
-        guard let resolved, fm.fileExists(atPath: resolved) else {
-            let msg = settings.t("Auth file not found for this account.", "找不到该账号的认证文件")
-            activationResult = .failure(msg)
-            throw ProviderError("source_not_found", msg)
-        }
-
-        let sourceData = try Data(contentsOf: URL(fileURLWithPath: resolved))
-        let nativeData = try convertToGeminiNativeFormat(sourceData)
-
-        try writeAuthFileWithBackup(targetDir: geminiDir, targetPath: oauthCredsPath, data: nativeData, fm: fm)
+        let path = Self.geminiLoginPath
+        let current = FileManager.default.contents(atPath: path)
+        let isSameAccount = current.flatMap(GeminiLoginFile.email(in:)).map { $0 == GeminiLoginFile.email(in: login) } ?? false
+        try replaceLogin(at: path, with: convertToGeminiNativeFormat(login), previousIsSaved: isSameAccount || current.map(keepGeminiLogin) == true)
 
         if let email {
-            try updateGeminiActiveAccount(googleAccountsPath: googleAccountsPath, email: email, fm: fm)
+            let accounts = (path as NSString).deletingLastPathComponent + "/google_accounts.json"
+            try updateGeminiActiveAccount(googleAccountsPath: accounts, email: email, fm: .default)
         }
 
         activeProviderAccountIds["gemini"] = email
         persistActiveIds()
-
-        let label = email ?? "Account"
-        let msg = settings.t("Switched to \(label)", "已切换到 \(label)")
-        activationResult = .success(msg)
+        activationResult = .success(settings.t("Switched to \(label)", "已切换到 \(label)"))
     }
 
     private func convertToGeminiNativeFormat(_ data: Data) throws -> Data {
@@ -288,90 +272,13 @@ final class ProviderActivationManager: ObservableObject {
         try data.write(to: URL(fileURLWithPath: googleAccountsPath), options: .atomic)
     }
 
-    // MARK: Codex format conversion
-
-    private func convertToCodexNativeFormat(_ data: Data) throws -> Data {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return data
-        }
-
-        if json["tokens"] is [String: Any], json["auth_mode"] != nil {
-            return data
-        }
-
-        guard let accessToken = json["access_token"] as? String,
-              let refreshToken = json["refresh_token"] as? String else {
-            return data
-        }
-
-        var native: [String: Any] = [
-            "auth_mode": "chatgpt",
-            "tokens": [
-                "access_token": accessToken,
-                "refresh_token": refreshToken,
-                "account_id": json["account_id"] ?? "",
-                "id_token": json["id_token"] ?? ""
-            ] as [String: Any],
-            "last_refresh": json["last_refresh"] ?? SharedFormatters.iso8601String(from: Date())
-        ]
-        if let email = json["email"] as? String, !email.isEmpty {
-            native["email"] = email
-        }
-        native["OPENAI_API_KEY"] = NSNull()
-
-        return try JSONSerialization.data(withJSONObject: native, options: [.prettyPrinted, .sortedKeys])
-    }
-
-    // MARK: Shared helpers
-
-    private func writeAuthFileWithBackup(targetDir: String, targetPath: String, data: Data, fm: FileManager) throws {
-        if !fm.fileExists(atPath: targetDir) {
-            try fm.createDirectory(atPath: targetDir, withIntermediateDirectories: true)
-        }
-
-        let backupPath = "\(targetPath).bak"
-        if fm.fileExists(atPath: targetPath) {
-            try? fm.removeItem(atPath: backupPath)
-            try fm.copyItem(atPath: targetPath, toPath: backupPath)
-        }
-
-        do {
-            try data.write(to: URL(fileURLWithPath: targetPath), options: .atomic)
-        } catch {
-            if fm.fileExists(atPath: backupPath) {
-                try? fm.removeItem(atPath: targetPath)
-                try? fm.copyItem(atPath: backupPath, toPath: targetPath)
-            }
-            let redactedError = SensitiveDataRedactor.redactedMessage(for: error)
-            let msg = settings.t("Switch failed: \(redactedError)", "切换失败：\(redactedError)")
-            activationResult = .failure(msg)
-            throw error
-        }
-    }
-
-    private func resolveManagedSource(entry: ProviderAccountEntry) -> String? {
-        let fm = FileManager.default
-
-        let credentials = accountStore.matchingCredentials(for: entry)
-        if let credential = credentials.first {
-            let candidatePaths: [String?] = [
-                credential.authMethod == .authFile ? credential.credential : nil,
-                credential.metadata["sourcePath"]
-            ]
-            for p in candidatePaths.compactMap({ $0?.nilIfBlank }) {
-                let expanded = NSString(string: p).expandingTildeInPath
-                if fm.fileExists(atPath: expanded) { return expanded }
-            }
-        }
-
-        return nil
-    }
-
     // MARK: Detection
 
     private func applyDetectedActiveId(_ detectedId: String?, for providerId: String, reason: String) {
         let normalizedDetectedId = detectedId?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
         let previousDetectedId = activeProviderAccountIds[providerId]
+        if let normalizedDetectedId, dismissedIds[providerId] == normalizedDetectedId { return }
+        dismissedIds[providerId] = nil
 
         if let normalizedDetectedId {
             guard normalizedDetectedId != previousDetectedId else { return }
@@ -386,29 +293,19 @@ final class ProviderActivationManager: ObservableObject {
         providerActivationLog.info("Cleared active \(providerId, privacy: .public) account detection: \(reason, privacy: .public)")
     }
 
-    private func jwtEmailFromToken(_ token: String?) -> String? {
-        guard let token, token.contains(".") else { return nil }
-        let segments = token.split(separator: ".")
-        guard segments.count >= 2 else { return nil }
-        var payload = String(segments[1])
-        let remainder = payload.count % 4
-        if remainder > 0 { payload += String(repeating: "=", count: 4 - remainder) }
-        guard let decoded = Data(base64Encoded: payload),
-              let claims = try? JSONSerialization.jsonObject(with: decoded) as? [String: Any],
-              let email = claims["email"] as? String else {
-            return nil
-        }
-        return email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().nilIfBlank
+    /// 额度刷新、代理停用之后重新看一眼：用户可能在终端里换了登录，「在用」要跟着变。
+    func detectActiveAccounts(for providerIds: Set<String> = activatableProviders) {
+        localLoginCache = [:]
+        if providerIds.contains("codex") { detectActiveCodexAccount() }
+        if providerIds.contains("gemini") { detectActiveGeminiAccount() }
     }
 
     func detectActiveCodexAccount() {
-        let authPath = NSString(string: "~/.codex/auth.json").expandingTildeInPath
-        guard let authJSON = Self.loadJSON(atPath: authPath) else {
-            applyDetectedActiveId(nil, for: "codex", reason: "auth file unavailable")
+        guard let identity = CodexLoginFiles.read(CodexLoginFiles.livePath())?.identity else {
+            applyDetectedActiveId(nil, for: "codex", reason: "no ChatGPT login on disk")
             return
         }
         // 以磁盘中当前的完整身份检测，既能识别外部登录切换，也不会被同邮箱或同路径误导。
-        let identity = CodexAccountIdentity(authJSON: authJSON)
         let matches = accountStore.accountRegistry.filter {
             $0.providerId == "codex" && !$0.isHidden
                 && AccountIdentityPolicy.codexIdentity(for: $0).matches(identity)
@@ -418,12 +315,6 @@ final class ProviderActivationManager: ObservableObject {
             for: "codex",
             reason: "matched workspace and user"
         )
-    }
-
-    private static func loadJSON(atPath path: String) -> [String: Any]? {
-        let expanded = NSString(string: path).expandingTildeInPath
-        guard let data = FileManager.default.contents(atPath: expanded) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     func detectActiveGeminiAccount() {

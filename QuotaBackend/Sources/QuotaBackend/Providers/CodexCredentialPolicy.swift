@@ -80,7 +80,7 @@ public struct CodexAccountIdentity: Equatable, Sendable {
         return normalized
     }
 
-    private static func jwtPayload(_ token: String?) -> [String: Any]? {
+    static func jwtPayload(_ token: String?) -> [String: Any]? {
         guard let pieces = token?.split(separator: "."), pieces.count >= 2 else { return nil }
         var payload = String(pieces[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)

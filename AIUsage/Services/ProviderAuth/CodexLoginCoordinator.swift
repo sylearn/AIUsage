@@ -23,7 +23,6 @@ final class CodexLoginCoordinator: ObservableObject {
     private var process: Process?
     private var stdoutPipe: Pipe?
     private var outputBuffer = ""
-    private var didSeeAuthURL = false
     private var sessionDirectoryURL: URL?
     private var completionTask: Task<Void, Never>?
     private var hasCompletedLogin = false
@@ -49,7 +48,6 @@ final class CodexLoginCoordinator: ObservableObject {
         outputSummary = nil
         importedAuthFileURL = nil
         outputBuffer = ""
-        didSeeAuthURL = false
         hasCompletedLogin = false
         loginStartedAt = Date()
         baselineCandidateSignatures = Set(ProviderAuthManager.codexCandidates().map(Self.candidateSignature(for:)))
@@ -98,21 +96,22 @@ final class CodexLoginCoordinator: ObservableObject {
         .joined(separator: ":")
         process.environment = environment
 
-        let weakBox = WeakCodexCoordinatorBox(self)
+        // 盒子里已经是弱引用；闭包要强持有盒子，否则它在这个方法返回时就没了，后面的输出和退出都收不到。
+        let box = WeakCodexCoordinatorBox(self)
 
-        pipe.fileHandleForReading.readabilityHandler = { [weak weakBox] handle in
+        pipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             // 空数据即 EOF，必须注销，否则会被无限回调。
             guard !data.isEmpty else { handle.readabilityHandler = nil; return }
             let text = String(decoding: data, as: UTF8.self)
             DispatchQueue.main.async {
-                weakBox?.value?.consumeOutput(text)
+                box.value?.consumeOutput(text, session: sessionDirectory)
             }
         }
 
-        process.terminationHandler = { [weak weakBox] terminated in
+        process.terminationHandler = { terminated in
             DispatchQueue.main.async {
-                weakBox?.value?.finish(status: terminated.terminationStatus)
+                box.value?.finish(status: terminated.terminationStatus, session: sessionDirectory)
             }
         }
 
@@ -145,36 +144,26 @@ final class CodexLoginCoordinator: ObservableObject {
         cleanup(removeArtifacts: true)
     }
 
-    private func consumeOutput(_ text: String) {
+    private func consumeOutput(_ text: String, session: URL) {
+        // 取消或重新开始后，上一次的输出还可能排在后面。
+        guard sessionDirectoryURL == session, isRunning else { return }
         outputBuffer += text
-        let sanitized = Self.sanitizedOutput(outputBuffer)
+        // 输出是分段到的，只认已经换行的部分，否则会截到半个链接。
+        let sanitized = Self.sanitizedOutput(outputBuffer.lastIndex(where: \.isNewline).map { String(outputBuffer[...$0]) } ?? "")
 
         if callbackURL == nil {
             callbackURL = Self.firstURL(in: sanitized, matchingHost: "localhost")
         }
-
+        if authURL == nil, let url = Self.firstURL(in: sanitized, matchingHost: "auth.openai.com") {
+            // Codex 自己会打开浏览器，这里只留着链接给「复制链接」和「重新打开浏览器」，再开一次就成了两个标签页。
+            authURL = url
+            phase = .waitingForBrowser
+        }
         if let callbackURL, Self.isSuccessfulCallbackURL(callbackURL) {
             phase = .waitingForCompletion
             outputSummary = "Codex login approved. Finalizing account…"
             beginWaitingForAuthFile()
         }
-
-        if authURL == nil {
-            authURL = Self.firstURL(in: sanitized, matchingHost: "auth.openai.com")
-        }
-
-        if let authURL {
-            if !didSeeAuthURL {
-                phase = .waitingForBrowser
-                didSeeAuthURL = true
-                // 拿到官方登录链接立即弹系统浏览器，行为与其它服务商一致，
-                // 不再依赖 codex CLI 自身的自动打开（在部分机器上会失败）。
-                NSWorkspace.shared.open(authURL)
-            } else {
-                phase = .waitingForCompletion
-            }
-        }
-
         if let summary = Self.humanSummary(from: sanitized) {
             outputSummary = summary
         }
@@ -185,7 +174,8 @@ final class CodexLoginCoordinator: ObservableObject {
         NSWorkspace.shared.open(authURL)
     }
 
-    private func finish(status: Int32) {
+    private func finish(status: Int32, session: URL) {
+        guard sessionDirectoryURL == session else { return }
         completionTask?.cancel()
         completionTask = nil
 
@@ -207,7 +197,7 @@ final class CodexLoginCoordinator: ObservableObject {
                     return
                 }
 
-                phase = .failed("Codex login finished, but AIUsage could not find the new auth file.")
+                phase = .failed(L("Codex finished signing in, but AIUsage couldn't find the new account. Try again.", "Codex 已完成登录，但没有找到新账号，请重试。"))
                 outputSummary = Self.humanSummary(from: sanitized)
                     ?? "Codex login finished, but no auth file was produced."
                 return
@@ -226,7 +216,7 @@ final class CodexLoginCoordinator: ObservableObject {
         }
 
         let message = Self.failureMessage(from: sanitized)
-            ?? "Codex login exited before authentication completed."
+            ?? L("The sign-in was closed before it finished. Try again.", "登录还没完成就结束了，请重试。")
         phase = .failed(message)
         outputSummary = message
     }
@@ -241,7 +231,8 @@ final class CodexLoginCoordinator: ObservableObject {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 guard !Task.isCancelled else { return }
 
-                if let authFileURL = self.currentAuthFileURL() {
+                // 登录写在单独的目录里。这时不看 ~/.codex/auth.json：Codex 或额度刷新随时会改写它，那是旧账号。
+                if let authFileURL = Self.locateAuthFile(in: self.sessionDirectoryURL) {
                     self.completeLogin(with: authFileURL)
                     return
                 }
@@ -265,11 +256,12 @@ final class CodexLoginCoordinator: ObservableObject {
                 }
             }
 
-            self.phase = .failed("Codex login finished, but AIUsage still could not find the new auth file.")
+            self.phase = .failed(L("Codex finished signing in, but AIUsage couldn't find the new account. Try again.", "Codex 已完成登录，但没有找到新账号，请重试。"))
             self.outputSummary = "Codex login finished, but the refreshed auth file never appeared."
         }
     }
 
+    /// 登录进程结束后才用：个别版本不认 CODEX_HOME，会直接写进 ~/.codex/auth.json。
     private func currentAuthFileURL() -> URL? {
         if let isolatedAuthFile = Self.locateAuthFile(in: sessionDirectoryURL) {
             return isolatedAuthFile
@@ -281,15 +273,11 @@ final class CodexLoginCoordinator: ObservableObject {
 
         let candidates = ProviderAuthManager.codexCandidates()
             .filter { candidate in
+                guard candidate.sourcePath == defaultPath else { return false }
                 if !baselineCandidateSignatures.contains(Self.candidateSignature(for: candidate)) {
                     return true
                 }
                 return (candidate.modifiedAt ?? .distantPast) >= threshold
-            }
-            .sorted { lhs, rhs in
-                if lhs.sourcePath == defaultPath, rhs.sourcePath != defaultPath { return true }
-                if rhs.sourcePath == defaultPath, lhs.sourcePath != defaultPath { return false }
-                return (lhs.modifiedAt ?? .distantPast) > (rhs.modifiedAt ?? .distantPast)
             }
 
         guard let sourcePath = candidates.first?.sourcePath?.nilIfBlank else { return nil }
@@ -356,8 +344,10 @@ final class CodexLoginCoordinator: ObservableObject {
     }
 
     private static func failureMessage(from text: String) -> String? {
-        let lines = text.components(separatedBy: .newlines)
-        return lines.last(where: { !$0.isEmpty })
+        // 最后一行常常是授权链接或提示语，只取真正说明错误的一行。
+        text.components(separatedBy: .newlines).last { line in
+            !line.contains("://") && ["error", "fail", "denied", "expired", "in use"].contains { line.localizedCaseInsensitiveContains($0) }
+        }
     }
 
     private static func isSuccessfulCallbackURL(_ url: URL) -> Bool {
