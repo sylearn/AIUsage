@@ -275,7 +275,7 @@ Claude Code / Codex 的用量统计、计费、缓存和归档口径见 [USAGE_A
 |----------|---------|
 | **UserDefaults** | App preferences, selected providers, hidden sidebar sections, stats |
 | `~/Library/Application Support/AIUsage/Vault/accounts.sealed` (owned by `AccountCredentialStore`) | AES-GCM encrypted: provider credentials (cookies, tokens, API keys) **plus** the account registry (emails, notes, IDs) as an auxiliary blob. `share-host-token`, `share-remote-token` and `cpa-client-keys` are separate files next to it. Written only through `SealedStore`; Debug builds use `Vault-<bundle id>`, and QuotaServer, tests and scripts get an in-memory store. |
-| **Keychain** `com.aiusage.desktop.vaultKey` | The one master key for the vault, created and read through `/usr/bin/security` so updates never prompt (see “Why the system tool” in RELEASE_PLAYBOOK). Items written before 0.21.0 are moved into the vault on first read and deleted on the following launch. |
+| **Keychain** `com.aiusage.desktop.vaultKey` | The one master key for the vault, created and read through `/usr/bin/security` so updates never prompt ([why](RELEASE_PLAYBOOK.md#为什么密钥交给系统工具保管)). Items written before 0.21.0 are moved into the vault on first read and deleted on the following launch. |
 | `~/.config/aiusage/profiles/*.json` | Node profile files (`_metadata` + full `settings.json` content) |
 | `~/.claude/settings.json` | Claude Code configuration (full replacement on activation) |
 | `~/.claude/settings.backup.json` | Backup of `settings.json` before activation |
