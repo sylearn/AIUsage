@@ -13,7 +13,7 @@ AIUsage 将 CLIProxyAPI（下文简称 CPA）作为受管 sidecar 集成，而�
 当前版本在首版安全内核上完成了以下产品化调整：
 
 - 页面从首版的五个工程标签重构为四个用户任务区：`概览 / 账号 / 接入 / 设置`；
-- 页头直接以“一个账号池，连接 4 个 AIUsage 应用与多协议本地 API 客户端”的单行概念说明解释产品关系，不再用一张无操作的说明卡占据概览空间；
+- 页头直接以“一个账号池，连接 AIUsage 管理的客户端与多协议本地 API 客户端”的单行概念说明解释产品关系，不再用一张无操作的说明卡占据概览空间；
 - 增加 AIUsage 自有的 CPA 网关标识，并在侧边栏、页头和功能卡片复用；
 - CPA auth records 与可接入的 AIUsage 账号合并为一个账号中心；验证为安全等价的同步副本只显示一条，冲突副本保留并告警；
 - 账号聚合使用 Codex workspace/user 与 Antigravity project/email 原生身份，不按显示邮箱合并；账号行显示套餐、工作区或 project 摘要；
@@ -29,7 +29,7 @@ AIUsage 将 CLIProxyAPI（下文简称 CPA）作为受管 sidecar 集成，而�
 - “添加账号”升级为“添加上游”向导，按凭据来源分五个分区：订阅账号登录（核心 OAuth）、官方 Provider 插件、从 AIUsage 接入、API 上游、高级迁移；
 - 高级迁移提供多文件安全导入中心：本地识别（type 允许名单 + 已启用插件，未知类型 fail-closed）、原始 Codex auth.json 自动展开转换、剥离 AIUsage 托管标记、脱敏预览、规范化 SHA-256 内容级去重与 Codex/Antigravity 原生身份级冲突规划（托管副本禁止覆盖、无“全部覆盖”）、逐文件上传与逐项结果、仅失败项可重试；
 - 概览的账号、模型、已接入应用、CPA 版本改为紧凑指标；模型目录将 CPA OpenAI、Anthropic、Gemini 三种视图归并为规范模型，同时保留每种 API 格式真正需要的路由 ID；
-- 三个紧凑配置目标明确映射到 Codex、OpenCode、Claude Code、Claude Science 四个应用；Claude Code/Science 共用一个受管连接，并以单个 Claude Logo 表示该系列，避免叠加不协调的 Science 图标；
+- （0.20.1 起已改为概览里每个客户端一个开关）三个紧凑配置目标明确映射到 Codex、OpenCode、Claude Code、Claude Science 四个应用；Claude Code/Science 共用一个受管连接，并以单个 Claude Logo 表示该系列，避免叠加不协调的 Science 图标；
 - 托管接入卡只保留应用映射与连接状态，不在小卡片内堆叠 endpoint/API key/模型继承等实现说明；
 - 外部客户端接入不再被描述为单一 OpenAI-compatible 入口：页面明确列出 OpenAI Responses / Chat / legacy Completions、Anthropic Messages、Gemini 原生路由及共用 client key 的认证头；四个主协议卡点击后打开接入详情小窗；
 - 设置页移除大块、不可操作的安全说明卡；供应链、进程、Secret、默认 loopback 与显式 LAN 边界仍由运行时强制，并完整记录在本文架构章节；
@@ -116,7 +116,7 @@ API 提供商
 
 ```text
 CPA 网关 · CLIProxyAPI
-一个账号池，连接 4 个 AIUsage 应用与多协议本地 API 客户端
+一个账号池，连接 AIUsage 管理的客户端与多协议本地 API 客户端
 ```
 
 概念条只说明关系，不伪装成按钮或设置项；页头仍保留“添加账号”和运行状态这两个真实操作/状态入口。
@@ -693,7 +693,7 @@ live 回归不能使用或提交个人真实 token。需要真实订阅授权的
 ### 11.3 UI 人工验收
 
 - 侧边栏和页头显示一致的 CPA 网关标识；
-- 页头显示“账号池 → 4 个 AIUsage 应用 + 多协议本地 API”概念关系，概览中不再重复一张无操作的说明卡；
+- 页头显示“账号池 → AIUsage 管理的客户端 + 多协议本地 API”概念关系，概览中不再重复一张无操作的说明卡；
 - 900×600、扩大侧边栏、宽窗口下四区导航、账号分组和添加向导不截断；四个页签的文字、图标、左右留白和上下边缘均一次点击切换；
 - 模型刷新、账号快照生成和 CPA 持续输出日志时，连续往返四个页签仍即时响应；渲染路径不读账号库，也不执行 `Data(contentsOf:)`；
 - 四个概览指标保持紧凑；模型目录按规范模型计数，厂商分组与 Logo 正确，协议别名不重复占卡；列表不显示会挤压名称的兼容 API 标签，搜索任一路由 ID 都能命中，详情可分别查看兼容 API 并复制真实 ID；
@@ -706,7 +706,7 @@ live 回归不能使用或提交个人真实 token。需要真实订阅授权的
 - device code 可复制，OAuth 可取消并可再次启动；
 - 插件安装后需要重启时给出过程状态，重启后刷新能力；
 - API Key 输入、日志、错误横幅和诊断中不泄露 secret；
-- 三个 AIUsage 托管目标卡在窄/宽窗口下均保持紧凑，并准确映射四个应用；
+- 概览里每个客户端的开关在窄/宽窗口下均保持紧凑，本机没装的 Pi、OpenClaw、Hermes 不列出；
 - 本地 API 主端点及折叠路由与当前 runtime port 一致，三类认证头正确，复制 client key 不暴露 management key；
 - 四个协议卡的两行摘要可完整换行，长说明进入详情；详情小窗能分别复制 Origin、Base/REST Root 和完整 endpoint，Gemini 输入模型后路径即时解析，低频 HTTP/WebSocket 路由按正确 scheme 复制完整值或明确模板；
 - 运行状态和总开关只在页头出现；设置中开启 LAN 必须确认，概览可在本机与各局域网地址间切换，关闭后立即恢复仅本机；

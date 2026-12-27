@@ -115,7 +115,7 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/usage-still-zh.webp">
-  <img src="docs/images/usage-zh.webp" alt="指向 12 月 22 日查看明细，点击后表格只看这一天，再展开一个模型。" width="100%">
+  <img src="docs/images/usage-zh.webp" alt="七个客户端每天的费用。指向 12 月 22 日查看明细，点击后表格只看这一天，再展开一个模型。" width="100%">
 </picture>
 
 走代理的请求在发生时就算好费用；Pi、OpenClaw 和 Hermes 用它们自己记下的金额；OpenCode、Harness 和没有记金额的请求按 [models.dev](https://models.dev) 的公开价格计算；订阅内的用量只统计 Token。[Token 和费用怎么算](docs/USAGE_AND_BILLING.md)
@@ -135,7 +135,7 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/providers-still-zh.webp">
-  <img src="docs/images/providers-zh.webp" alt="OpenAI 已经用于 Codex 和 OpenCode，再点一下图标，加上 Claude Code 和 Harness。" width="100%">
+  <img src="docs/images/providers-zh.webp" alt="OpenAI 已经用于 Codex、OpenCode 和 Pi，再点一下图标，加上 Claude Code 和 Hermes。" width="100%">
 </picture>
 
 ## 每个客户端都有自己的一页
@@ -227,7 +227,7 @@ Pi、OpenClaw 和 Hermes 装好后会自动出现。
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/gateway-still-zh.webp">
-  <img src="docs/images/gateway-zh.webp" alt="在网关图里打开 DeepSeek Harness，查看每个账号的余量，点开一个登录失效的账号，再看每个请求由谁完成。" width="100%">
+  <img src="docs/images/gateway-zh.webp" alt="在列出七个客户端的网关图里打开 Hermes，查看每个账号的余量，点开一个登录失效的账号，再看每个请求由谁完成。" width="100%">
 </picture>
 
 CPA 的安装、更新和回退都由 AIUsage 完成。默认只在本机监听，允许后其他设备才能连接。[架构与设置](docs/CLIPROXYAPI_INTEGRATION_DESIGN.md)

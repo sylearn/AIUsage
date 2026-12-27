@@ -295,6 +295,11 @@ xcodebuild -project AIUsage.xcodeproj -scheme AIUsage -configuration Release \
 - **不拆成 arm64 / x86_64 两个包**：Sparkle 同一版本只能挂一个 enclosure，拆包要双 feed、双签名、双 appcast，还要先发过渡版本分流，收益只是包体减半。所有用户走同一条 appcast，系统自动执行本机架构的切片。
 - **Debug 构建的 codesign detritus 报错**：DerivedData 放在 iCloud 同步目录（如 `Desktop`）下时，`com.apple.fileprovider.fpfs#P` 扩展属性会让 codesign 失败；改用 `~/Library/Developer/` 下的 DerivedData。发布脚本的 `strip_bundle_detritus` 已处理，不受影响。
 
+### 9. 仓库放在 iCloud 同步目录时，切换分支会留下副本
+
+- 桌面或文稿开了 iCloud 时，切分支会让新文件短暂消失又出现，iCloud 会留下 `文件名 2.swift` 这类副本。它们不进 Git，但会被 Xcode 之外的工具和 SwiftPM 当成源码，报「重复声明」
+- 合并或切分支后查一次：`git ls-files -o --exclude-standard | grep ' [0-9]\+\.'`。与原文件逐字节相同的才能移走
+
 ## 最短手顺
 
 ```bash

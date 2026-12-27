@@ -115,7 +115,7 @@ What each day cost, by client and by model. Click a day and the table narrows to
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/usage-still.webp">
-  <img src="docs/images/usage.webp" alt="Point at December 22 for its breakdown, click it to filter the table, then expand a model." width="100%">
+  <img src="docs/images/usage.webp" alt="Daily cost for seven clients. Point at December 22 for its breakdown, click it to filter the table, then expand a model." width="100%">
 </picture>
 
 Proxy requests are priced when they happen. Pi, OpenClaw and Hermes use the costs they recorded themselves. OpenCode, Harness and requests without a recorded cost use public prices from [models.dev](https://models.dev). Usage covered by a subscription shows tokens only. [How tokens and costs are counted](docs/USAGE_AND_BILLING.md)
@@ -135,7 +135,7 @@ Save an API once, with its address, key and models. Then click the clients that 
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/providers-still.webp">
-  <img src="docs/images/providers.webp" alt="Click the Claude Code and Harness icons on the OpenAI provider, which Codex and OpenCode already use." width="100%">
+  <img src="docs/images/providers.webp" alt="Click the Claude Code and Hermes icons on the OpenAI provider, which Codex, OpenCode and Pi already use." width="100%">
 </picture>
 
 ## Every client, its own page
@@ -227,7 +227,7 @@ Turn several subscriptions into one local API with [CLIProxyAPI](https://github.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/gateway-still.webp">
-  <img src="docs/images/gateway.webp" alt="Turn on DeepSeek Harness in the gateway diagram, look at the quota left in each account, open one whose sign-in expired, then see which account answered each request." width="100%">
+  <img src="docs/images/gateway.webp" alt="Turn on Hermes in the gateway diagram of seven clients, look at the quota left in each account, open one whose sign-in expired, then see which account answered each request." width="100%">
 </picture>
 
 AIUsage installs, updates and rolls CPA back for you. It listens on this Mac only, unless you allow other devices. [Architecture and settings](docs/CLIPROXYAPI_INTEGRATION_DESIGN.md)
