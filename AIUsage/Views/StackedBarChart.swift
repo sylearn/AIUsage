@@ -88,9 +88,13 @@ struct StackedBarChart: View {
         .font(AppFont.tick).monospacedDigit().foregroundStyle(.tertiary).allowsHitTesting(false)
     }
 
+    /// 刻度画在浮层里：位置由测得的宽度算出，若参与布局，窗口缩小时会反过来把图撑宽。
     private var axis: some View {
+        Color.clear.frame(height: 14).overlay(alignment: .topLeading) { tickLabels }
+    }
+
+    private var tickLabels: some View {
         ZStack(alignment: .topLeading) {
-            Color.clear.frame(height: 14)
             ForEach(ticks, id: \.index) { tick in
                 let isFirst = tick.index == 0, isLast = tick.index == columns.count - 1
                 Text(tick.text).font(AppFont.tick).monospacedDigit().foregroundStyle(.tertiary).fixedSize()
@@ -102,7 +106,6 @@ struct StackedBarChart: View {
                     }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder

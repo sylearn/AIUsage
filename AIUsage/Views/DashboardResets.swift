@@ -9,7 +9,7 @@ struct DashboardResets: View {
 
     private static let hours = 12.0
     private static let rowHeight: CGFloat = 31
-    private static let rows = 4
+    private static let rows = 5
 
     private struct Event: Identifiable {
         let id: String
@@ -57,7 +57,7 @@ struct DashboardResets: View {
                 HStack(spacing: 6) {
                     ProviderIconView(event.account.providerId, size: 14)
                     Text(event.account.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                    Text("+\(event.gain)%").font(AppFont.number(12)).foregroundStyle(event.gain >= 60 ? AppSignal.good : .secondary)
+                    Text("+\(event.gain)%").font(AppFont.number(12)).fixedSize().foregroundStyle(event.gain >= 60 ? AppSignal.good : .secondary)
                 }
                 .padding(.leading, 6).padding(.trailing, 9).frame(width: event.width, height: 26, alignment: .leading)
                 .background(scheme == .dark ? Color.white.opacity(0.07) : AppSurface.elevated(scheme), in: shape)
@@ -66,7 +66,7 @@ struct DashboardResets: View {
             }
             .buttonStyle(.plain)
             .offset(x: left, y: y)
-            .help("\(event.account.providerTitle) · \(event.account.name)\n\(event.window) · \(event.date.formatted(date: .omitted, time: .shortened))")
+            .help("\(event.account.providerTitle) · \(event.account.name)\n\(event.window) · \(PaceText.clock(event.date))")
         }
     }
 
@@ -76,7 +76,7 @@ struct DashboardResets: View {
             Circle().fill(AppAccent.control(scheme)).frame(width: 7, height: 7).offset(y: baseline - 3)
             Text(L("Now", "现在")).offset(y: baseline + 7)
             ForEach(Self.ticks(now: now), id: \.self) { date in
-                Text(date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))).monospacedDigit().fixedSize()
+                Text(PaceText.clock(date)).monospacedDigit().fixedSize()
                     .frame(width: 60).offset(x: Self.position(date, now: now, width: width) - 30, y: baseline + 7)
             }
         }
@@ -103,27 +103,24 @@ struct DashboardResets: View {
         .sorted { $0.date < $1.date }
     }
 
-    /// 从左到右放进第一条放得下的行；放不下时先保住回来得多的。
+    /// 回来得多的先占位置，放不下的不画，只报数量。
     private static func place(_ events: [Event], now: Date, width: CGFloat) -> (placed: [Event], hidden: Int) {
         guard width > 0 else { return ([], 0) }
-        var chosen = events
-        while true {
-            var ends = Array(repeating: -CGFloat.infinity, count: rows), result: [Event] = [], failed = false
-            for var event in chosen {
-                event.x = position(event.date, now: now, width: width)
-                let text = (event.account.name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width
-                event.width = min(170, ceil(text) + 72)
-                event.flips = event.x + event.width > width
-                let left = event.flips ? event.x - event.width : event.x
-                guard let row = ends.firstIndex(where: { $0 + 6 <= left }) else { failed = true; break }
-                event.row = row
-                ends[row] = left + event.width
-                result.append(event)
-            }
-            if !failed { return (result, events.count - result.count) }
-            guard let least = chosen.indices.min(by: { chosen[$0].gain < chosen[$1].gain }) else { return ([], events.count) }
-            chosen.remove(at: least)
+        var taken = Array(repeating: [ClosedRange<CGFloat>](), count: rows), result: [Event] = []
+        for var event in events.sorted(by: { $0.gain == $1.gain ? $0.date < $1.date : $0.gain > $1.gain }) {
+            event.x = position(event.date, now: now, width: width)
+            let name = (event.account.name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width
+            let gain = ("+\(event.gain)%" as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]).width
+            // 图标 14、两处间隔 12、左右边距 15，再留一点余量。
+            event.width = min(200, ceil(name) + ceil(gain) + 46)
+            event.flips = event.x + event.width > width
+            let left = event.flips ? event.x - event.width : event.x, span = left...(left + event.width + 6)
+            guard let row = taken.firstIndex(where: { $0.allSatisfy { !$0.overlaps(span) } }) else { continue }
+            taken[row].append(span)
+            event.row = row
+            result.append(event)
         }
+        return (result, events.count - result.count)
     }
 
     private static func position(_ date: Date, now: Date, width: CGFloat) -> CGFloat {

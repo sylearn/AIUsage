@@ -89,7 +89,7 @@ private struct DashboardHeader: View {
             if totals.action > 0 { parts.append(L("\(totals.action) need attention", "\(totals.action) 个要处理")) }
         }
         let working = sessions.sessions.filter { $0.activity != nil }.count
-        if working > 0 { parts.append(L("\(working) sessions active", "\(working) 个会话进行中")) }
+        if working > 0 { parts.append(L(SessionPlural.en(working, "session") + " active", "\(working) 个会话进行中")) }
         return parts.joined(separator: " · ")
     }
 }

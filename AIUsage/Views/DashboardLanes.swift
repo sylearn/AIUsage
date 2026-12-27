@@ -38,8 +38,8 @@ struct DashboardLanes: View {
             LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(Array(lanes.enumerated()), id: \.element.id) { index, lane in
                     cell(lane)
-                        .overlay(alignment: .leading) { if index % columns.count > 0 { Divider() } }
-                        .overlay(alignment: .top) { if index >= columns.count { Divider() } }
+                        .overlay(alignment: .leading) { if index % columns.count > 0 { Rectangle().fill(.separator).frame(width: 1) } }
+                        .overlay(alignment: .top) { if index >= columns.count { Rectangle().fill(.separator).frame(height: 1) } }
                 }
             }
             .appPanel()
@@ -87,8 +87,10 @@ struct DashboardLanes: View {
             (PaceText.percent(pace), L("left · \(window.label)", "\(window.label)剩余"))
         } else if let amount = amount(lane) {
             (NodeBalancePresentation.money(amount), amount.scope == .account ? L("balance", "账号余额") : L("key limit left", "Key 限额剩余"))
+        } else if let today = today(lane.client) {
+            (formatCurrencyCompact(today.cost), L("today", "今天"))
         } else {
-            (formatCurrencyCompact(today(lane.client)?.cost ?? 0), L("today", "今天"))
+            ("—", "")
         }
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(value).font(AppFont.figure).foregroundStyle(pace?.level.textColor ?? .primary).lineLimit(1).minimumScaleFactor(0.6)
@@ -103,7 +105,8 @@ struct DashboardLanes: View {
             if let verdict = PaceText.verdict(pace) { return [verdict, pace.remaining < 0.5 ? nil : back].compactMap { $0 }.joined(separator: L(", ", "，")) }
             return PaceText.resetClock(pace).map { L("Enough until then · \($0)", "够用到 \($0)") } ?? L("Enough", "够用")
         }
-        guard let today = today(lane.client), today.tokens > 0 else { return L("Nothing used today", "今天还没用") }
+        guard let today = today(lane.client) else { return amount(lane) == nil ? L("No balance reported", "没有余额信息") : L("Billed to this balance", "从这个余额扣费") }
+        guard today.tokens > 0 else { return L("Nothing used today", "今天还没用") }
         let tokens = formatCompactNumber(Double(today.tokens))
         return today.cost > 0 && amount(lane) != nil
             ? L("\(formatCurrencyCompact(today.cost)) today, \(tokens) tokens", "今天用了 \(formatCurrencyCompact(today.cost))，\(tokens) tokens")

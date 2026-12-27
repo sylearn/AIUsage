@@ -83,11 +83,15 @@ enum PaceText {
         pace.resetAt.map { span($0.timeIntervalSince(now)) }
     }
 
+    static func clock(_ date: Date) -> String {
+        date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits).locale(locale))
+    }
+
     /// 「14:05 恢复」「12 月 31 日恢复」。
     static func resetClock(_ pace: QuotaPace, now: Date = Date()) -> String? {
         guard let date = pace.resetAt else { return nil }
         if Calendar.current.isDate(date, inSameDayAs: now) {
-            let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits).locale(locale))
+            let time = clock(date)
             return L("Resets \(time)", "\(time) 恢复")
         }
         let day = date.formatted(.dateTime.month().day().hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits).locale(locale))
