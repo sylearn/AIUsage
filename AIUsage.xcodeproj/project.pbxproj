@@ -32,7 +32,6 @@
 		23024E4E6A2F44E58FA54956 /* DashboardLanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4060FFF780253A4E75E31DAC /* DashboardLanes.swift */; };
 		5EFAD7742F87AFE700A15674 /* APIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD7442F87AC7100A15674 /* APIService.swift */; };
 		A5A0E1C12F9A001000A15674 /* QuotaShareService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A0E1C02F9A001000A15674 /* QuotaShareService.swift */; };
-		5EFAD7762F87AFE700A15674 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD74A2F87AC7100A15674 /* ProvidersView.swift */; };
 		29D39552BB790D8579705DE2 /* AccountInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8300DF6E3310D8951540E96 /* AccountInspector.swift */; };
 		0D9C88CFA54BF1CB49AE56AE /* SubscriptionsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 123713246CA4DEFD89095AA3 /* SubscriptionsList.swift */; };
 		C8A8066491D722D422543575 /* AccountViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C4250A3DACC6A1B9EB12C98 /* AccountViews.swift */; };
@@ -297,7 +296,6 @@
 		869DEE0E73438BB1A08959C1 /* DashboardResets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardResets.swift; sourceTree = "<group>"; };
 		4060FFF780253A4E75E31DAC /* DashboardLanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardLanes.swift; sourceTree = "<group>"; };
 		5EFAD7482F87AC7100A15674 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
-		5EFAD74A2F87AC7100A15674 /* ProvidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersView.swift; sourceTree = "<group>"; };
 		E8300DF6E3310D8951540E96 /* AccountInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountInspector.swift; sourceTree = "<group>"; };
 		123713246CA4DEFD89095AA3 /* SubscriptionsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionsList.swift; sourceTree = "<group>"; };
 		8C4250A3DACC6A1B9EB12C98 /* AccountViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountViews.swift; sourceTree = "<group>"; };
@@ -787,7 +785,6 @@
 				5EFAD7532F87AC7200A15674 /* InboxView.swift */,
 				5EFAD7542F87AC7200A15674 /* SmallProgressView.swift */,
 				5EFAD7562F87AC7200A15674 /* ProviderPickerView.swift */,
-				5EFAD74A2F87AC7100A15674 /* ProvidersView.swift */,
 				E8300DF6E3310D8951540E96 /* AccountInspector.swift */,
 				123713246CA4DEFD89095AA3 /* SubscriptionsList.swift */,
 				8C4250A3DACC6A1B9EB12C98 /* AccountViews.swift */,
@@ -1071,7 +1068,6 @@
 				C0DECB000000000000000003 /* CodexResetCreditsView.swift in Sources */,
 				BABA33000000000000000001 /* NodeBalanceView.swift in Sources */,
 				A630AC0913D5E5653B6F7F21 /* PulsingDot.swift in Sources */,
-				5EFAD7762F87AFE700A15674 /* ProvidersView.swift in Sources */,
 				29D39552BB790D8579705DE2 /* AccountInspector.swift in Sources */,
 				0D9C88CFA54BF1CB49AE56AE /* SubscriptionsList.swift in Sources */,
 				C8A8066491D722D422543575 /* AccountViews.swift in Sources */,

@@ -167,12 +167,17 @@ final class SessionCenterStore: ObservableObject {
             return order.map { SessionGroup(id: "project:" + $0, title: $0, sessions: buckets[$0] ?? []) }
         case .time:
             var result: [SessionGroup] = []
-            let pinned = list.filter(\.isPinned)
+            // 正在进行的排最前，不管多久以前开始、有没有置顶。
+            let live = list.filter { $0.activity != nil }
+            if !live.isEmpty {
+                result.append(SessionGroup(id: "live", title: L("Active", "进行中", key: "sessions.group.live"), sessions: live))
+            }
+            let pinned = list.filter { $0.isPinned && $0.activity == nil }
             if !pinned.isEmpty {
                 result.append(SessionGroup(id: "pinned", title: L("Pinned", "置顶", key: "sessions.group.pinned"), sessions: pinned))
             }
             var buckets: [SessionDateText.Bucket: [SessionSummary]] = [:]
-            for session in list where !session.isPinned {
+            for session in list where !session.isPinned && session.activity == nil {
                 buckets[SessionDateText.bucket(for: session.updatedAt), default: []].append(session)
             }
             for bucket in SessionDateText.Bucket.allCases {
@@ -184,7 +189,7 @@ final class SessionCenterStore: ObservableObject {
         }
     }
 
-    /// 列表里从上到下的顺序（置顶组在前），供 ↑↓ 键导航。
+    /// 按列表里从上到下的顺序，供 ↑↓ 键导航。
     func selectAdjacent(_ offset: Int) {
         let order = groups.flatMap(\.sessions)
         guard !order.isEmpty else { return }
@@ -629,7 +634,7 @@ enum SessionDateText {
             switch self {
             case .today: return L("Today", "今天", key: "sessions.group.today")
             case .yesterday: return L("Yesterday", "昨天", key: "sessions.group.yesterday")
-            case .week: return L("This week", "本周", key: "sessions.group.week")
+            case .week: return L("Last 7 days", "近 7 天")
             case .earlier: return L("Earlier", "更早", key: "sessions.group.earlier")
             }
         }
@@ -643,7 +648,7 @@ enum SessionDateText {
         return .earlier
     }
 
-    /// 今天「14:27」，昨天「昨天 22:58」，本周「周三」，今年「10月26日」，更早「2025/10/23」。
+    /// 今天「14:27」，昨天「昨天 22:58」，近 7 天「周三」，今年「10月26日」，更早「2025/10/23」。
     static func short(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: AppSettings.shared.language == "zh" ? "zh_CN" : "en_US")
@@ -662,6 +667,12 @@ enum SessionDateText {
             formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yyyyMMdd")
             return formatter.string(from: date)
         }
+    }
+
+    /// 按时间分组的列表里，「昨天」已经写在组标题上，行里只写几点。
+    static func row(_ date: Date, inTimeGroup: Bool) -> String {
+        guard inTimeGroup, Calendar.current.isDateInYesterday(date) else { return short(date) }
+        return date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().locale(Locale(identifier: "en_GB")))
     }
 
     static func full(_ date: Date) -> String {

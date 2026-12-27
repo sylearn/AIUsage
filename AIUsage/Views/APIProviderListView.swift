@@ -1,15 +1,10 @@
 import SwiftUI
 
 // MARK: - API Provider List
-// 「服务商 → API 提供商」分类下的列表：新增/编辑统一上游配置，并在行上直接分发到各客户端。
+// API 提供商页：新增/编辑统一上游配置，并在行上直接分发到各客户端。
 // 操作反馈：行内按钮即时态 + 顶部轻横幅。
 
 struct APIProviderListView: View {
-    var searchText: String = ""
-    /// 顶部工具栏「新增」触发信号：置 true 即打开新建编辑器（由本视图复位）。
-    @Binding var requestNew: Bool
-    var onClearSearch: (() -> Void)?
-
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var store = APIProviderStore.shared
     @ObservedObject private var profileStore = NodeProfileStore.shared
@@ -23,6 +18,8 @@ struct APIProviderListView: View {
     @State private var flash: AppFlash?
     @State private var syncPhases: [String: APIProviderCard.SyncPhase] = [:]
     @State private var listFilter: APIProviderListFilter = .all
+    @State private var searchText = ""
+    @Environment(\.colorScheme) private var scheme
 
     private struct TargetChange: Equatable {
         let providerID: String
@@ -84,7 +81,11 @@ struct APIProviderListView: View {
     }
 
     var body: some View {
-        content
+        VStack(spacing: 0) {
+            if !store.providers.isEmpty { header }
+            content
+        }
+        .appPageBackground(scheme)
         .appFlashOverlay(flash)
         .modelSyncFlashOverlay()
         .onAppear { harnessLinks.refresh() }
@@ -100,11 +101,6 @@ struct APIProviderListView: View {
         } message: {
             Text(L("The node created from “\(removal?.provider.displayName ?? "")” is deleted there. The provider itself stays.",
                    "由「\(removal?.provider.displayName ?? "")」生成的节点会被删除，提供商本身保留。"))
-        }
-        .onChange(of: requestNew) { _, newValue in
-            guard newValue else { return }
-            editorContext = EditorContext(id: "new", provider: APIProvider(), initialTargets: [])
-            requestNew = false
         }
         .sheet(item: $editorContext) { ctx in
             APIProviderEditorView(provider: ctx.provider, initialTargets: ctx.initialTargets) { provider, targets in
@@ -141,106 +137,51 @@ struct APIProviderListView: View {
         }
     }
 
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            AppPageHeader(title: L("API Providers", "API 提供商"), status: L("Set up an API once, then click a client to use it there", "配置一次，点客户端图标就能在那里使用")) {
+                Button(action: createProvider) { Label(L("New Provider", "新增提供商"), systemImage: "plus") }
+                    .buttonStyle(AppButtonStyle(kind: .primary)).keyboardShortcut("n", modifiers: .command).help(L("New Provider", "新增提供商") + "  ⌘N")
+            }
+            HStack(spacing: 10) {
+                AppSearchField(prompt: L("Name or address", "名称或地址"), text: $searchText).frame(maxWidth: 270)
+                AppSegmented(segments: [
+                    .init(value: .all, title: APIProviderListFilter.all.title, count: store.providers.count),
+                    .init(value: .distributed, title: APIProviderListFilter.distributed.title, count: distributedCount),
+                    .init(value: .idle, title: APIProviderListFilter.idle.title, count: idleCount)
+                ], selection: $listFilter)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: 1_080)
+        .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func createProvider() { editorContext = EditorContext(id: "new", provider: APIProvider(), initialTargets: []) }
+
     @ViewBuilder
     private var content: some View {
         if store.providers.isEmpty {
-            emptyState
-        } else if searchedProviders.isEmpty {
-            searchEmptyState
+            VStack(spacing: 14) {
+                PanelPlaceholder(icon: "shippingbox", title: L("No API providers yet", "还没有 API 提供商"),
+                                 message: L("Set up an API once, then use it in Codex, Claude, OpenCode, Harness and CPA with one click each.",
+                                            "配置一次，点一下就能用在 Codex、Claude、OpenCode、Harness 和 CPA 里。"))
+                Button(action: createProvider) { Label(L("New Provider", "新增提供商"), systemImage: "plus") }
+                    .buttonStyle(AppButtonStyle(kind: .primary)).keyboardShortcut("n", modifiers: .command)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if filteredProviders.isEmpty {
-            filterEmptyState
+            VStack(spacing: 14) {
+                PanelPlaceholder(icon: "magnifyingglass", title: L("Nothing matches", "没有符合条件的提供商"), message: L("Change the search or the filter.", "换个关键词或筛选条件。"))
+                Button(L("Show all providers", "显示全部提供商")) { searchText = ""; listFilter = .all }.buttonStyle(AppButtonStyle())
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    overviewRow
-                    providerList
-                }
-                .frame(maxWidth: 1080)
-                .padding(18)
-                .frame(maxWidth: .infinity)
+                providerList.frame(maxWidth: 1_080).padding(.horizontal, 20).padding(.bottom, 24).frame(maxWidth: .infinity)
             }
         }
-    }
-
-    private var overviewRow: some View {
-        HStack(spacing: 12) {
-            filterCapsules
-            Text(L("Click a client icon to distribute", "点击客户端图标即可分发"))
-                .font(.caption).foregroundStyle(.secondary).fixedSize()
-        }
-    }
-
-    private var filterCapsules: some View {
-        GatewayStatCapsuleRow(
-            items: [
-                .init(
-                    id: "all",
-                    value: "\(store.providers.count)",
-                    title: L("providers", "提供商"),
-                    systemImage: "shippingbox.fill",
-                    tint: .indigo
-                ),
-                .init(
-                    id: "distributed",
-                    value: "\(distributedCount)",
-                    title: L("distributed", "已分发"),
-                    systemImage: "arrow.triangle.branch",
-                    tint: .green
-                ),
-                .init(
-                    id: "idle",
-                    value: "\(idleCount)",
-                    title: L("idle", "未分发"),
-                    systemImage: "circle.dashed",
-                    tint: .secondary
-                ),
-            ],
-            selectedId: listFilter.rawValue,
-            onSelect: { id in
-                if let next = APIProviderListFilter(rawValue: id) {
-                    withAnimation(.easeInOut(duration: 0.15)) { listFilter = next }
-                }
-            }
-        )
-    }
-
-    private var searchEmptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 36))
-                .foregroundStyle(.secondary)
-            Text(L("No matching providers", "没有匹配的提供商"))
-                .font(.title3.weight(.semibold))
-            Text(L("Try a different keyword, or clear the search.", "试试其他关键词，或清除搜索。"))
-                .font(.body)
-                .foregroundStyle(.secondary)
-            if let onClearSearch {
-                Button(L("Clear Search", "清除搜索"), action: onClearSearch)
-                    .buttonStyle(.bordered)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-    }
-
-    private var filterEmptyState: some View {
-        VStack(spacing: 14) {
-            overviewRow
-                .padding(.horizontal, 18)
-                .padding(.top, 18)
-            Spacer(minLength: 0)
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 36))
-                .foregroundStyle(.secondary)
-            Text(L("Nothing in this filter", "此筛选下没有条目"))
-                .font(.title3.weight(.semibold))
-            Button(L("Show all", "显示全部")) {
-                listFilter = .all
-            }
-            .buttonStyle(.bordered)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// 搜索或筛选时只显示部分条目，此时禁止拖拽，避免用部分列表重写整表顺序。
@@ -280,37 +221,6 @@ struct APIProviderListView: View {
             onCopied: { showFlash(.info($0)) },
             onOpenTarget: openDistributedTarget
         )
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "shippingbox")
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text(L("No API providers yet", "还没有 API 提供商"))
-                .font(.title3.weight(.semibold))
-            Text(L(
-                "Create one unified upstream config and distribute it to Codex, Claude, OpenCode, Harness and CPA with one click each.",
-                "创建一份统一的上游配置，点一下即可分发到 Codex、Claude、OpenCode、Harness 与 CPA。"
-            ))
-            .font(.body)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 480)
-            Button {
-                editorContext = EditorContext(id: "new", provider: APIProvider(), initialTargets: [])
-            } label: {
-                ProviderActionLabel(
-                    title: L("New API Provider", "新增 API 提供商"),
-                    systemImage: "plus",
-                    style: .primary,
-                    minWidth: 120
-                )
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
     }
 
     // MARK: - Actions

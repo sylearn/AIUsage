@@ -124,24 +124,14 @@ struct ProviderPickerView: View {
                     HStack(spacing: 8) {
                         Button {
                             selection = Set(items.map(\.id))
-                        } label: {
-                            ProviderActionLabel(
-                                title: L("Select All", "全选"),
-                                systemImage: "checkmark.circle"
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        } label: { Label(L("Select All", "全选"), systemImage: "checkmark.circle") }
+                        .buttonStyle(AppButtonStyle(kind: .plain))
                         .disabled(selection.count == items.count)
 
                         Button {
                             selection.removeAll()
-                        } label: {
-                            ProviderActionLabel(
-                                title: L("Clear", "清空"),
-                                systemImage: "xmark.circle"
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        } label: { Label(L("Clear", "清空"), systemImage: "xmark.circle") }
+                        .buttonStyle(AppButtonStyle(kind: .plain))
                         .disabled(selection.isEmpty)
                     }
                     .font(.subheadline)
@@ -162,10 +152,7 @@ struct ProviderPickerView: View {
                 Spacer()
 
                 if !items.isEmpty {
-                    ProviderSearchControl(
-                        placeholder: L("Search apps", "搜索应用"),
-                        text: $searchText
-                    )
+                    AppSearchField(prompt: L("Search apps", "搜索应用"), text: $searchText)
                         .frame(maxWidth: 260)
                 }
             }
@@ -237,15 +224,8 @@ struct ProviderPickerView: View {
 
             Button {
                 close()
-            } label: {
-                ProviderActionLabel(
-                    title: L("Close", "关闭"),
-                    systemImage: "xmark",
-                    style: .primary,
-                    minWidth: 96
-                )
-            }
-            .buttonStyle(.plain)
+            } label: { Label(L("Close", "关闭"), systemImage: "xmark") }
+            .buttonStyle(AppButtonStyle(kind: .primary))
 
             Spacer()
         }
@@ -271,14 +251,8 @@ struct ProviderPickerView: View {
 
             Button {
                 searchText = ""
-            } label: {
-                ProviderActionLabel(
-                    title: L("Clear Search", "清空搜索"),
-                    systemImage: "xmark.circle",
-                    minWidth: 102
-                )
-            }
-            .buttonStyle(.plain)
+            } label: { Label(L("Clear Search", "清空搜索"), systemImage: "xmark.circle") }
+            .buttonStyle(AppButtonStyle(kind: .plain))
 
             Spacer()
         }
@@ -303,28 +277,15 @@ struct ProviderPickerView: View {
             if mode == .add || mode == .manage {
                 Button {
                     close()
-                } label: {
-                    ProviderActionLabel(
-                        title: L("Cancel", "取消"),
-                        systemImage: "xmark",
-                        minWidth: 82
-                    )
-                }
-                .buttonStyle(.plain)
+                } label: { Label(L("Cancel", "取消"), systemImage: "xmark") }
+                .buttonStyle(AppButtonStyle(kind: .plain))
                 .keyboardShortcut(.cancelAction)
             }
 
             Button {
                 submit()
-            } label: {
-                ProviderActionLabel(
-                    title: submitButtonTitle,
-                    systemImage: submitButtonIcon,
-                    style: .primary,
-                    minWidth: 132
-                )
-            }
-            .buttonStyle(.plain)
+            } label: { Label(submitButtonTitle, systemImage: submitButtonIcon) }
+            .buttonStyle(AppButtonStyle(kind: .primary))
             .disabled(isSubmitDisabled)
             .keyboardShortcut(.defaultAction)
         }

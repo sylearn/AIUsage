@@ -71,6 +71,11 @@ nonisolated enum AccountListQuery {
     }
 }
 
+struct ProviderEditorTarget: Identifiable {
+    let providerId: String
+    var id: String { providerId }
+}
+
 struct SubscriptionsView: View {
     /// 只用来调用动作，不订阅：AppState 会转发每一次刷新，订阅它整页都要跟着重算。
     private let appState = AppState.shared

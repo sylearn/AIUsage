@@ -1,201 +1,81 @@
+import Observation
 import QuotaBackend
 import SwiftUI
 
 // MARK: - Session Reader
-// 会话中心右侧：头部（工具、标题、元信息、动作）、正文（提问 / 回复 / 步骤组 / 提示）与大纲。
-// 步骤组默认折叠，含失败步骤的组默认展开并用橙色标出。
-// 搜索时高亮搜索词；从全文搜索结果点进来会滚到命中的那一条。会话进行中、视图停在底部时跟着新内容滚动。
+// 会话中心右侧：头部、正文（提问 / 回复 / 步骤组 / 提示），以及提问大纲和本次会话的概况。
+// 列表搜索的词会高亮，从全文搜索结果点进来会滚到命中处；会话内查找用 ⇧⌘F。
+// 会话进行中、视图停在底部时跟着新内容滚动。
 
 struct SessionReaderView: View {
     @ObservedObject var store: SessionCenterStore
     let session: SessionSummary
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var isFinding = false
+    @State private var width: CGFloat = 760
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().opacity(0.6)
+            Divider()
             content
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .background(alignment: .topLeading) {
+            Group {
+                // ⌘↩ 继续：拆分按钮的主动作不能直接挂快捷键，用隐藏按钮承接。
+                Button("") { Task { await store.resume(session) } }.keyboardShortcut(.return, modifiers: .command).disabled(session.resumeBlocker != nil)
+                Button("") { isFinding = true }.keyboardShortcut("f", modifiers: [.command, .shift])
+            }
+            .opacity(0).accessibilityHidden(true)
         }
     }
 
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 窗口窄时依次收起：按钮文字缩短 → 工具名称 → 复制按钮（「更多」菜单里也有）→ 状态只留圆点，保证一行放下、不折行。
-            ViewThatFits(in: .horizontal) {
-                headerBar(showToolName: true, compactResume: false)
-                headerBar(showToolName: true, compactResume: true)
-                headerBar(showToolName: false, compactResume: true)
-                headerBar(showToolName: false, compactResume: true, showsCopy: false)
-                headerBar(showToolName: false, compactResume: true, showsCopy: false, compactBadges: true)
-            }
-            Text(session.title)
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(AppContent.primary(colorScheme))
-                .lineLimit(3)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(session.title)
-            metadata
-        }
-        .padding(.horizontal, 28)
-        .padding(.top, 14)
-        .padding(.bottom, 16)
-        .background(alignment: .topLeading) {
-            // ⌘↩ 继续：拆分按钮的主动作不能直接挂快捷键，用一个隐藏按钮承接。
-            Button("") { Task { await store.resume(session) } }
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(session.resumeBlocker != nil)
-                .hidden()
-        }
-    }
-
-    private func headerBar(showToolName: Bool, compactResume: Bool, showsCopy: Bool = true, compactBadges: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            ProviderIconView(session.tool.rawValue, size: 16)
-                .help(session.tool.displayName)
-            if showToolName {
-                Text(session.tool.displayName)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(AppContent.secondary(colorScheme))
-                    .fixedSize()
-            }
-            if session.isPinned, !compactBadges {
-                badge(L("Pinned", "已置顶", key: "sessions.badge.pinned"), tint: AppContent.secondary(colorScheme))
-            }
-            if let activity = session.activity {
-                if compactBadges {
-                    SessionActivityDot(activity: activity)
-                        .help(SessionActivityLabel.title(activity))
-                } else {
-                    SessionActivityLabel(activity: activity, tool: session.tool)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(SessionActivityDot.tint(activity, colorScheme))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(SessionActivityDot.tint(activity, colorScheme).opacity(0.13), in: Capsule())
-                        .fixedSize()
-                }
-            }
-            if let blocker = session.resumeBlocker {
-                if compactBadges {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.orange)
-                        .help(Self.blockerText(blocker))
-                } else {
-                    badge(Self.blockerText(blocker), tint: .orange)
-                }
-            }
-            Spacer(minLength: 12)
-            actions(compactResume: compactResume, showsCopy: showsCopy)
-        }
-        .frame(minHeight: 28)
-    }
-
-    private func actions(compactResume: Bool, showsCopy: Bool) -> some View {
-        HStack(spacing: 2) {
-            if showsCopy, session.tool.resumesInTerminal {
-                Button {
-                    store.copyCommand(session)
-                } label: {
-                    Image(systemName: "doc.on.doc")
-                }
-                .buttonStyle(SessionIconButtonStyle())
-                .help(L("Copy Resume Command", "复制恢复命令", key: "sessions.action.copy_command"))
-                .accessibilityLabel(L("Copy Resume Command", "复制恢复命令", key: "sessions.action.copy_command"))
-                .disabled(session.resumeBlocker == .directoryMissing)
-            }
-
-            Menu {
-                SessionActionsMenu(store: store, session: session)
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .menuStyle(.button)
-            .buttonStyle(SessionIconButtonStyle())
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(L("More", "更多", key: "sessions.action.more"))
-
-            SessionResumeButton(store: store, session: session, compact: compactResume)
-                .disabled(session.resumeBlocker != nil)
-                .padding(.leading, 6)
-        }
-    }
-
-    /// 元信息固定两行：第一行在哪（目录、分支），第二行是概况。都不换行，放不下时第一行从中间截断，
-    /// 第二行从最不重要的一项开始收起，所以窄窗口下头部高度不变。
-    private var metadata: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if session.directory != nil || session.gitBranch != nil {
-                HStack(spacing: 14) {
-                    if let directory = session.directory {
-                        metaItem("folder", Self.abbreviated(directory))
-                            .help(directory)
-                            .layoutPriority(1)
-                    }
-                    if let branch = session.gitBranch {
-                        metaItem("arrow.triangle.branch", branch, monospaced: true)
-                    }
-                }
-            }
-            ViewThatFits(in: .horizontal) {
-                facts(model: true, tokens: true, id: true)
-                facts(model: true, tokens: true, id: false)
-                facts(model: false, tokens: true, id: false)
-                facts(model: false, tokens: false, id: false)
-            }
-        }
-    }
-
-    private func facts(model showsModel: Bool, tokens showsTokens: Bool, id showsID: Bool) -> some View {
         HStack(spacing: 14) {
-            metaItem("clock", L("Updated ", "更新于 ", key: "sessions.updated_prefix") + SessionDateText.short(session.updatedAt))
-                .help(SessionDateText.full(session.updatedAt))
-            if let prompts = session.promptCount {
-                metaItem("text.bubble", L(SessionPlural.en(prompts, "prompt"), "\(prompts) 轮提问"))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(session.title).font(AppFont.heading).lineLimit(1).truncationMode(.tail).textSelection(.enabled).help(session.title).accessibilityAddTraits(.isHeader)
+                    if let activity = session.activity {
+                        SessionActivityLabel(activity: activity, tool: session.tool).font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(SessionActivityDot.tint(activity, scheme)).fixedSize()
+                    } else if session.isPinned {
+                        Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(AppContent.tertiary(scheme)).help(L("Pinned", "已置顶", key: "sessions.badge.pinned"))
+                    }
+                    if let blocker = session.resumeBlocker { AppTag(text: Self.blockerText(blocker), tint: AppSignal.fast) }
+                }
+                HStack(spacing: 6) {
+                    ProviderIconView(session.tool.rawValue, size: 13).help(session.tool.displayName)
+                    Text(subtitle).lineLimit(1).truncationMode(.middle)
+                }
+                .font(AppFont.note).foregroundStyle(AppContent.secondary(scheme))
+                .help([session.directory, SessionDateText.full(session.updatedAt)].compactMap { $0 }.joined(separator: "\n"))
             }
-            if showsTokens, let tokens = session.tokens {
-                metaItem("number", formatCompactNumber(Double(tokens)) + " tokens")
-                    .help(L("Cumulative tokens recorded by the tool, cache reads included.",
-                            "工具记录的累计 token，含缓存读取。", key: "sessions.tokens.help"))
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                Button { isFinding.toggle() } label: { Image(systemName: "text.magnifyingglass") }
+                    .buttonStyle(AppButtonStyle(kind: .quiet)).help(L("Find in this session", "在这个会话里查找") + "  ⇧⌘F").accessibilityLabel(L("Find in this session", "在这个会话里查找"))
+                if width > 620, session.tool.resumesInTerminal {
+                    Button { store.copyCommand(session) } label: { Image(systemName: "doc.on.doc") }
+                        .buttonStyle(AppButtonStyle(kind: .quiet)).disabled(session.resumeBlocker == .directoryMissing)
+                        .help(L("Copy Resume Command", "复制恢复命令", key: "sessions.action.copy_command")).accessibilityLabel(L("Copy Resume Command", "复制恢复命令", key: "sessions.action.copy_command"))
+                }
+                Menu { SessionActionsMenu(store: store, session: session) } label: { Image(systemName: "ellipsis") }
+                    .menuStyle(.button).menuIndicator(.hidden).buttonStyle(AppButtonStyle(kind: .quiet)).fixedSize()
+                    .help(L("More", "更多", key: "sessions.action.more")).accessibilityLabel(L("More", "更多", key: "sessions.action.more"))
+                SessionResumeButton(store: store, session: session, compact: width < 620)
+                    .disabled(session.resumeBlocker != nil).padding(.leading, 8)
             }
-            if showsModel, let model = session.model {
-                metaItem("cpu", model)
-            }
-            if showsID {
-                metaItem("number.square", Self.shortID(session.sessionID), monospaced: true)
-                    .help(session.sessionID)
-            }
-        }
-        .fixedSize()
-    }
-
-    private func metaItem(_ systemImage: String, _ text: String, monospaced: Bool = false) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: systemImage)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(AppContent.tertiary(colorScheme))
-            Text(text)
-                .font(.system(size: monospaced ? 11.5 : 12, design: monospaced ? .monospaced : .default))
-                .foregroundStyle(AppContent.secondary(colorScheme))
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-    }
-
-    private func badge(_ text: String, tint: Color) -> some View {
-        Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .background(tint.opacity(0.12), in: Capsule())
-            .lineLimit(1)
             .fixedSize()
+        }
+        .padding(.leading, 24).padding(.trailing, 20).frame(height: 68)
+    }
+
+    private var subtitle: String {
+        [session.projectName, session.gitBranch, session.model, L("updated \(SessionDateText.short(session.updatedAt))", "\(SessionDateText.short(session.updatedAt)) 更新")]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: Content
@@ -204,48 +84,25 @@ struct SessionReaderView: View {
     private var content: some View {
         switch store.transcriptState {
         case .idle, .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            message(
-                systemImage: "archivebox",
-                title: L("Preview not available", "无法预览这个会话", key: "sessions.unavailable.title"),
-                detail: session.tool == .codex
-                    ? L("Codex kept only a compressed copy of this session. You can still resume it.",
-                        "Codex 只保留了这个会话的压缩记录，无法预览，仍可继续对话。", key: "sessions.unavailable.codex")
-                    : L("The tool left no readable content for this session.", "原工具没有留下可读的内容。",
-                        key: "sessions.unavailable.generic")
+            PanelPlaceholder(
+                icon: "archivebox", title: L("Preview not available", "无法预览这个会话", key: "sessions.unavailable.title"),
+                message: session.tool == .codex
+                    ? L("Codex kept only a compressed copy of this session. You can still resume it.", "Codex 只保留了这个会话的压缩记录，无法预览，仍可继续对话。", key: "sessions.unavailable.codex")
+                    : L("The tool left no readable content for this session.", "原工具没有留下可读的内容。", key: "sessions.unavailable.generic")
             )
+            .frame(maxHeight: .infinity)
         case .failed:
-            message(
-                systemImage: "exclamationmark.triangle",
-                title: L("Couldn't read this session", "读取这个会话失败", key: "sessions.failed.title"),
-                detail: L("The file may be in use or in a newer format. Try rescanning.",
-                          "文件可能正被占用，或格式较新。可以重新扫描后再试。", key: "sessions.failed.detail")
+            PanelPlaceholder(
+                icon: "exclamationmark.triangle", title: L("Couldn't read this session", "读取这个会话失败", key: "sessions.failed.title"),
+                message: L("The file may be in use or in a newer format. Try rescanning.", "文件可能正被占用，或格式较新。可以重新扫描后再试。", key: "sessions.failed.detail")
             )
+            .frame(maxHeight: .infinity)
         case .loaded(let transcript):
-            SessionTranscriptView(
-                session: session,
-                transcript: transcript,
-                terms: store.highlightTerms,
-                focus: store.focus?.sessionID == session.id ? store.focus : nil
-            )
+            SessionTranscriptView(session: session, transcript: transcript, terms: store.highlightTerms,
+                                  focus: store.focus?.sessionID == session.id ? store.focus : nil, isFinding: $isFinding)
         }
-    }
-
-    private func message(systemImage: String, title: String, detail: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: systemImage)
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(AppContent.tertiary(colorScheme))
-            Text(title).font(.system(size: 14, weight: .semibold))
-            Text(detail)
-                .font(.system(size: 12))
-                .foregroundStyle(AppContent.secondary(colorScheme))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Text helpers
@@ -261,11 +118,6 @@ struct SessionReaderView: View {
         }
     }
 
-    /// Harness 的 ID 都以 session- 开头，去掉后前几位才有区分度。
-    static func shortID(_ id: String) -> String {
-        String((id.hasPrefix("session-") ? id.dropFirst(8) : id[...]).prefix(8))
-    }
-
     static func abbreviated(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
@@ -274,69 +126,132 @@ struct SessionReaderView: View {
 
 // MARK: - Transcript
 
+/// 会话内查找命中的一处：哪一条，以及在那一条里的相对位置（0 为开头）。
+nonisolated struct SessionHit: Equatable, Sendable {
+    let itemID: Int
+    let fraction: Double
+
+    static func find(_ query: String, in items: [TranscriptItem]) -> [SessionHit] {
+        guard !query.isEmpty else { return [] }
+        return items.flatMap { item in
+            let text = NSString(string: text(of: item)), length = text.length
+            var hits: [SessionHit] = [], start = 0
+            while start < length {
+                let range = text.range(of: query, options: .caseInsensitive, range: NSRange(location: start, length: length - start))
+                guard range.length > 0 else { break }
+                hits.append(.init(itemID: item.id, fraction: Double(range.location) / Double(length)))
+                start = NSMaxRange(range)
+            }
+            return hits
+        }
+    }
+
+    /// 与界面上显示的文字一致，搜到的都看得见。
+    static func text(of item: TranscriptItem) -> String {
+        switch item.entry {
+        case .prompt(let text), .reply(let text): text
+        case .steps(let steps): steps.map { [$0.detail, $0.failureNote ?? ""].joined(separator: " ") }.joined(separator: "\n")
+        case .notice: ""
+        }
+    }
+}
+
+/// 正文滚到哪一轮提问。只有大纲读它，滚动时正文不用跟着重画。
+@MainActor
+@Observable
+private final class ReadingPosition {
+    private(set) var prompt: Int?
+    @ObservationIgnored private var visible: Set<Int> = []
+    @ObservationIgnored var prompts: [Int] = []
+
+    func update(_ id: Int, isVisible: Bool) {
+        if isVisible { visible.insert(id) } else { visible.remove(id) }
+        guard let first = visible.min() else { return }
+        // 屏幕最上面那条属于哪一轮；开头还没到第一个提问时算第一轮。
+        let next = prompts.last { $0 <= first } ?? prompts.first
+        if next != prompt { prompt = next }
+    }
+}
+
 private struct SessionTranscriptView: View {
     let session: SessionSummary
     let transcript: SessionTranscript
     let terms: [String]
     let focus: SessionCenterStore.TranscriptFocus?
-    @Environment(\.colorScheme) private var colorScheme
+    @Binding var isFinding: Bool
+    @State private var position = ReadingPosition()
+    @State private var query = ""
+    @State private var hits: [SessionHit] = []
+    @State private var current = 0
+    @State private var width: CGFloat = 760
     /// 正文末尾是否在可见范围内（会话进行中时据此决定要不要跟着新内容滚动）。
     @State private var atBottom = false
+    @Environment(\.colorScheme) private var scheme
     /// 条目序号从 0 开始，用 -1 标记末尾。
     private static let bottomID = -1
 
-    private var outline: [(index: Int, item: TranscriptItem, text: String)] {
-        var number = 0
-        return transcript.items.compactMap { item in
-            guard case .prompt(let text) = item.entry else { return nil }
-            number += 1
-            return (number, item, text)
-        }
-    }
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var highlighted: [String] { isFinding && !term.isEmpty ? [term] : terms }
+    private var currentHit: SessionHit? { isFinding && hits.indices.contains(current) ? hits[current] : nil }
 
     var body: some View {
         ScrollViewReader { proxy in
-            GeometryReader { geometry in
-                HStack(spacing: 0) {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 16) {
-                            if transcript.omittedCount > 0 {
-                                Text(L(SessionPlural.en(transcript.omittedCount, "earlier item") + " omitted", "已省略 \(transcript.omittedCount) 条较早的内容"))
-                                    .font(.system(size: 11.5))
-                                    .foregroundStyle(AppContent.tertiary(colorScheme))
-                                    .frame(maxWidth: .infinity)
-                            }
-                            ForEach(transcript.items) { item in
-                                TranscriptItemView(tool: session.tool, item: item, terms: terms)
-                                    .id(item.id)
-                            }
-                            Color.clear
-                                .frame(height: 1)
-                                .id(Self.bottomID)
-                                .onAppear { atBottom = true }
-                                .onDisappear { atBottom = false }
+            HStack(spacing: 0) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 18) {
+                        if transcript.omittedCount > 0 {
+                            Text(L(SessionPlural.en(transcript.omittedCount, "earlier item") + " omitted", "已省略 \(transcript.omittedCount) 条较早的内容"))
+                                .font(AppFont.note).foregroundStyle(AppContent.tertiary(scheme)).frame(maxWidth: .infinity)
                         }
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 22)
-                        .frame(maxWidth: 920, alignment: .leading)
-                        .frame(maxWidth: .infinity)
+                        ForEach(transcript.items) { item in
+                            TranscriptItemView(tool: session.tool, item: item, terms: highlighted, isCurrentHit: currentHit?.itemID == item.id)
+                                .equatable()
+                                .id(item.id)
+                                .onAppear { position.update(item.id, isVisible: true) }
+                                .onDisappear { position.update(item.id, isVisible: false) }
+                        }
+                        Color.clear.frame(height: 1).id(Self.bottomID)
+                            .onAppear { atBottom = true }.onDisappear { atBottom = false }
                     }
-                    if geometry.size.width > 860 {
-                        Divider().opacity(0.6)
-                        outlineColumn(proxy: proxy)
-                            .frame(width: 236)
+                    .padding(.horizontal, 24).padding(.vertical, 24)
+                    .frame(maxWidth: 780).frame(maxWidth: .infinity)
+                }
+                // 查找条浮在上面时把开头让出来。
+                .contentMargins(.top, isFinding ? 40 : 0, for: .scrollContent)
+                .overlay(alignment: .topTrailing) {
+                    if isFinding {
+                        SessionFindBar(query: $query, position: hits.isEmpty ? nil : (current + 1, hits.count), step: { step($0) }, close: { isFinding = false })
+                            .padding(14).transition(.move(edge: .top).combined(with: .opacity))
                     }
                 }
+                .animation(.easeOut(duration: 0.14), value: isFinding)
+                if width > 740 {
+                    Divider()
+                    SessionOutline(session: session, transcript: transcript, position: position) { id in
+                        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .top) }
+                    }
+                    .frame(width: min(236, width * 0.28))
+                }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onAppear { position.prompts = prompts }
+            .onChange(of: transcript) { position.prompts = prompts }
+            .onChange(of: isFinding) { if isFinding, query.isEmpty { query = terms.joined(separator: " ") } }
+            .task(id: [term, "\(transcript.items.count)", "\(isFinding)"]) {
+                guard isFinding else { return }
+                // 连续输入时只查最后一次。
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard !Task.isCancelled else { return }
+                let term = term, items = transcript.items
+                let found = await Task.detached(priority: .userInitiated) { SessionHit.find(term, in: items) }.value
+                guard !Task.isCancelled else { return }
+                if found != hits { hits = found; current = 0 }
+            }
+            .task(id: currentHit) { if let hit = currentHit { await scroll(to: hit.itemID, fraction: hit.fraction, with: proxy) } }
             .task(id: focus) {
                 guard let focus, let item = transcript.items.first(where: { $0.id == focus.itemID }) else { return }
-                // 长回复里命中词可能在末尾：把这一条按命中词在文中的相对位置对齐到视口的同一位置，命中处就在屏幕上。
-                let anchor = UnitPoint(x: 0.5, y: Self.hitFraction(in: item, terms: terms))
-                // 等 LazyVStack 完成首轮布局再滚；按估算高度滚一次后再校正一次。
-                try? await Task.sleep(nanoseconds: 80_000_000)
-                proxy.scrollTo(focus.itemID, anchor: anchor)
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(focus.itemID, anchor: anchor) }
+                let first = terms.compactMap { SessionHit.find($0, in: [item]).first?.fraction }.min()
+                await scroll(to: focus.itemID, fraction: first ?? 0, with: proxy)
             }
             .onChange(of: transcript.items.last) { _, _ in
                 guard atBottom else { return }
@@ -345,154 +260,226 @@ private struct SessionTranscriptView: View {
         }
     }
 
-    /// 第一个搜索词在这一条文字里的相对位置（0 为开头）。
-    static func hitFraction(in item: TranscriptItem, terms: [String]) -> CGFloat {
-        let text: String
-        switch item.entry {
-        case .prompt(let value), .reply(let value):
-            text = value
-        case .steps(let steps):
-            text = steps.map { [$0.name, $0.detail, $0.failureNote ?? ""].joined(separator: " ") }.joined(separator: "\n")
-        case .notice:
-            return 0
-        }
-        let hits = terms.compactMap { text.range(of: $0, options: .caseInsensitive)?.lowerBound }
-        guard let first = hits.min(), !text.isEmpty else { return 0 }
-        return CGFloat(text.distance(from: text.startIndex, to: first)) / CGFloat(text.count)
+    private var prompts: [Int] {
+        transcript.items.compactMap { if case .prompt = $0.entry { $0.id } else { nil } }
     }
 
-    private func outlineColumn(proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("Outline", "大纲", key: "sessions.outline"))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppContent.secondary(colorScheme))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(outline, id: \.item.id) { entry in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(entry.item.id, anchor: .top) }
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("\(entry.index)")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(AppContent.tertiary(colorScheme))
-                                    .frame(width: 18, alignment: .trailing)
-                                    .monospacedDigit()
-                                Text(entry.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? entry.text)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(AppContent.primary(colorScheme))
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            .padding(.vertical, 5)
-                            .padding(.horizontal, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(SessionRowButtonStyle())
-                    }
-                }
-            }
-            stats
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 18)
-        .background(AppSurface.sidebar(colorScheme).opacity(colorScheme == .dark ? 0.35 : 0.45))
+    private func step(_ offset: Int) {
+        guard !hits.isEmpty else { return }
+        current = (current + offset + hits.count) % hits.count
     }
 
-    private var stats: some View {
-        let stats = transcript.stats
-        let items: [(String, Int, Bool)] = [
-            (L("prompts", "轮提问", key: "sessions.stats.prompts"), stats.prompts, false),
-            (L("tool calls", "次工具调用", key: "sessions.stats.tools"), stats.toolCalls, false),
-            (L("files changed", "个文件改动", key: "sessions.stats.files"), stats.filesChanged, false),
-            (L("failures", "次失败", key: "sessions.stats.failures"), stats.failures, stats.failures > 0)
-        ]
-        return LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
-                         alignment: .leading, spacing: 10) {
-            ForEach(items, id: \.0) { item in
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(item.1)")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(item.2 ? Color.orange : AppContent.primary(colorScheme))
-                        .monospacedDigit()
-                    Text(item.0)
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppContent.tertiary(colorScheme))
-                }
-            }
-        }
-        .padding(12)
-        .background(AppSurface.card(colorScheme), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(AppStroke.subtle(colorScheme)))
+    /// 长回复里命中词可能在末尾：把这一条按命中词在文中的相对位置对齐到视口的同一位置，命中处就在屏幕上。
+    /// 等 LazyVStack 完成首轮布局再滚；按估算高度滚一次后再校正一次。
+    private func scroll(to id: Int, fraction: Double, with proxy: ScrollViewProxy) async {
+        let anchor = UnitPoint(x: 0.5, y: min(0.92, max(0.12, fraction)))
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        guard !Task.isCancelled else { return }
+        proxy.scrollTo(id, anchor: anchor)
+        try? await Task.sleep(nanoseconds: 140_000_000)
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeInOut(duration: 0.18)) { proxy.scrollTo(id, anchor: anchor) }
     }
 }
 
-private struct TranscriptItemView: View {
-    let tool: SessionTool
-    let item: TranscriptItem
-    let terms: [String]
-    @Environment(\.colorScheme) private var colorScheme
+// MARK: - Find
+
+/// 会话内查找：回车或 ⌘G 下一个，⇧⌘G 上一个，Esc 关闭。
+private struct SessionFindBar: View {
+    @Binding var query: String
+    let position: (current: Int, total: Int)?
+    let step: (Int) -> Void
+    let close: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        switch item.entry {
-        case .prompt(let text):
-            HStack {
-                Spacer(minLength: 48)
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(L("You", "你", key: "sessions.you") + (item.date.map { " · " + Self.time($0) } ?? ""))
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppContent.tertiary(colorScheme))
-                    Text(SessionHighlight.attributed(text, terms: terms, scheme: colorScheme))
-                        .font(.system(size: 13.5))
-                        .foregroundStyle(AppContent.primary(colorScheme))
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(promptBubble, in: UnevenRoundedRectangle(
-                            topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4, topTrailingRadius: 14,
-                            style: .continuous))
-                }
+        let shape = RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous)
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(AppContent.tertiary(scheme))
+            TextField(L("Find in this session", "在这个会话里查找"), text: $query).textFieldStyle(.plain).font(AppFont.body).focused($focused)
+                .onSubmit { step(1); focused = true }
+                .onExitCommand(perform: close)
+            if !query.isEmpty {
+                Text(position.map { "\($0.current)/\($0.total)" } ?? L("None", "没有")).font(AppFont.note).monospacedDigit().foregroundStyle(AppContent.tertiary(scheme)).fixedSize()
             }
-        case .reply(let text):
-            HStack(alignment: .top, spacing: 10) {
-                ProviderIconView(tool.rawValue, size: 20)
-                    .padding(.top, 1)
-                MessageText(text: text, terms: terms)
-            }
-            .padding(.trailing, 16)
-        case .steps(let steps):
-            StepGroupView(steps: steps, terms: terms)
-                .padding(.leading, 30)
-        case .notice(let notice):
-            HStack(spacing: 6) {
-                Image(systemName: notice == .contextCompacted ? "arrow.down.right.and.arrow.up.left" : "stop.circle")
-                Text(notice == .contextCompacted
-                     ? L("Context compacted", "上下文已压缩", key: "sessions.notice.compacted")
-                     : L("Interrupted", "已中断", key: "sessions.notice.interrupted"))
-            }
-            .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(AppContent.tertiary(colorScheme))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(AppSurface.chip(colorScheme), in: Capsule())
-            .frame(maxWidth: .infinity)
+            Button { step(-1) } label: { Image(systemName: "chevron.up") }.keyboardShortcut("g", modifiers: [.command, .shift])
+                .help(L("Previous", "上一个") + "  ⇧⌘G").accessibilityLabel(L("Previous", "上一个")).disabled(position == nil)
+            Button { step(1) } label: { Image(systemName: "chevron.down") }.keyboardShortcut("g", modifiers: .command)
+                .help(L("Next", "下一个") + "  ⌘G").accessibilityLabel(L("Next", "下一个")).disabled(position == nil)
+            Button(action: close) { Image(systemName: "xmark") }.help(L("Close", "关闭")).accessibilityLabel(L("Close", "关闭"))
+        }
+        .buttonStyle(AppButtonStyle(kind: .quiet, isCompact: true))
+        .padding(.leading, 12).padding(.trailing, 4).frame(width: 330, height: 38)
+        .background(AppSurface.floatingPanel(scheme), in: shape)
+        .overlay(shape.strokeBorder(AppStroke.card(scheme)).allowsHitTesting(false))
+        .shadow(color: AppShadow.floatingPanel(scheme), radius: 10, y: 4)
+        .onAppear { focused = true }
+    }
+}
+
+// MARK: - Outline
+
+private struct SessionOutline: View {
+    let session: SessionSummary
+    let transcript: SessionTranscript
+    let position: ReadingPosition
+    let open: (Int) -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    private var prompts: [(item: TranscriptItem, text: String)] {
+        transcript.items.compactMap { item in
+            guard case .prompt(let text) = item.entry else { return nil }
+            return (item, text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text)
         }
     }
 
-    private var promptBubble: Color {
-        colorScheme == .dark ? Color.accentColor.opacity(0.24) : AppSurface.selection(colorScheme)
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    title(L("Prompts", "提问"))
+                    ForEach(prompts, id: \.item.id) { entry in
+                        let isCurrent = position.prompt == entry.item.id
+                        OutlineRow(time: entry.item.date.map(SessionClock.text), text: entry.text, isCurrent: isCurrent) { open(entry.item.id) }.id(entry.item.id)
+                    }
+                    Divider().padding(.horizontal, 10).padding(.vertical, 14)
+                    title(L("This session", "本次会话"))
+                    VStack(spacing: 9) { ForEach(facts, id: \.0) { fact(title: $0.0, value: $0.1, tint: $0.2) } }.padding(.horizontal, 10).padding(.top, 4)
+                    details.padding(.horizontal, 10).padding(.top, 16)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 18)
+            }
+            .onChange(of: position.prompt) { _, id in if let id { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) } } }
+        }
+        .background(AppSurface.sidebar(scheme).opacity(scheme == .dark ? 0.35 : 0.45))
     }
 
-    private static let timeFormatter: DateFormatter = {
+    private func title(_ text: String) -> some View {
+        Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(AppContent.tertiary(scheme)).padding(.horizontal, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+    }
+
+    private var facts: [(String, String, Color?)] {
+        let stats = transcript.stats
+        var facts: [(String, String, Color?)] = [(L("Prompts", "提问"), formatNumber(session.promptCount ?? stats.prompts), nil)]
+        if let time = Self.activeTime(transcript.items) { facts.append((L("Active time", "用时"), time, nil)) }
+        if let tokens = session.tokens { facts.append(("Tokens", formatCompactNumber(Double(tokens)), nil)) }
+        facts.append((L("Tool calls", "工具调用"), formatNumber(stats.toolCalls), nil))
+        facts.append((L("Files changed", "改动文件"), formatNumber(stats.filesChanged), nil))
+        if stats.failures > 0 { facts.append((L("Failures", "失败"), formatNumber(stats.failures), AppSignal.fast)) }
+        return facts
+    }
+
+    private func fact(title: String, value: String, tint: Color?) -> some View {
+        HStack {
+            Text(title).foregroundStyle(AppContent.secondary(scheme))
+            Spacer(minLength: 8)
+            Text(value).font(AppFont.number()).foregroundStyle(tint ?? AppContent.primary(scheme))
+        }
+        .font(AppFont.body).accessibilityElement(children: .combine)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let directory = session.directory {
+                Button { SessionCenterStore.shared.revealInFinder(session) } label: { Text(SessionReaderView.abbreviated(directory)).lineLimit(1).truncationMode(.head) }
+                    .help(directory + "\n" + L("Show Project in Finder", "在 Finder 中显示项目", key: "sessions.action.reveal"))
+            }
+            Button { SessionCenterStore.shared.copySessionID(session) } label: { Text(session.sessionID).lineLimit(1).truncationMode(.middle) }
+                .help(L("Copy Session ID", "复制会话 ID", key: "sessions.action.copy_id"))
+        }
+        .buttonStyle(.plain).font(.system(size: 11, design: .monospaced)).foregroundStyle(AppContent.tertiary(scheme))
+    }
+
+    /// 相邻两条相隔超过 10 分钟就当作离开了，不计入。
+    static func activeTime(_ items: [TranscriptItem]) -> String? {
+        let dates = items.compactMap(\.date), seconds = zip(dates, dates.dropFirst()).reduce(0.0) { total, pair in
+            let gap = pair.1.timeIntervalSince(pair.0)
+            return gap > 0 && gap <= 600 ? total + gap : total
+        }
+        let minutes = Int((seconds / 60).rounded())
+        guard minutes > 0 else { return nil }
+        return minutes < 60 ? L("\(minutes) min", "\(minutes) 分钟") : L("\(minutes / 60) h \(minutes % 60) min", "\(minutes / 60) 小时 \(minutes % 60) 分")
+    }
+}
+
+private struct OutlineRow: View {
+    let time: String?
+    let text: String
+    let isCurrent: Bool
+    let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if let time { Text(time).font(AppFont.note).monospacedDigit().foregroundStyle(AppContent.tertiary(scheme)) }
+                Text(text).font(isCurrent ? .system(size: 12, weight: .semibold) : AppFont.note).foregroundStyle(isCurrent ? AppContent.primary(scheme) : AppContent.secondary(scheme))
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .background(isCurrent ? AppSurface.selection(scheme) : Color.primary.opacity(hovered ? 0.04 : 0), in: RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovered = $0 }.help(text).accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+private enum SessionClock {
+    private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
 
-    private static func time(_ date: Date) -> String {
-        timeFormatter.string(from: date)
+    static func text(_ date: Date) -> String { formatter.string(from: date) }
+}
+
+// MARK: - Items
+
+private struct TranscriptItemView: View, Equatable {
+    let tool: SessionTool
+    let item: TranscriptItem
+    let terms: [String]
+    let isCurrentHit: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.item == b.item && a.terms == b.terms && a.isCurrentHit == b.isCurrentHit && a.tool == b.tool }
+
+    var body: some View {
+        switch item.entry {
+        case .prompt(let text):
+            VStack(alignment: .trailing, spacing: 5) {
+                Text(SessionHighlight.attributed(text, terms: terms, scheme: scheme, isCurrent: isCurrentHit))
+                    .font(.system(size: 13.5)).lineSpacing(2).foregroundStyle(AppContent.primary(scheme)).textSelection(.enabled)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(scheme == .dark ? AppAccent.control(scheme).opacity(0.24) : AppSurface.selection(scheme), in: UnevenRoundedRectangle(
+                        topLeadingRadius: 14, bottomLeadingRadius: 14, bottomTrailingRadius: 4, topTrailingRadius: 14, style: .continuous))
+                if let date = item.date { Text(SessionClock.text(date)).font(AppFont.tick).monospacedDigit().foregroundStyle(AppContent.tertiary(scheme)) }
+            }
+            .padding(.leading, 60).frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityElement(children: .combine).accessibilityLabel(L("You: ", "你：") + text)
+        case .reply(let text):
+            HStack(alignment: .top, spacing: 11) {
+                ProviderIconView(tool.rawValue, size: 19).padding(.top, 1)
+                MessageText(text: text, terms: terms, isCurrentHit: isCurrentHit)
+            }
+            .padding(.trailing, 16)
+        case .steps(let steps):
+            StepGroupView(steps: steps, terms: terms, isCurrentHit: isCurrentHit).padding(.leading, 30)
+        case .notice(let notice):
+            HStack(spacing: 10) {
+                line
+                Text(notice == .contextCompacted ? L("Context compacted", "上下文已压缩", key: "sessions.notice.compacted") : L("Interrupted", "已中断", key: "sessions.notice.interrupted"))
+                    .font(AppFont.note).foregroundStyle(AppContent.tertiary(scheme)).fixedSize()
+                line
+            }
+        }
     }
+
+    private var line: some View { Rectangle().fill(AppStroke.subtle(scheme)).frame(height: 1) }
 }
 
 // MARK: - Steps
@@ -500,135 +487,118 @@ private struct TranscriptItemView: View {
 private struct StepGroupView: View {
     let steps: [ToolStep]
     let terms: [String]
+    let isCurrentHit: Bool
     @State private var expanded: Bool
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var scheme
 
-    /// 有失败步骤，或搜索词命中某一步时默认展开。
-    init(steps: [ToolStep], terms: [String]) {
+    /// 有失败、步骤又不多，或搜索词命中某一步时默认展开。
+    init(steps: [ToolStep], terms: [String], isCurrentHit: Bool) {
         self.steps = steps
         self.terms = terms
-        _expanded = State(initialValue: steps.contains(where: \.failed) || Self.matches(steps, terms: terms))
+        self.isCurrentHit = isCurrentHit
+        _expanded = State(initialValue: steps.count <= 8 && steps.contains(where: \.failed) || Self.matches(steps, terms: terms))
     }
 
     private static func matches(_ steps: [ToolStep], terms: [String]) -> Bool {
-        for step in steps {
-            let text = [step.name, step.detail, step.failureNote ?? ""].joined(separator: " ")
-            for term in terms where text.range(of: term, options: .caseInsensitive) != nil {
-                return true
-            }
-        }
-        return false
+        steps.contains { step in terms.contains { step.detail.localizedCaseInsensitiveContains($0) || step.failureNote?.localizedCaseInsensitiveContains($0) == true } }
     }
 
     private var failures: Int { steps.filter(\.failed).count }
 
     private var summary: String {
-        var parts = [L(SessionPlural.en(steps.count, "step"), "\(steps.count) 步")]
         let reads = Set(steps.filter { $0.kind == .read }.flatMap(\.paths)).count
         let edits = Set(steps.filter { $0.kind == .edit && !$0.failed }.flatMap(\.paths)).count
         let commands = steps.filter { $0.kind == .command }.count
+        let others = steps.filter { ![.read, .edit, .command].contains($0.kind) }.count
+        var parts: [String] = []
         if reads > 0 { parts.append(L("read " + SessionPlural.en(reads, "file"), "读 \(reads) 个文件")) }
         if edits > 0 { parts.append(L("changed " + SessionPlural.en(edits, "file"), "改 \(edits) 个文件")) }
         if commands > 0 { parts.append(L("ran " + SessionPlural.en(commands, "command"), "运行 \(commands) 条命令")) }
-        return parts.joined(separator: " · ")
+        if parts.isEmpty { return L(SessionPlural.en(steps.count, "step"), "\(steps.count) 步") }
+        if others > 0 { parts.append(L("\(others) more", "另外 \(others) 步")) }
+        let text = parts.joined(separator: L(", ", "，"))
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AppRadius.row, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                        .foregroundStyle(AppContent.tertiary(colorScheme))
-                    Image(systemName: "wrench.and.screwdriver")
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppContent.tertiary(colorScheme))
-                    Text(summary)
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(AppContent.secondary(colorScheme))
-                        .lineLimit(1)
-                    if expanded {
-                        Spacer(minLength: 8)
-                    }
-                    if failures > 0 {
-                        Label(L("\(failures) failed", "\(failures) 次失败"), systemImage: "exclamationmark.circle.fill")
-                            .labelStyle(SessionCompactLabelStyle())
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.orange)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.orange.opacity(0.13), in: Capsule())
-                    }
+            Button { withAnimation(.easeInOut(duration: 0.16)) { expanded.toggle() } } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(AppContent.tertiary(scheme)).rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 10)
+                    Text(summary).font(AppFont.note).foregroundStyle(AppContent.secondary(scheme)).lineLimit(1)
+                    if failures > 0 { Text(L("\(failures) failed", "失败 \(failures) 次")).font(AppFont.note).foregroundStyle(AppSignal.fast) }
+                    Spacer(minLength: 0)
                 }
-                .padding(.leading, 11)
-                .padding(.trailing, failures > 0 ? 6 : 13)
-                .frame(height: 30)
-                .contentShape(Rectangle())
+                .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(summary)
+            .buttonStyle(.plain).accessibilityLabel(summary)
             .accessibilityValue(expanded ? L("Expanded", "已展开", key: "sessions.a11y.expanded") : L("Collapsed", "已折叠", key: "sessions.a11y.collapsed"))
-
             if expanded {
-                Divider().opacity(0.6)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                        StepRow(step: step, terms: terms)
-                    }
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { _, step in StepRow(step: step, terms: terms, isCurrentHit: isCurrentHit) }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 12).padding(.top, 2).padding(.bottom, 12)
             }
         }
-        // 折叠时只包住摘要那一行，展开后占满宽度，避免一屏都是通栏的空卡片。
-        .frame(maxWidth: expanded ? .infinity : nil, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(hovering && !expanded ? AppSurface.elevated(colorScheme) : AppSurface.card(colorScheme)))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .stroke(failures > 0 ? Color.orange.opacity(0.35) : AppStroke.subtle(colorScheme)))
-        .onHover { hovering = $0 }
+        .background(AppSurface.card(scheme), in: shape)
+        .overlay(shape.strokeBorder(AppStroke.subtle(scheme)).allowsHitTesting(false))
+        .onChange(of: terms) { if Self.matches(steps, terms: terms) { expanded = true } }
     }
 }
 
 private struct StepRow: View {
     let step: ToolStep
     let terms: [String]
-    @Environment(\.colorScheme) private var colorScheme
+    let isCurrentHit: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: step.failed ? "xmark.circle.fill" : "checkmark.circle.fill")
-                .font(.system(size: 11.5))
-                .foregroundStyle(step.failed ? Color.orange : Color.green.opacity(0.85))
+            Image(systemName: step.failed ? "xmark.circle.fill" : symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(step.failed ? AppSignal.fast : AppContent.tertiary(scheme)).frame(width: 14)
                 .accessibilityLabel(step.failed ? L("Failed", "失败", key: "sessions.step.failed") : L("Succeeded", "成功", key: "sessions.step.ok"))
-            Text(step.name)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(AppContent.primary(colorScheme))
-                .lineLimit(1)
-                .frame(width: 84, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) {
+            Text(verb).font(AppFont.note).foregroundStyle(AppContent.secondary(scheme)).lineLimit(1).fixedSize().help(step.name)
+            VStack(alignment: .leading, spacing: 3) {
                 if !step.detail.isEmpty {
-                    Text(SessionHighlight.attributed(step.detail, terms: terms, scheme: colorScheme))
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(AppContent.secondary(colorScheme))
-                        .lineLimit(2)
-                        .textSelection(.enabled)
+                    Text(SessionHighlight.attributed(step.detail, terms: terms, scheme: scheme, isCurrent: isCurrentHit))
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(AppContent.primary(scheme)).lineLimit(2).textSelection(.enabled)
                 }
                 if let note = step.failureNote, !note.isEmpty {
-                    Text(SessionHighlight.attributed(note, terms: terms, scheme: colorScheme))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.orange)
-                        .lineLimit(3)
-                        .textSelection(.enabled)
+                    Text(SessionHighlight.attributed(note, terms: terms, scheme: scheme, isCurrent: isCurrentHit))
+                        .font(AppFont.note).foregroundStyle(AppSignal.fast).lineLimit(3).textSelection(.enabled)
                 }
             }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var verb: String {
+        switch step.kind {
+        case .read: L("Read", "读取")
+        case .edit: L("Edit", "修改")
+        case .command: L("Run", "运行")
+        case .search: L("Search", "搜索")
+        case .web: L("Web", "联网")
+        case .agent: L("Agent", "子代理")
+        case .mcp, .other: step.name
+        }
+    }
+
+    private var symbol: String {
+        switch step.kind {
+        case .read: "doc"
+        case .edit: "pencil"
+        case .command: "terminal"
+        case .search: "magnifyingglass"
+        case .web: "globe"
+        case .agent: "person"
+        case .mcp: ToolSymbol.server
+        case .other: "wrench.adjustable"
         }
     }
 }
+
+private enum ToolSymbol { static let server = "point.3.connected.trianglepath.dotted" }
 
 // MARK: - Message text
 
@@ -636,6 +606,7 @@ private struct StepRow: View {
 private struct MessageText: View {
     let text: String
     let terms: [String]
+    let isCurrentHit: Bool
     @Environment(\.colorScheme) private var colorScheme
 
     private enum Segment: Hashable {
@@ -678,12 +649,12 @@ private struct MessageText: View {
                     Text(highlighted(Self.attributed(prose)))
                         .font(.system(size: 13.5))
                         .foregroundStyle(AppContent.primary(colorScheme))
-                        .lineSpacing(2)
+                        .lineSpacing(3)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 case .code(let code):
                     ScrollView(.horizontal, showsIndicators: false) {
-                        Text(SessionHighlight.attributed(code, terms: terms, scheme: colorScheme))
+                        Text(SessionHighlight.attributed(code, terms: terms, scheme: colorScheme, isCurrent: isCurrentHit))
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(AppContent.primary(colorScheme))
                             .textSelection(.enabled)
@@ -703,7 +674,7 @@ private struct MessageText: View {
         for run in string.runs where run.inlinePresentationIntent?.contains(.code) == true {
             string[run.range].backgroundColor = codeBackground
         }
-        SessionHighlight.apply(to: &string, terms: terms, scheme: colorScheme)
+        SessionHighlight.apply(to: &string, terms: terms, scheme: colorScheme, isCurrent: isCurrentHit)
         return string
     }
 
@@ -733,18 +704,15 @@ private struct MessageText: View {
 
 /// 搜索词高亮：列表摘录与阅读视图共用。不区分大小写，与搜索的匹配规则一致。
 enum SessionHighlight {
-    static func color(_ scheme: ColorScheme) -> Color {
-        Color.yellow.opacity(scheme == .dark ? 0.32 : 0.42)
-    }
-
-    static func attributed(_ text: String, terms: [String], scheme: ColorScheme) -> AttributedString {
+    /// isCurrent 是会话内查找停在的那一条，颜色更深。
+    static func attributed(_ text: String, terms: [String], scheme: ColorScheme, isCurrent: Bool = false) -> AttributedString {
         var string = AttributedString(text)
-        apply(to: &string, terms: terms, scheme: scheme)
+        apply(to: &string, terms: terms, scheme: scheme, isCurrent: isCurrent)
         return string
     }
 
-    static func apply(to string: inout AttributedString, terms: [String], scheme: ColorScheme) {
-        let color = color(scheme)
+    static func apply(to string: inout AttributedString, terms: [String], scheme: ColorScheme, isCurrent: Bool = false) {
+        let color = isCurrent ? Color.orange.opacity(scheme == .dark ? 0.55 : 0.5) : Color.yellow.opacity(scheme == .dark ? 0.32 : 0.42)
         for term in terms where !term.isEmpty {
             var lower = string.startIndex
             while lower < string.endIndex, let range = string[lower...].range(of: term, options: .caseInsensitive) {
@@ -854,10 +822,9 @@ struct SessionResumeButton: View {
         }
         .font(.system(size: 12.5, weight: .semibold))
         .foregroundStyle(.white)
-        .frame(height: 28)
-        .background(AppAccent.control(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .shadow(color: AppAccent.control(colorScheme).opacity(colorScheme == .dark ? 0 : 0.25), radius: 3, y: 1)
+        .frame(height: 30)
+        .background(AppAccent.control(colorScheme))
+        .clipShape(RoundedRectangle(cornerRadius: AppRadius.control, style: .continuous))
         .opacity(isEnabled ? 1 : 0.45)
         .fixedSize()
     }
@@ -926,57 +893,6 @@ struct SessionPrimarySegmentStyle: ButtonStyle {
                 .frame(maxHeight: .infinity)
                 .background(configuration.isPressed ? Color.black.opacity(0.14) : hovering ? Color.white.opacity(0.12) : .clear)
                 .contentShape(Rectangle())
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-/// 头部图标按钮：平时只有图标，悬停出底色，按下再深一档。Menu（.menuStyle(.button)）也用它。
-struct SessionIconButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        StyledLabel(configuration: configuration)
-    }
-
-    private struct StyledLabel: View {
-        let configuration: Configuration
-        @Environment(\.colorScheme) private var colorScheme
-        @Environment(\.isEnabled) private var isEnabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(AppContent.secondary(colorScheme))
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(fill))
-                .opacity(isEnabled ? 1 : 0.4)
-                .contentShape(Rectangle())
-                .onHover { hovering = $0 }
-        }
-
-        private var fill: Color {
-            if configuration.isPressed { return AppSurface.selection(colorScheme) }
-            return hovering && isEnabled ? AppSurface.chip(colorScheme) : .clear
-        }
-    }
-}
-
-/// 列表型按钮（大纲条目等）：悬停出浅底色。
-struct SessionRowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        StyledLabel(configuration: configuration)
-    }
-
-    private struct StyledLabel: View {
-        let configuration: Configuration
-        @Environment(\.colorScheme) private var colorScheme
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(
-                    configuration.isPressed ? AppSurface.selection(colorScheme)
-                        : hovering ? AppSurface.chip(colorScheme).opacity(0.7) : .clear))
                 .onHover { hovering = $0 }
         }
     }
