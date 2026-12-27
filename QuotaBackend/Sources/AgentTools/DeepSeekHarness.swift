@@ -72,6 +72,15 @@ public struct HarnessNode: Identifiable, Equatable, Sendable {
     }
 }
 
+/// Harness 自带的 DeepSeek 账号登录。登录、保存、续期和退出都由 Harness 完成，令牌也只供它自己使用；
+/// 这里只看有没有登录记录，并能把账号设为新会话的默认来源。
+public enum HarnessAccount {
+    public static let provider = "deepseek-account"
+    /// Harness 内置的账号模型。账号实际可用的完整列表由 Harness 登录后在线获取。
+    public static let models = ["deepseek-flash", "deepseek-v4-pro"]
+    fileprivate static let record = "deepseek-account-platform/default"
+}
+
 public struct HarnessProfile: Sendable {
     public enum Problem: Error { case invalid, conflict, credentials, unsafePath, storage }
     public let home: URL
@@ -122,6 +131,24 @@ public struct HarnessProfile: Sendable {
         return root["refs"]?[node.keyRef]?.string
     }
 
+    /// Harness 里有没有已登录的 DeepSeek 账号。令牌被服务器拒绝时 Harness 会自己删掉这条记录。
+    public func isSignedIn() -> Bool {
+        guard let data = try? read(vault),
+              let root = try? Yams.compose(yaml: String(decoding: data, as: UTF8.self)),
+              let record = root["records"]?[HarnessAccount.record] else { return false }
+        return record["kind"]?.string == "grant" && record["payload"]?["token"]?.string?.isEmpty == false
+    }
+
+    public var usesAccount: Bool { defaultProvider == HarnessAccount.provider }
+
+    /// 新会话默认使用 DeepSeek 账号。
+    public func selectAccount(model: String) throws {
+        guard !model.isEmpty, !model.contains(where: \.isNewline) else { throw Problem.invalid }
+        var rows = try entries()
+        select(provider: HarnessAccount.provider, model: model, in: &rows)
+        try rewrite(rows)
+    }
+
     /// 凭据是全局的，同一节点可能同时注册在 Web 与 Desktop。读不出的配置档按仍在使用处理。
     private func isShared(_ id: String) -> Bool {
         Self.installedNames(home: home).contains { other in
@@ -164,10 +191,26 @@ public struct HarnessProfile: Sendable {
         var rows = try entries()
         guard let active = rows.firstIndex(where: { $0["id"]?.string == "agent-default-model" }) else { return }
         rows.remove(at: active)
+        try rewrite(rows)
+    }
+
+    /// 只改配置档、不动凭据时的写入：期间被别处改过就报冲突。
+    private func rewrite(_ rows: [Node]) throws {
         let data = try encode(Node(rows))
         guard try read(patch) == original else { throw Problem.conflict }
         try keepOriginal()
         try write(data, to: patch)
+    }
+
+    private func select(provider: String, model: String, in rows: inout [Node]) {
+        let position = rows.firstIndex { $0["id"]?.string == "agent-default-model" } ?? rows.count
+        if position == rows.count { rows.append(["id": "agent-default-model"]) }
+        var values = rows[position]["config"]?.mapping ?? [:]
+        // 思考强度跟着模型走，换了模型就交还给 Harness 决定。
+        if defaultProvider != provider || defaultModel != model { values["reasoningEffort"] = nil }
+        values["provider"] = Node(provider)
+        values["model"] = Node(model, .implicit, .doubleQuoted)
+        rows[position]["config"] = .mapping(values)
     }
 
     /// YAML 重新序列化会丢掉注释，首次改写带注释的文件前留一份原文。
@@ -190,17 +233,10 @@ public struct HarnessProfile: Sendable {
         config["providers"] = .mapping(providers)
         rows[index]["config"] = config
 
-        let active = rows.firstIndex { $0["id"]?.string == "agent-default-model" }
         if let selection {
-            let position = active ?? rows.count
-            if active == nil { rows.append(["id": "agent-default-model"]) }
-            var values = rows[position]["config"]?.mapping ?? [:]
-            if defaultProvider != node.id || defaultModel != selection { values["reasoningEffort"] = nil }
-            values["provider"] = Node(node.id)
-            values["model"] = Node(selection, .implicit, .doubleQuoted)
-            rows[position]["config"] = .mapping(values)
-        } else if remove, defaultProvider == node.id, let active {
-            rows.remove(at: active)
+            select(provider: node.id, model: selection, in: &rows)
+        } else if remove, defaultProvider == node.id {
+            rows.removeAll { $0["id"]?.string == "agent-default-model" }
         }
         let patchData = try encode(Node(rows))
         let oldVault = try read(vault)

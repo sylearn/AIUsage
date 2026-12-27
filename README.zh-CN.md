@@ -289,6 +289,8 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 
 在「代理 → DeepSeek Harness」选择 Web、Desktop 或本机已有的配置档，点「新建节点」。可手填地址、密钥和模型，也可从 API 提供商或运行中的 CPA 填入一份副本。支持 OpenAI Chat、OpenAI Responses、Anthropic Messages 和 Gemini API。打开节点开关或在节点上选择模型，即可设为新会话默认模型；关闭开关恢复 Harness 预设。已有会话继续使用原模型。
 
+**用 DeepSeek 账号代替 API Key。** 点「登录…」打开 Harness，在那里点「登录」并在浏览器中授权。登录后，账号会作为一个来源出现，可以打开开关并选择模型，费用从 DeepSeek 账户余额扣。登录信息由 Harness 保存，也只供它自己使用；AIUsage 只检查是否已登录。
+
 在「API 提供商」点击 Harness 图标，可以把提供商直接分发到已安装的 Web 和 Desktop 配置档。这类节点会随提供商更新。
 
 配置写入 `$DSH_HOME/profiles/<配置档>/cordis.patch.yml`，密钥单独保存在 `$DSH_HOME/.credentials.yaml`。默认目录为 `~/.dsh`。只管理 AIUsage 创建的节点。手动填入的副本不会自动更新，来源变更后可重新填入。
@@ -407,11 +409,11 @@ Codex 需要 Responses 接口。Claude、OpenCode 和 CPA 还可选用 Anthropic
 
 | 能力 | 说明 |
 |------|------|
-| **统一列表** | Claude Code、Codex、OpenCode 的会话按时间（置顶、今天、昨天、本周、更早）或项目分组；按标题、目录、分支、会话 ID 和提问内容搜索 |
+| **统一列表** | Claude Code、Codex、OpenCode、DeepSeek Harness 的会话按时间（置顶、今天、昨天、本周、更早）或项目分组；按标题、目录、分支、会话 ID 和提问内容搜索 |
 | **全文搜索**（需开启） | 回复和工具调用（命令、文件路径、报错）也能搜到。结果里显示命中的那一句，点开直接跳到那里并高亮；中文不用分词也能搜。索引放在 `~/Library/Caches/AIUsage`，关闭即删除 |
-| **进行中** | 正被 Claude Code 进程使用的会话标出「进行中」或「等待输入」；Codex、OpenCode 有一轮没结束的会话也会标出。对这类会话点继续会先确认，免得两个进程同时写同一份记录 |
+| **进行中** | 正被 Claude Code 进程使用的会话标出「进行中」或「等待输入」；Codex、OpenCode、Harness 有一轮没结束的会话也会标出。对这类会话点继续会先确认，免得两个进程同时写同一份记录 |
 | **阅读视图** | 提问与回复分开排版，工具调用折叠成一行摘要（几步、读改了几个文件），失败步骤橙色标出并给出原因；右侧大纲点击跳转 |
-| **一键继续** | 回到原项目目录继续这段会话，支持系统终端、iTerm2、Ghostty、Warp、WezTerm、Kaku、kitty、Alacritty（只列出已安装的）；也可以复制恢复命令或导出 Markdown |
+| **一键继续** | 回到原项目目录继续这段会话，支持系统终端、iTerm2、Ghostty、Warp、WezTerm、Kaku、kitty、Alacritty（只列出已安装的）；也可以复制恢复命令或导出 Markdown。Harness 没有直达某个会话的链接，会打开 Harness，再由你在侧边栏选择 |
 | **菜单栏** | 最近 4 个会话，不打开主窗口也能继续 |
 
 > Claude Code 默认只保留 30 天会话（`settings.json` 的 `cleanupPeriodDays` 可调）；Codex 只剩压缩记录的会话无法预览，但仍可继续。设计与后续规划见 [docs/SESSION_CENTER_DESIGN.md](docs/SESSION_CENTER_DESIGN.md)。

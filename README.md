@@ -289,6 +289,8 @@ Open **OpenCode → New Node**, set the protocol, models, and prices, then turn 
 
 Choose **Proxies → DeepSeek Harness**, select Web, Desktop, or an existing local profile, and click **New Node**. Enter an endpoint, key, and model IDs, or copy settings from a saved API provider or running CPA gateway. Choose OpenAI Chat, OpenAI Responses, Anthropic Messages, or Gemini API. Turn a node on, or pick a model on it, to make it the default for new sessions. Turn it off to return to the Harness preset. Existing sessions keep their model.
 
+**Use your DeepSeek account instead of an API key.** Click **Sign In…** to open Harness, choose **Sign in** there, and approve it in the browser. The account then appears as a source you can turn on, with its own model menu. Usage is billed to your DeepSeek balance. Harness keeps the sign-in and uses it only for its own requests; AIUsage only checks whether you are signed in.
+
 In **API Providers**, click the Harness icon to distribute a provider to your installed Web and Desktop profiles. These nodes follow the provider when it changes.
 
 Profiles use `$DSH_HOME/profiles/<profile>/cordis.patch.yml`. Keys live separately in `$DSH_HOME/.credentials.yaml`. The default home is `~/.dsh`. AIUsage manages only its own nodes. Copies you filled in do not update themselves; fill the node again to pick up changes at the source.
@@ -407,11 +409,11 @@ Enable Global Proxy in the Codex panel, then choose the new node.
 
 | Capability | What it does |
 |------------|-------------|
-| **One list** | Claude Code, Codex and OpenCode sessions grouped by time (pinned, today, yesterday, this week, earlier) or by project; search titles, folders, branches, session IDs and prompts |
+| **One list** | Claude Code, Codex, OpenCode and DeepSeek Harness sessions grouped by time (pinned, today, yesterday, this week, earlier) or by project; search titles, folders, branches, session IDs and prompts |
 | **Full-text search** (opt-in) | Also search replies and tool calls (commands, file paths, error messages). Results show the matching line; opening one jumps to it with the words highlighted. Works for Chinese without spaces. The index lives in `~/Library/Caches/AIUsage` and is deleted when you turn it off |
-| **In progress** | Sessions open in a running Claude Code process are marked *In progress* or *Waiting for input*; Codex and OpenCode sessions with an unfinished turn are marked too. Resuming one asks first, since two processes would write to the same session |
+| **In progress** | Sessions open in a running Claude Code process are marked *In progress* or *Waiting for input*; Codex, OpenCode and Harness sessions with an unfinished turn are marked too. Resuming one asks first, since two processes would write to the same session |
 | **Reading view** | Prompts and replies laid out separately, tool calls folded into one-line summaries (steps, files read and changed), failed steps highlighted with their error; outline on the right to jump between turns |
-| **One-click resume** | Continue the session from its original project folder in Terminal, iTerm2, Ghostty, Warp, WezTerm, Kaku, kitty or Alacritty (installed ones are listed); or copy the resume command, or export Markdown |
+| **One-click resume** | Continue the session from its original project folder in Terminal, iTerm2, Ghostty, Warp, WezTerm, Kaku, kitty or Alacritty (installed ones are listed); or copy the resume command, or export Markdown. Harness has no link to a specific session, so AIUsage opens Harness and you pick the session there |
 | **Menu bar** | The 4 most recent sessions, resumable without opening the main window |
 
 > Claude Code keeps sessions for 30 days by default (`cleanupPeriodDays` in `settings.json`). Codex sessions that only remain as compressed archives can't be previewed but can still be resumed. Design and roadmap: [docs/SESSION_CENTER_DESIGN.md](docs/SESSION_CENTER_DESIGN.md).

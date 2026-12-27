@@ -92,6 +92,55 @@ final class DeepSeekHarnessTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file.appendingPathExtension("aiusage-original")), text)
     }
 
+    func testAccountSignInIsDetectedAndSelectable() throws {
+        func profile() throws -> HarnessProfile { try HarnessProfile(home: home, name: "web") }
+        XCTAssertFalse(try profile().isSignedIn())
+        let node = HarnessNode(name: "Test", baseURL: "https://example.com/v1", models: ["one"])
+        try profile().save(node, key: "secret", select: "one")
+        XCTAssertFalse(try profile().isSignedIn(), "只有 API Key 不算登录")
+        XCTAssertFalse(try profile().usesAccount)
+
+        // Harness 登录后写入的记录；设备标识是另一条，单独存在时不算登录。
+        let refs = try String(contentsOf: vault, encoding: .utf8)
+        let device = refs + """
+        records:
+          deepseek-account-platform/device:
+            kind: grant
+            payload:
+              id: 11111111-2222-4333-8444-555555555555
+
+        """
+        try device.write(to: vault, atomically: true, encoding: .utf8)
+        XCTAssertFalse(try profile().isSignedIn())
+        let signedIn = device + """
+          deepseek-account-platform/default:
+            kind: grant
+            payload:
+              version: 1
+              token: "0123456789"
+              issuer: https://platform.deepseek.com
+
+        """
+        try signedIn.write(to: vault, atomically: true, encoding: .utf8)
+        XCTAssertTrue(try profile().isSignedIn())
+
+        try profile().selectAccount(model: "deepseek-flash")
+        XCTAssertTrue(try profile().usesAccount)
+        XCTAssertEqual(try profile().defaultModel, "deepseek-flash")
+        XCTAssertEqual(try profile().nodes, [node], "切到账号不影响已有节点")
+        XCTAssertEqual(try String(contentsOf: vault, encoding: .utf8), signedIn, "不改动凭据文件")
+        XCTAssertThrowsError(try profile().selectAccount(model: ""))
+
+        // 之后再改节点，登录记录必须原样保留。
+        try profile().save(node, key: "changed", select: "one")
+        XCTAssertTrue(try profile().isSignedIn())
+        XCTAssertTrue(try String(contentsOf: vault, encoding: .utf8).contains("\"0123456789\""), "纯数字的令牌仍是字符串")
+        XCTAssertFalse(try profile().usesAccount)
+        try profile().selectAccount(model: "deepseek-v4-pro")
+        try profile().clearSelection()
+        XCTAssertNil(try profile().defaultProvider)
+    }
+
     func testRejectsBrokenConfigAndSymlink() throws {
         let node = HarnessNode(name: "Test", baseURL: "http://127.0.0.1:14420/v1", models: ["model"])
         let profile = try HarnessProfile(home: home, name: "web")
