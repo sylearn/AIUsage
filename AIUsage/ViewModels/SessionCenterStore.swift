@@ -6,9 +6,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // MARK: - Session Center Store
-// 会话中心的状态层：后台扫描三家 CLI 的本地会话、筛选分组、按需加载正文，以及继续 / 复制 / 导出等动作。
+// 会话中心的状态层：后台扫描各工具的本地会话、筛选分组、按需加载正文，以及继续 / 复制 / 导出等动作。
 // 主窗口与菜单栏共用同一实例。设计文档：docs/SESSION_CENTER_DESIGN.md
-// 实时更新：会话页或菜单栏「最近会话」可见时（beginObserving / endObserving 计数）用 FSEvents 监听三家的数据目录，
+// 实时更新：会话页或菜单栏「最近会话」可见时（beginObserving / endObserving 计数）用 FSEvents 监听各工具的数据目录，
 // 有变化 1.5 秒内重扫；都不可见时停掉监听，不在后台空转。
 // 全文搜索：用户确认开启后维护 SessionSearchIndex，每次扫描后增量更新；搜索在后台跑，结果按查询词缓存。
 
@@ -223,7 +223,7 @@ final class SessionCenterStore: ObservableObject {
 
     // MARK: Loading
 
-    /// 扫描三家 CLI；非强制调用 5 秒内重复直接跳过（视图出现、菜单栏打开、定时器都会调用）。
+    /// 扫描全部工具；非强制调用 5 秒内重复直接跳过（视图出现、菜单栏打开、定时器都会调用）。
     func refresh(force: Bool = false) async {
         if isScanning {
             if force { rescanRequested = true }
@@ -455,7 +455,18 @@ final class SessionCenterStore: ObservableObject {
 
     // MARK: Actions
 
+    /// 主动作的名称：能用命令继续的写终端名，Harness 只能打开应用。
+    func resumeTitle(for session: SessionSummary) -> String {
+        session.tool.resumesInTerminal
+            ? L("Resume in \(terminal.displayName)", "在 \(terminal.displayName) 中继续")
+            : L("Open Harness", "打开 Harness", key: "sessions.action.open_harness")
+    }
+
     func resume(_ session: SessionSummary) async {
+        guard session.tool.resumesInTerminal else {
+            await openHarness(for: session)
+            return
+        }
         if let activity = session.activity, !confirmResumeWhileActive(session, activity: activity) { return }
         let plan: SessionResumePlan
         do {
@@ -479,6 +490,17 @@ final class SessionCenterStore: ObservableObject {
             copyToPasteboard(plan.commandLine)
             show(.error(L("Couldn't open \(terminal.displayName). The resume command was copied.",
                           "无法打开 \(terminal.displayName)，已复制恢复命令。")))
+        }
+    }
+
+    /// Harness 没有直达会话的链接：打开后告诉用户在侧边栏里找哪一条。
+    private func openHarness(for session: SessionSummary) async {
+        do {
+            let destination = try await HarnessLauncher.open()
+            let title = session.title.count > 24 ? session.title.prefix(23) + "…" : session.title[...]
+            show(.success(destination.message + L(" · pick “\(title)” in its sidebar", "，请在侧边栏选择「\(title)」")))
+        } catch {
+            show(.error(L("Couldn't open Harness: \(error.localizedDescription)", "无法打开 Harness：\(error.localizedDescription)")))
         }
     }
 

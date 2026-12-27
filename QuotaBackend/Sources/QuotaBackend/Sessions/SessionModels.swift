@@ -1,13 +1,15 @@
 import Foundation
 
 // MARK: - Session Center · Models
-// 三家编程 CLI（Claude Code / Codex / OpenCode）的本地会话统一成「列表摘要 + 正文」两层。
+// 四种编程工具（Claude Code / Codex / OpenCode / DeepSeek Harness）的本地会话统一成「列表摘要 + 正文」两层。
 // 本模块只读，不写也不删原工具的任何文件。设计文档：docs/SESSION_CENTER_DESIGN.md
 
 public enum SessionTool: String, CaseIterable, Codable, Sendable, Identifiable {
     case claude
     case codex
     case opencode
+    /// 原始值同时是图标名与会话 ID 前缀。
+    case harness = "dsh"
 
     public var id: String { rawValue }
 
@@ -16,8 +18,12 @@ public enum SessionTool: String, CaseIterable, Codable, Sendable, Identifiable {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
         case .opencode: return "OpenCode"
+        case .harness: return "DeepSeek Harness"
         }
     }
+
+    /// 能否用命令回到某个会话。Harness 只有网页和桌面窗口，也没有打开指定会话的入口，只能打开应用后自己选。
+    public var resumesInTerminal: Bool { self != .harness }
 }
 
 /// 原工具已经无法继续这段会话的原因。
@@ -51,7 +57,7 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     /// 提问轮数；拿不到正文的会话为 nil。
     public let promptCount: Int?
     public let tokens: Int?
-    public let isPinned: Bool
+    public internal(set) var isPinned: Bool
     /// 能否预览正文（Codex 只剩压缩包的会话为 false，但仍可继续）。
     public let hasTranscript: Bool
     public let resumeBlocker: SessionResumeBlocker?
@@ -80,6 +86,7 @@ enum SessionLocator: Hashable, Sendable {
     case codexThread(historyDatabase: String?)
     case openCodeJSON(storageRoot: String)
     case openCodeDatabase(path: String, layout: OpenCodeSessionLayout)
+    case harnessLog(String)
 }
 
 enum OpenCodeSessionLayout: String, Hashable, Sendable {

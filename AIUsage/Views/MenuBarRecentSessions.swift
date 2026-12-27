@@ -100,6 +100,12 @@ private struct MenuBarSessionRow: View {
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
 
+    private var resumeLabel: String {
+        session.tool.resumesInTerminal
+            ? L("Resume in terminal", "在终端继续", key: "menubar.recent_sessions.resume")
+            : L("Open Harness", "打开 Harness", key: "sessions.action.open_harness")
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Button(action: open) {
@@ -133,7 +139,7 @@ private struct MenuBarSessionRow: View {
 
             // 平时只露图标，悬停到这一行才出底色，四行并排时不显得重。
             Button(action: resume) {
-                Image(systemName: "terminal")
+                Image(systemName: session.tool.resumeSymbol)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(hovering ? .primary : .secondary)
                     .frame(width: 26, height: 24)
@@ -143,9 +149,9 @@ private struct MenuBarSessionRow: View {
             .disabled(session.resumeBlocker != nil)
             .opacity(session.resumeBlocker == nil ? 1 : 0.4)
             .help(session.resumeBlocker == nil
-                  ? L("Resume in terminal", "在终端继续", key: "menubar.recent_sessions.resume")
+                  ? resumeLabel
                   : SessionReaderView.blockerText(session.resumeBlocker))
-            .accessibilityLabel(L("Resume in terminal", "在终端继续", key: "menubar.recent_sessions.resume"))
+            .accessibilityLabel(resumeLabel)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

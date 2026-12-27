@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - Session Center · Support
-// 三个来源共用的环境、文本清理、正文构建与工具步骤归类。
+// 各来源共用的环境、文本清理、正文构建与工具步骤归类。
 
 /// 定位各工具数据目录所需的环境；测试时注入临时 HOME。
 public struct SessionEnvironment: Sendable {
@@ -26,6 +26,10 @@ public struct SessionEnvironment: Sendable {
 
     var openCodeDataDirectory: String {
         resolveOpenCodeDataDirectory(homeDirectory: homeDirectory, environment: variables)
+    }
+
+    var harnessRoot: String {
+        override("DSH_HOME") ?? (homeDirectory as NSString).appendingPathComponent(".dsh")
     }
 
     private func override(_ key: String) -> String? {
@@ -54,7 +58,7 @@ struct FileFingerprint: Hashable, Sendable {
 }
 
 enum SessionText {
-    /// 没有进程登记的工具（Codex、OpenCode）按记录推断「进行中」：最后一次动静超过这么久就不算了，
+    /// 没有进程登记的工具（Codex、OpenCode、Harness）按记录推断「进行中」：最后一次动静超过这么久就不算了，
     /// 免得崩溃后残留的未完成记录一直显示进行中。
     static let activityWindow: TimeInterval = 30 * 60
     static let maxMessageLength = 20_000
@@ -222,7 +226,7 @@ struct TranscriptBuilder {
     }
 }
 
-/// 按工具名与入参归类步骤（Claude / OpenCode 的工具调用共用）。
+/// 按工具名与入参归类步骤（Claude / OpenCode / Harness 的工具调用共用）。
 enum ToolStepFactory {
     private static let pathKeys = ["file_path", "filePath", "notebook_path", "path", "filename"]
 
@@ -243,20 +247,20 @@ enum ToolStepFactory {
         let kind: ToolStep.Kind
         var detail: String?
         switch key {
-        case "read", "view", "read_file", "notebookread":
+        case "read", "view", "read_file", "read_image", "notebookread":
             kind = .read
             detail = shownPath
         case "edit", "multiedit", "write", "notebookedit", "patch", "apply_patch", "str_replace_editor", "create":
             kind = .edit
             detail = shownPath
-        case "bash", "shell", "exec_command", "local_shell", "command", "run":
+        case "bash", "shell", "pwsh", "exec_command", "local_shell", "command", "run":
             kind = .command
             detail = commandText(input["command"] ?? input["cmd"])
         case "grep", "glob", "search", "list", "ls", "find", "codesearch", "toolsearch":
             kind = .search
             let pattern = (input["pattern"] ?? input["query"]) as? String
             detail = [pattern, shownPath].compactMap { $0 }.joined(separator: "  ")
-        case "webfetch", "websearch", "web_search", "fetch":
+        case "webfetch", "web_fetch", "websearch", "web_search", "fetch":
             kind = .web
             detail = (input["url"] ?? input["query"]) as? String
         case "task", "agent", "subagent":

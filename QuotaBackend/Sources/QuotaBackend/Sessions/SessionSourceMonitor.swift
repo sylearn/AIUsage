@@ -2,9 +2,10 @@ import CoreServices
 import Foundation
 
 // MARK: - Session Center · Live updates
-// 用 FSEvents 监听三家的数据目录，会话记录有变化就回调（latency 秒内的变化合并成一次）。
+// 用 FSEvents 监听各工具的数据目录，会话记录有变化就回调（latency 秒内的变化合并成一次）。
 // 只认会话记录本身：Claude 的 projects/<目录>/<id>.jsonl 与进程登记 sessions/*.json；Codex 的 state_* / thread_history_*
-// 数据库；OpenCode 的 storage/session|message|part 与 opencode.db。Codex 的日志库、Claude 的调试日志等每秒都在写，
+// 数据库；OpenCode 的 storage/session|message|part 与 opencode.db；Harness 的会话文件与记着置顶、归档的 workspace.json。
+// Codex 的日志库、Claude 的调试日志等每秒都在写，
 // 一律过滤掉，免得白白重扫。-shm 只是共享内存索引，读库时也会变，同样忽略。
 // 目录不存在就不监听；start() 可以反复调用，目录集合变了才重建监听，所以工具装好后下次刷新就能接上。
 
@@ -13,6 +14,7 @@ public final class SessionSourceMonitor: @unchecked Sendable {
         var claude: String
         var codex: String
         var openCode: String
+        var harness: String
     }
 
     private let environment: SessionEnvironment
@@ -21,7 +23,7 @@ public final class SessionSourceMonitor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "AIUsage.SessionSourceMonitor")
     private var stream: FSEventStreamRef?
     private var watched: [String] = []
-    private var roots = Roots(claude: "", codex: "", openCode: "")
+    private var roots = Roots(claude: "", codex: "", openCode: "", harness: "")
 
     public init(
         environment: SessionEnvironment = SessionEnvironment(),
@@ -40,7 +42,7 @@ public final class SessionSourceMonitor: @unchecked Sendable {
     public func start() {
         queue.sync {
             let roots = Self.resolvedRoots(environment)
-            let paths = [roots.claude, roots.codex, roots.openCode].filter { path in
+            let paths = [roots.claude, roots.codex, roots.openCode, roots.harness].filter { path in
                 var isDirectory: ObjCBool = false
                 return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
             }
@@ -114,7 +116,8 @@ public final class SessionSourceMonitor: @unchecked Sendable {
         return Roots(
             claude: resolve(environment.claudeRoot),
             codex: resolve(environment.codexRoot),
-            openCode: resolve(environment.openCodeDataDirectory)
+            openCode: resolve(environment.openCodeDataDirectory),
+            harness: resolve(environment.harnessRoot)
         )
     }
 
@@ -137,6 +140,12 @@ public final class SessionSourceMonitor: @unchecked Sendable {
         if let parts = components(of: path, under: roots.openCode) {
             if parts.count == 1 { return parts[0].hasPrefix("opencode.db") }
             return parts.count >= 2 && parts[0] == "storage" && ["session", "message", "part"].contains(parts[1])
+        }
+        if let parts = components(of: path, under: roots.harness) {
+            if parts == ["storages", "workspace.json"] { return true }
+            // sessions、项目目录、会话目录本身，或会话目录里的记录文件（写入时的临时文件不算）。
+            return parts.first == "sessions"
+                && (parts.count <= 3 || (parts.count == 4 && HarnessSessionSource.logVersion(parts[3]) != nil))
         }
         return false
     }

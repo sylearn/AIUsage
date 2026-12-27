@@ -97,7 +97,7 @@ struct SessionReaderView: View {
 
     private func actions(compactResume: Bool, showsCopy: Bool) -> some View {
         HStack(spacing: 2) {
-            if showsCopy {
+            if showsCopy, session.tool.resumesInTerminal {
                 Button {
                     store.copyCommand(session)
                 } label: {
@@ -167,7 +167,7 @@ struct SessionReaderView: View {
                 metaItem("cpu", model)
             }
             if showsID {
-                metaItem("number.square", String(session.sessionID.prefix(8)), monospaced: true)
+                metaItem("number.square", Self.shortID(session.sessionID), monospaced: true)
                     .help(session.sessionID)
             }
         }
@@ -259,6 +259,11 @@ struct SessionReaderView: View {
         case nil:
             return ""
         }
+    }
+
+    /// Harness 的 ID 都以 session- 开头，去掉后前几位才有区分度。
+    static func shortID(_ id: String) -> String {
+        String((id.hasPrefix("session-") ? id.dropFirst(8) : id[...]).prefix(8))
     }
 
     static func abbreviated(_ path: String) -> String {
@@ -841,19 +846,43 @@ struct SessionResumeButton: View {
             Button {
                 Task { await store.resume(session) }
             } label: {
-                Label(compact
+                Label(compact && usesTerminal
                       ? L("Resume", "继续", key: "sessions.action.resume_short")
-                      : L("Resume in \(store.terminal.displayName)", "在 \(store.terminal.displayName) 中继续"),
-                      systemImage: "terminal")
+                      : store.resumeTitle(for: session),
+                      systemImage: session.tool.resumeSymbol)
                     .labelStyle(SessionCompactLabelStyle(spacing: 6))
                     .padding(.leading, 11)
                     .padding(.trailing, 9)
             }
             .buttonStyle(SessionPrimarySegmentStyle())
-            .help(session.resumeBlocker.map { SessionReaderView.blockerText($0) }
-                  ?? (L("Resume this session (⌘↩)", "继续这个会话（⌘↩）", key: "sessions.action.resume_help")
-                      + (store.terminal.confirmationNote.map { " · " + $0 } ?? "")))
+            .help(help)
 
+            if usesTerminal { terminalMenu }
+        }
+        .font(.system(size: 12.5, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(height: 28)
+        .background(AppAccent.control(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .shadow(color: AppAccent.control(colorScheme).opacity(colorScheme == .dark ? 0 : 0.25), radius: 3, y: 1)
+        .opacity(isEnabled ? 1 : 0.45)
+        .fixedSize()
+    }
+
+    private var usesTerminal: Bool { session.tool.resumesInTerminal }
+
+    private var help: String {
+        if let blocker = session.resumeBlocker { return SessionReaderView.blockerText(blocker) }
+        guard usesTerminal else {
+            return L("Harness can't open a specific session; pick it in the Harness sidebar (⌘↩)",
+                     "Harness 不能直接打开指定会话，打开后请在它的侧边栏选择（⌘↩）", key: "sessions.action.open_harness_help")
+        }
+        return L("Resume this session (⌘↩)", "继续这个会话（⌘↩）", key: "sessions.action.resume_help")
+            + (store.terminal.confirmationNote.map { " · " + $0 } ?? "")
+    }
+
+    private var terminalMenu: some View {
+        HStack(spacing: 0) {
             Rectangle()
                 .fill(Color.white.opacity(0.28))
                 .frame(width: 1, height: 16)
@@ -886,14 +915,6 @@ struct SessionResumeButton: View {
             .fixedSize()
             .help(L("Choose terminal", "选择终端", key: "sessions.terminal.choose"))
         }
-        .font(.system(size: 12.5, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(height: 28)
-        .background(AppAccent.control(colorScheme), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .shadow(color: AppAccent.control(colorScheme).opacity(colorScheme == .dark ? 0 : 0.25), radius: 3, y: 1)
-        .opacity(isEnabled ? 1 : 0.45)
-        .fixedSize()
     }
 }
 

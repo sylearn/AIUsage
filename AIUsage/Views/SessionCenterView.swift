@@ -217,27 +217,47 @@ private struct SessionListColumn: View {
     }
 
     private var toolFilter: some View {
-        SessionSegmentRow(spacing: 2) {
-            filterButton(nil, title: L("All", "全部", key: "sessions.filter.all"))
-            ForEach(SessionTool.allCases) { tool in
-                filterButton(tool, title: tool == .claude ? "Claude" : tool.displayName)
-            }
+        // 放得下就全写名称；放不下时没选中的只留图标，悬停看名称。
+        ViewThatFits(in: .horizontal) {
+            filterRow(showsNames: true)
+            filterRow(showsNames: false)
         }
         .padding(3)
         .background(AppSurface.chip(colorScheme), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
-    private func filterButton(_ tool: SessionTool?, title: String) -> some View {
+    /// 没有 Harness 会话时不占位置，其余三个始终显示。
+    private var filterTools: [SessionTool] {
+        SessionTool.allCases.filter { $0 != .harness || store.toolFilter == .harness || store.count(for: .harness) > 0 }
+    }
+
+    private func filterRow(showsNames: Bool) -> some View {
+        SessionSegmentRow(spacing: 2) {
+            filterButton(nil, title: L("All", "全部", key: "sessions.filter.all"), showsName: true)
+            ForEach(filterTools) { tool in
+                let title = switch tool {
+                case .claude: "Claude"
+                case .harness: "Harness"
+                case .codex, .opencode: tool.displayName
+                }
+                filterButton(tool, title: title, showsName: showsNames || store.toolFilter == tool)
+            }
+        }
+    }
+
+    private func filterButton(_ tool: SessionTool?, title: String, showsName: Bool) -> some View {
         let selected = store.toolFilter == tool
         return Button {
             store.toolFilter = tool
         } label: {
             HStack(spacing: 5) {
                 if let tool {
-                    ProviderIconView(tool.rawValue, size: 12)
+                    ProviderIconView(tool.rawValue, size: showsName ? 12 : 14)
                 }
-                Text(title)
-                    .lineLimit(1)
+                if showsName {
+                    Text(title)
+                        .lineLimit(1)
+                }
             }
             .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
             .foregroundStyle(selected ? AppContent.primary(colorScheme) : AppContent.secondary(colorScheme))
@@ -254,7 +274,8 @@ private struct SessionListColumn: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(L(SessionPlural.en(store.count(for: tool), "session"), "\(store.count(for: tool)) 个会话"))
+        .help((tool.map { $0.displayName + " · " } ?? "") + L(SessionPlural.en(store.count(for: tool), "session"), "\(store.count(for: tool)) 个会话"))
+        .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -279,8 +300,8 @@ private struct SessionListColumn: View {
                      : L("No matching sessions", "没有匹配的会话", key: "sessions.empty.filtered"))
                     .font(.system(size: 13, weight: .semibold))
                 Text(store.sessions.isEmpty
-                     ? L("Sessions from Claude Code, Codex and OpenCode on this Mac appear here.",
-                         "本机 Claude Code、Codex、OpenCode 的会话会出现在这里。", key: "sessions.empty.hint")
+                     ? L("Sessions from Claude Code, Codex, OpenCode and DeepSeek Harness on this Mac appear here.",
+                         "本机 Claude Code、Codex、OpenCode 和 DeepSeek Harness 的会话会出现在这里。", key: "sessions.empty.hint")
                      : L("Try another keyword or switch back to All.", "换个关键词，或者切回「全部」。",
                          key: "sessions.empty.filtered_hint"))
                     .font(.system(size: 12))
@@ -476,7 +497,7 @@ private struct SessionRow: View {
                 Button {
                     Task { await store.resume(session) }
                 } label: {
-                    Image(systemName: "terminal")
+                    Image(systemName: session.tool.resumeSymbol)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(AppContent.secondary(colorScheme))
                         .frame(width: 26, height: 26)
@@ -485,8 +506,8 @@ private struct SessionRow: View {
                 }
                 .buttonStyle(.plain)
                 .transition(.opacity)
-                .help(L("Resume in \(store.terminal.displayName)", "在 \(store.terminal.displayName) 中继续"))
-                .accessibilityLabel(L("Resume in \(store.terminal.displayName)", "在 \(store.terminal.displayName) 中继续"))
+                .help(store.resumeTitle(for: session))
+                .accessibilityLabel(store.resumeTitle(for: session))
             }
         }
         .padding(.horizontal, 10)
@@ -509,14 +530,16 @@ struct SessionActionsMenu: View {
     let session: SessionSummary
 
     var body: some View {
-        Button(L("Resume in \(store.terminal.displayName)", "在 \(store.terminal.displayName) 中继续")) {
+        Button(store.resumeTitle(for: session)) {
             Task { await store.resume(session) }
         }
         .disabled(session.resumeBlocker != nil)
-        Button(L("Copy Resume Command", "复制恢复命令", key: "sessions.action.copy_command")) {
-            store.copyCommand(session)
+        if session.tool.resumesInTerminal {
+            Button(L("Copy Resume Command", "复制恢复命令", key: "sessions.action.copy_command")) {
+                store.copyCommand(session)
+            }
+            .disabled(session.resumeBlocker == .directoryMissing)
         }
-        .disabled(session.resumeBlocker == .directoryMissing)
         Button(L("Copy Session ID", "复制会话 ID", key: "sessions.action.copy_id")) {
             store.copySessionID(session)
         }
@@ -529,6 +552,11 @@ struct SessionActionsMenu: View {
         }
         .disabled(!session.hasTranscript)
     }
+}
+
+extension SessionTool {
+    /// 主动作的图标：终端里继续，或打开应用。
+    var resumeSymbol: String { resumesInTerminal ? "terminal" : "arrow.up.forward.app" }
 }
 
 // MARK: - Placeholder

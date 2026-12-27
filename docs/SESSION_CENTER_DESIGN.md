@@ -1,7 +1,7 @@
 # 会话中心 · 设计与实现
 
 > 状态：v1 已实现（`feat/session-center`）；v1.1 加入全文搜索与实时更新（`feat/session-search-live`）
-> 范围：Claude Code、Codex、OpenCode 三个 CLI 的本地会话浏览、阅读与一键继续
+> 范围：Claude Code、Codex、OpenCode、DeepSeek Harness 的本地会话浏览、阅读与继续
 > 交互稿：<https://claude.ai/artifact/XntbutQ6BzjyN6Cm87FtUf>（主窗口 + 菜单栏两个画板）
 
 ## 1. 要解决的问题
@@ -32,6 +32,7 @@
 - **Claude Code**：一个会话文件里有十几种记录类型（`user`、`assistant`、`ai-title`、`last-prompt`、`pr-link`、`api-request` 等）。`ai-title` 会随对话多次更新，取最后一条。用户消息分四种：普通提问（字符串或 `text` 块）、斜杠命令（`<command-name>` 包裹）、系统注入（`isMeta: true`）、工具结果（`tool_result` 块）。只有前两种算作一轮提问；`<system-reminder>` 片段从正文里去掉，`<task-notification>`（后台任务完成时自动注入）、`<local-command-stdout>` 等输出不算提问。会话目录取文件里第一条 `cwd`：会话按开始时的目录存放，`--resume` 必须回到那里，中途 `cd` 不影响。`isSidechain: true` 的记录属于子代理，不进入主时间线。项目目录下的 `memory/`、`<uuid>/tool-results/` 等子目录不是会话。Claude Code 默认只保留 30 天会话（`settings.json` 的 `cleanupPeriodDays` 可调），会话中心只能显示磁盘上还在的记录。
 - **Codex**：本机 175 条会话里，169 条的会话文件已被 Codex 压缩成 `.jsonl.zst`，而 `threads.rollout_path` 仍写着 `.jsonl`。判断能否继续时两种后缀都要认。正文不解析会话文件：`thread_history_1.sqlite` 已经把 153 条会话展开成结构化条目（`userMessage`、`agentMessage`、`commandExecution` 带 `exitCode`、`fileChange` 带路径、`mcpToolCall`、`webSearch` 等），状态只有 `completed` / `failed`。剩下 22 条只有压缩包，界面提示「无法预览，仍可继续」。`source` 里带 `subagent` 的线程（如 guardian 审查）不列出；已归档（`archived = 1`）的 v1 不列出。数据库文件名带版本号，按数字取最大的 `state_*.sqlite` / `thread_history_*.sqlite`，列用 `PRAGMA table_info` 探测，缺列只影响对应字段。`has_user_event` 列实测恒为 0，不能用来判断空线程，改为「没有第一句提问、历史库里也没有提问」才跳过。
 - **OpenCode**：本机是旧版 JSON 存储（7 个会话）。新版 `opencode.db` 有两代表结构：已发布的 `session`/`message`/`part`，以及开发分支里的 `session_v2`/`session_message`/`session_part`。两代都按列探测读取，`parent_id` 非空的子会话不列出。JSON 与数据库同时存在时（升级迁移后的残留），同一个会话 ID 以数据库为准。本机没有数据库样本，数据库路径只用按源码表结构构造的测试库验证过。
+- **DeepSeek Harness**（0.3.0-rc.5）：`$DSH_HOME/sessions/<项目>/<会话>/session[.vN].jsonl[.zstd]`，每行一个事件。升级格式时另存新文件并保留旧的，只读 N 最大的一份。默认压缩，每次追加是独立的一帧 Zstandard；系统的 Compression 框架不支持，由 `ZstdDecoder.swift` 按 RFC 8878 解压并逐帧核对校验和，坏数据只会读取失败。`source.kind` 为 `user`（或定时消息 `schedule`）的才是人写的提问。子代理（`origin: subagent`）、旁支（`side`）与已归档会话不列出；置顶与归档读 `storages/workspace.json`。官方仓库 v0–v4 的 470 份会话样例逐份核对过提问、回复、工具步骤与失败数。
 
 ## 3. 架构
 
@@ -43,9 +44,11 @@ QuotaBackend/Sources/QuotaBackend/Sessions/      纯数据层，无 UI 依赖，
   ClaudeSessionRegistry.swift  Claude Code 进程登记 → 进行中
   SessionLineReader.swift      从指定偏移逐行读 JSONL，返回下次接着读的位置
   SessionSearchIndex.swift     全文索引（SQLite FTS5，可选）
-  SessionSourceMonitor.swift   FSEvents 监听三家的数据目录
+  SessionSourceMonitor.swift   FSEvents 监听各工具的数据目录
   CodexSessionSource.swift     state / thread_history 两个 SQLite
   OpenCodeSessionSource.swift  JSON 存储与 opencode.db
+  HarnessSessionSource.swift   Harness 的多帧 JSONL 日志
+  ZstdDecoder.swift            只解压的 Zstandard
   SessionSQLite.swift          SQLite 小工具（原工具的库只读打开；可写连接只给全文索引）
   SessionResumePlan.swift      继续命令与启动脚本（ID 校验、shell 转义）
   SessionTerminal.swift        支持的终端与各自的启动方式
@@ -101,7 +104,7 @@ AIUsage/
 
 ### 3.4 实时更新
 
-- `SessionSourceMonitor` 用 FSEvents（文件级事件，合并 1 秒内的变化）监听三家的数据目录，只认会话记录：Claude 的 `projects/<目录>/<id>.jsonl` 与 `sessions/*.json`，Codex 的 `state_*` / `thread_history_*`，OpenCode 的 `storage/session|message|part` 与 `opencode.db`。Codex 的日志库每秒都在写，Claude 的调试日志、`-shm` 共享内存文件（读库时也会变）一律过滤。
+- `SessionSourceMonitor` 用 FSEvents（文件级事件，合并 1 秒内的变化）监听三家的数据目录，只认会话记录：Claude 的 `projects/<目录>/<id>.jsonl` 与 `sessions/*.json`，Codex 的 `state_*` / `thread_history_*`，OpenCode 的 `storage/session|message|part` 与 `opencode.db`。Harness 的会话记录与 `storages/workspace.json`。Codex 的日志库每秒都在写，Claude 的调试日志、`-shm` 共享内存文件（读库时也会变）一律过滤。
 - 只在会话页或菜单栏「最近会话」可见时监听（`beginObserving` / `endObserving` 计数），都不可见就停掉，不在后台空转。有变化时距上次扫描不足 1.5 秒就等一等，期间的变化合并成一次扫描；扫描进行中又有变化，扫完再补一次。
 - 根目录用 `realpath` 解开符号链接再比对：FSEvents 报告的是真实路径（`/private/var/…`），而 `URL.resolvingSymlinksInPath` 会特意去掉 `/private`，用它会让事件全部对不上（测试里踩到过）。目录不存在就不监听，每次扫描时顺手重新检查，工具装好后能自动接上。
 - 页面可见时仍保留 30 秒一次的定时扫描兜底：进程崩溃、「进行中」过期不一定伴随文件变化。
@@ -115,12 +118,15 @@ AIUsage/
 | Claude Code | `<root>/sessions/<pid>.json` 登记了 `sessionId`、`status`、`procStart`。PID 还活着（`kill(pid, 0)`），且进程启动时间（`sysctl KERN_PROC_PID`）与 `procStart` 相差不超过 2 秒，防止 PID 被复用；这和 Claude Code 自己判断会话被谁占用的规则一致。`procStart` 实测是 UTC 的 ctime 格式（`Mon Nov  2 01:12:05 2026`），也接受本地时区。转入后台的会话（`parkedJobId`）不算 | `idle` 为「等待输入」，其余（`busy` 等）为「进行中」 |
 | Codex | `thread_turns` 里线程最新一轮是 `inProgress`，且最后一次动静（轮次开始或最近一条条目）在 30 分钟内。实测本机有 4 条崩溃残留的 `inProgress` 轮次（最早是 6 月），时间窗口把它们排除 | 进行中 |
 | OpenCode | 只看 v1 数据库：最后一条消息是没有 `time.completed` 的助手消息，且在 30 分钟内。旧版 JSON 存储原地改写消息文件、目录修改时间不变，扫描缓存看不到消息完成，会误报，不判断；v2 的完成标记还没有样本 | 进行中 |
+| DeepSeek Harness | 最后一轮有 `turn/start` 没有 `turn/end`，且 30 分钟内有写入 | 进行中 |
 
 「进行中」每次扫描现算，不进缓存：数据库没变，时间窗口也会按时过期。对进行中的会话点「继续」会先弹窗确认：再开一个进程，两边会同时写同一份记录。
 
 ## 4. 继续对话
 
 ### 4.1 命令构造
+
+Harness 只有网页和桌面窗口，也没有打开指定会话的入口（桌面版只响应 `dsh://open`）。所以它的主按钮是「打开 Harness」：优先桌面版，其次本机 3080 端口上正在运行的网页版，都没有时在终端启动 `dsh web`。
 
 会话 ID 先按工具校验格式（Claude、Codex 为 UUID，OpenCode 为 `ses_` 加字母数字），不合格就拒绝，杜绝命令注入。目录和 ID 都用单引号转义后写进脚本。Claude 必须在原项目目录下恢复（会话按目录存放），目录不存在时直接提示，不启动终端。
 
@@ -165,7 +171,7 @@ Ghostty 不走新开实例，虽然那样可以免确认（实测 `-e` 能直接
 ## 5. 界面
 
 - **入口**：侧边栏「仪表盘」下方的「会话」，可在设置里隐藏（与其他入口一致）。
-- **列表**：搜索框（⌘F，Esc 清空；搜索时下方说明搜了哪些内容，没开全文搜索时给「也搜回复」入口，首次建索引时显示进度）、工具筛选（全部 / Claude / Codex / OpenCode，悬停显示数量）、分组（按时间：置顶、今天、昨天、本周、更早；按项目）。行内显示品牌图标、两行标题、项目名与分支、进行中标记 · 时间 · 轮数，全文搜索命中时再加一行摘录。标题栏右侧的「…」菜单里是重新扫描和全文搜索开关（开启后显示索引占用）。选中与悬停用 `AppSurface` 色阶自绘（系统 List 的失焦选中色在浅色下是黑底，和本应用风格不符），组标题吸顶。悬停出现「继续」按钮；右键菜单有继续、复制命令、复制会话 ID、在 Finder 中显示、导出 Markdown。↑↓ 选择并自动滚到可见，↩ 继续。
+- **列表**：搜索框（⌘F，Esc 清空；搜索时下方说明搜了哪些内容，没开全文搜索时给「也搜回复」入口，首次建索引时显示进度）、工具筛选（全部 / Claude / Codex / OpenCode / Harness，悬停显示数量；没有 Harness 会话时不显示它，放不下时未选中的只留图标）、分组（按时间：置顶、今天、昨天、本周、更早；按项目）。行内显示品牌图标、两行标题、项目名与分支、进行中标记 · 时间 · 轮数，全文搜索命中时再加一行摘录。标题栏右侧的「…」菜单里是重新扫描和全文搜索开关（开启后显示索引占用）。选中与悬停用 `AppSurface` 色阶自绘（系统 List 的失焦选中色在浅色下是黑底，和本应用风格不符），组标题吸顶。悬停出现「继续」按钮；右键菜单有继续、复制命令、复制会话 ID、在 Finder 中显示、导出 Markdown。↑↓ 选择并自动滚到可见，↩ 继续。
 - **阅读视图**：顶部是工具、会话 ID、进行中标记、标题和元信息标签（目录、分支、模型、轮数、token、更新时间），右上角依次是复制命令、更多（Finder、导出等）、「在 <终端> 中继续」主按钮（⌘↩）和终端选择（只列已安装的）。token 是工具记录的累计数，含缓存读取，所以只放在这里并加说明，不进列表。正文提问靠右、回复靠左；回复里的代码块用等宽底色块显示，`-` 列表换成「•」，标题行加粗，其余按行内 Markdown 渲染。步骤组默认折叠，有失败的组默认展开并用橙色标出。
 - **大纲**：窗口足够宽时显示在右侧，列出每一轮提问，点击跳转；底部是轮数、工具调用、改动文件、失败次数四个统计。
 - **菜单栏**：额度区下方的「最近会话」，最多 4 条，可折叠（状态记住），点行打开会话中心并选中，点右侧按钮直接继续。面板打开期间实时更新，进行中的会话有标记。

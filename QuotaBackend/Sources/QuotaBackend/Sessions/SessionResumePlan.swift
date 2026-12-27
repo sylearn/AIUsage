@@ -4,6 +4,7 @@ import Foundation
 // 构造「继续对话」的命令与一次性启动脚本。
 // 会话 ID 先按工具校验格式，不合格直接拒绝；目录与 ID 一律单引号转义，杜绝命令注入。
 // Claude Code 与 OpenCode 的会话按项目目录存放，必须回到原目录；Codex 会话全局可恢复，目录不在时退回家目录。
+// Harness 不能用命令回到某个会话，只提供启动网页版的脚本（openHarness）。
 
 public enum SessionResumeError: Error, Equatable {
     case invalidSessionID
@@ -38,14 +39,26 @@ public struct SessionResumePlan: Equatable, Sendable {
             guard let existing else { throw SessionResumeError.directoryMissing }
             directory = existing
             arguments = ["opencode", "--session", summary.sessionID]
+        case .harness:
+            return openHarness(directory: existing ?? homeDirectory)
         }
         return SessionResumePlan(tool: summary.tool, sessionID: summary.sessionID, directory: directory, arguments: arguments)
+    }
+
+    /// 启动 Harness 网页版。没有全局安装时用官方文档给出的 npx 命令，npx 会先询问是否下载。
+    public static func openHarness(
+        directory: String = FileManager.default.homeDirectoryForCurrentUser.path
+    ) -> SessionResumePlan {
+        let command = "command -v dsh >/dev/null && exec dsh web; exec npx @deepseek-ai/dsh web"
+        return SessionResumePlan(tool: .harness, sessionID: "web", directory: directory, arguments: ["sh", "-c", command])
     }
 
     static func isValidSessionID(_ id: String, tool: SessionTool) -> Bool {
         switch tool {
         case .claude, .codex:
             return UUID(uuidString: id) != nil
+        case .harness:
+            return !id.isEmpty && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
         case .opencode:
             return id.hasPrefix("ses_") && id.count > 4 && id.dropFirst(4).allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
         }

@@ -304,7 +304,7 @@ final class SessionLiveSearchTests: XCTestCase {
     // MARK: Monitor
 
     func testMonitorOnlyCaresAboutSessionRecords() {
-        let roots = SessionSourceMonitor.Roots(claude: "/h/.claude", codex: "/h/.codex", openCode: "/h/oc")
+        let roots = SessionSourceMonitor.Roots(claude: "/h/.claude", codex: "/h/.codex", openCode: "/h/oc", harness: "/h/.dsh")
         let relevant = [
             "/h/.claude/projects/-Users-me-app/\(claudeID).jsonl",
             "/h/.claude/projects/-Users-me-app",
@@ -314,7 +314,7 @@ final class SessionLiveSearchTests: XCTestCase {
             "/h/oc/opencode.db-wal",
             "/h/oc/storage/message/ses_1/msg_1.json"
         ]
-        let temporary = SessionSourceMonitor.Roots(claude: "/var/t/.claude", codex: "", openCode: "")
+        let temporary = SessionSourceMonitor.Roots(claude: "/var/t/.claude", codex: "", openCode: "", harness: "")
         XCTAssertTrue(SessionSourceMonitor.isRelevant("/private/var/t/.claude/sessions/1.json", roots: temporary),
                       "FSEvents 报告 /private/var，根目录可能写成 /var")
         let ignored = [

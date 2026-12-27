@@ -147,6 +147,7 @@
 		D2MS00B12FC0003000C11111 /* ModelCatalogSyncSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2MS00A12FC0003000C11111 /* ModelCatalogSyncSupport.swift */; };
 		D2MD00B12FC0003000C55555 /* ModelsDevPricingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2MD00A12FC0003000C55555 /* ModelsDevPricingService.swift */; };
 		C1CDP0012FD1000100B26789 /* ClaudeDesktopProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CDP0022FD1000100B26789 /* ClaudeDesktopProfileStore.swift */; };
+		A15F60191AC544195D81C4BD /* HarnessLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15E60191AC544195D81C4BD /* HarnessLauncher.swift */; };
 		5E55C0000000000000000002 /* TerminalLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55C0000000000000000001 /* TerminalLauncher.swift */; };
 		C1CDI0012FD1000200B26789 /* ClaudeDesktopIntegrationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1CDI0022FD1000200B26789 /* ClaudeDesktopIntegrationManager.swift */; };
 		B3943D26F03B43809C53419E /* ProxyStatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9DC4A1479C740ED996962FC /* ProxyStatsView.swift */; };
@@ -405,6 +406,7 @@
 		D2MS00A12FC0003000C11111 /* ModelCatalogSyncSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelCatalogSyncSupport.swift; sourceTree = "<group>"; };
 		D2MD00A12FC0003000C55555 /* ModelsDevPricingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsDevPricingService.swift; sourceTree = "<group>"; };
 		C1CDP0022FD1000100B26789 /* ClaudeDesktopProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeDesktopProfileStore.swift; sourceTree = "<group>"; };
+		A15E60191AC544195D81C4BD /* HarnessLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessLauncher.swift; sourceTree = "<group>"; };
 		5E55C0000000000000000001 /* TerminalLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalLauncher.swift; sourceTree = "<group>"; };
 		C1CDI0022FD1000200B26789 /* ClaudeDesktopIntegrationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeDesktopIntegrationManager.swift; sourceTree = "<group>"; };
 		C1AA000100000000000000A1 /* JSONWebEditorAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JSONWebEditorAssets.swift; sourceTree = "<group>"; };
@@ -677,6 +679,7 @@
 				D2MS00A12FC0003000C11111 /* ModelCatalogSyncSupport.swift */,
 				D2MD00A12FC0003000C55555 /* ModelsDevPricingService.swift */,
 				C1CDP0022FD1000100B26789 /* ClaudeDesktopProfileStore.swift */,
+				A15E60191AC544195D81C4BD /* HarnessLauncher.swift */,
 				5E55C0000000000000000001 /* TerminalLauncher.swift */,
 				C1SP00002FB0000500B26789 /* SystemProxyDetector.swift */,
 				C1SP00022FB0000600B26789 /* CodexNoProxyFixer.swift */,
@@ -1156,6 +1159,7 @@
 				B1GP00312F97002000A15674 /* CodexGlobalProxySection.swift in Sources */,
 				B1GP00512F97002000A15674 /* ClaudeGlobalProxySection.swift in Sources */,
 				C1CDP0012FD1000100B26789 /* ClaudeDesktopProfileStore.swift in Sources */,
+				A15F60191AC544195D81C4BD /* HarnessLauncher.swift in Sources */,
 				5E55C0000000000000000002 /* TerminalLauncher.swift in Sources */,
 				C1CDI0012FD1000200B26789 /* ClaudeDesktopIntegrationManager.swift in Sources */,
 				B1GP00712F97002000A15674 /* OpenCodeGlobalProxySection.swift in Sources */,
