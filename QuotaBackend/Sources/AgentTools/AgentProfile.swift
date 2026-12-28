@@ -161,7 +161,10 @@ public struct AgentProfile: Sendable {
 
     /// 照这份内容保存会不会改动文件；后台核对用，一致就不写。
     public func isCurrent(_ draft: AgentNode, key: String) -> Bool {
-        guard let api = draft.api, let old = try? providers()[draft.id] as? Object else { return false }
+        // 没有模型或模型重名的节点写不进去，也就谈不上一致。
+        let ids = draft.models.map(\.id)
+        guard !ids.isEmpty, Set(ids).count == ids.count,
+              let api = draft.api, let old = try? providers()[draft.id] as? Object else { return false }
         var node = draft
         node.baseURL = draft.endpoint
         return NSDictionary(dictionary: entry(node, api: api, key: key, preserving: old)).isEqual(to: old)

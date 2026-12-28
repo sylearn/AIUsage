@@ -26,6 +26,12 @@ struct CustomDates: DynamicProperty {
             end = newValue.upperBound.addingTimeInterval(-3_600).timeIntervalSinceReferenceDate
         }
     }
+
+    /// 日期框给出的时间不一定是零点，先取整到天再算，否则会多出一天。
+    static func days(from first: Date, through last: Date) -> Range<Date> {
+        let calendar = Calendar.current, start = calendar.startOfDay(for: first), end = calendar.startOfDay(for: max(first, last))
+        return start..<(calendar.date(byAdding: .day, value: 1, to: end) ?? end.addingTimeInterval(86_400))
+    }
 }
 
 /// 今日、本周、本月、全部，外加自选日期。
@@ -55,12 +61,12 @@ struct StatsPeriodPicker: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 GridRow {
                     Text(L("From", "从")).foregroundStyle(.secondary)
-                    DatePicker("", selection: Binding(get: { dates.lowerBound }, set: { dates = $0..<max(dates.upperBound, $0.addingTimeInterval(86_400)) }),
+                    DatePicker("", selection: Binding(get: { dates.lowerBound }, set: { dates = CustomDates.days(from: $0, through: lastDay) }),
                                in: ...lastDay, displayedComponents: .date)
                 }
                 GridRow {
                     Text(L("To", "到")).foregroundStyle(.secondary)
-                    DatePicker("", selection: Binding(get: { lastDay }, set: { dates = dates.lowerBound..<$0.addingTimeInterval(7_200) }),
+                    DatePicker("", selection: Binding(get: { lastDay }, set: { dates = CustomDates.days(from: dates.lowerBound, through: $0) }),
                                in: dates.lowerBound...Date(), displayedComponents: .date)
                 }
             }
@@ -71,7 +77,7 @@ struct StatsPeriodPicker: View {
 
     private func recent(_ days: Int) {
         let calendar = Calendar.current, today = calendar.startOfDay(for: Date())
-        dates = (calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today)..<today.addingTimeInterval(7_200)
+        dates = CustomDates.days(from: calendar.date(byAdding: .day, value: 1 - days, to: today) ?? today, through: today)
     }
 
     static func label(_ dates: Range<Date>) -> String {

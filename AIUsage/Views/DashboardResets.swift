@@ -35,7 +35,10 @@ struct DashboardResets: View {
             }
             ZStack(alignment: .topLeading) {
                 Color.clear
-                if placed.isEmpty { empty(next: all.first, now: now) } else { ForEach(placed) { chip($0) } }
+                if placed.isEmpty { empty(next: all.first, now: now) }
+                // 先画完所有竖线再画标签，线才不会从别的账号名字上穿过。
+                ForEach(placed) { line($0) }
+                ForEach(placed) { chip($0) }
                 axis(now: now)
             }
             .frame(height: Self.rowHeight * CGFloat(Self.rows) + 26)
@@ -48,26 +51,28 @@ struct DashboardResets: View {
 
     private var baseline: CGFloat { Self.rowHeight * CGFloat(Self.rows) + 5 }
 
+    private func line(_ event: Event) -> some View {
+        let y = CGFloat(event.row) * Self.rowHeight + 26
+        return Rectangle().fill(AppStroke.subtle(scheme)).frame(width: 1, height: max(0, baseline - y)).offset(x: event.x, y: y).allowsHitTesting(false)
+    }
+
     private func chip(_ event: Event) -> some View {
-        let y = CGFloat(event.row) * Self.rowHeight, left = event.flips ? event.x - event.width : event.x
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return ZStack(alignment: .topLeading) {
-            Rectangle().fill(AppStroke.subtle(scheme)).frame(width: 1, height: max(0, baseline - y - 26)).offset(x: event.x, y: y + 26).allowsHitTesting(false)
-            Button { model.reveal(event.account.id) } label: {
-                HStack(spacing: 6) {
-                    ProviderIconView(event.account.providerId, size: 14)
-                    Text(event.account.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                    Text("+\(event.gain)%").font(AppFont.number(12)).fixedSize().foregroundStyle(event.gain >= 60 ? AppSignal.good : .secondary)
-                }
-                .padding(.leading, 6).padding(.trailing, 9).frame(width: event.width, height: 26, alignment: .leading)
-                .background(scheme == .dark ? Color.white.opacity(0.07) : AppSurface.elevated(scheme), in: shape)
-                .overlay(shape.strokeBorder(AppStroke.card(scheme)))
-                .contentShape(shape)
+        return Button { model.reveal(event.account.id) } label: {
+            HStack(spacing: 6) {
+                ProviderIconView(event.account.providerId, size: 14)
+                Text(event.account.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                Text("+\(event.gain)%").font(AppFont.number(12)).fixedSize().foregroundStyle(event.gain >= 60 ? AppSignal.good : .secondary)
             }
-            .buttonStyle(.plain)
-            .offset(x: left, y: y)
-            .help("\(event.account.providerTitle) · \(event.account.name)\n\(event.window) · \(PaceText.clock(event.date))")
+            .padding(.leading, 6).padding(.trailing, 9).frame(width: event.width, height: 26, alignment: .leading)
+            // 底色不透明，盖住后面的竖线。
+            .background(AppSurface.floatingPanel(scheme), in: shape)
+            .overlay(shape.strokeBorder(AppStroke.card(scheme)))
+            .contentShape(shape)
         }
+        .buttonStyle(.plain)
+        .offset(x: event.flips ? event.x - event.width : event.x, y: CGFloat(event.row) * Self.rowHeight)
+        .help("\(event.account.providerTitle) · \(event.account.name)\n\(event.window) · \(PaceText.clock(event.date))")
     }
 
     private func axis(now: Date) -> some View {

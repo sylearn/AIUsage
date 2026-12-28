@@ -12,6 +12,7 @@ struct GeneralSettings: View {
     @AppStorage(DefaultsKey.closeToTray) private var closesToTray = false
     @AppStorage(DefaultsKey.keepRunningInBackground) private var keepsRunning = true
     @State private var login = SMAppService.mainApp.status
+    @State private var loginProblem: String?
 
     /// 关闭窗口后怎样。以前是两个会互相影响的开关，其实只有三种结果。
     private enum Closing: Hashable { case dock, menuBar, quit }
@@ -34,7 +35,7 @@ struct GeneralSettings: View {
             SettingsToggle(L("Privacy mode", "隐私模式"), note: L("Hides account names. Toggle it anywhere with ⇧⌘P.", "隐藏账号名称。随时按 ⇧⌘P 切换。"), isOn: $settings.privacyMode)
         }
         SettingsGroup(L("Starting and closing", "启动和关闭")) {
-            SettingsToggle(L("Open at login", "登录时打开"), note: login == .requiresApproval ? L("macOS needs your approval first.", "需要先在系统设置里允许。") : nil, noteTint: AppSignal.fast,
+            SettingsToggle(L("Open at login", "登录时打开"), note: login == .requiresApproval ? L("macOS needs your approval first.", "需要先在系统设置里允许。") : loginProblem, noteTint: AppSignal.fast,
                            isOn: Binding(get: { login == .enabled || login == .requiresApproval }, set: setLogin))
             if login == .requiresApproval {
                 SettingsBlock { Button(L("Open Login Items…", "打开登录项设置…")) { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(AppButtonStyle(isCompact: true)) }
@@ -55,7 +56,12 @@ struct GeneralSettings: View {
     }
 
     private func setLogin(_ on: Bool) {
-        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginProblem = nil
+        } catch {
+            loginProblem = L("macOS didn't allow the change: \(error.localizedDescription)", "系统没有改成功：\(error.localizedDescription)")
+        }
         login = SMAppService.mainApp.status
     }
 }

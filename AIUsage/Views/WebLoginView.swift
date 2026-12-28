@@ -20,6 +20,8 @@ struct WebLoginView: View {
     @State private var currentURL: URL?
     @State private var capturedCookie: String?
     @State private var pageTitle: String = ""
+    @State private var failure: String?
+    @State private var attempt = 0
     private var canConnectCapturedAccount: Bool {
         guard capturedCookie != nil else { return false }
         return ProviderLoginURLs.isReadyToUseCapturedAccount(for: providerId, currentURL: currentURL)
@@ -79,13 +81,27 @@ struct WebLoginView: View {
                 cookieDomains: cookieDomains,
                 cookieNames: cookieNames,
                 dataStore: dataStore,
+                attempt: attempt,
                 isLoading: $isLoading,
                 currentURL: $currentURL,
                 pageTitle: $pageTitle,
-                capturedCookie: $capturedCookie
+                capturedCookie: $capturedCookie,
+                failure: $failure
             )
+            .overlay { if let failure { failed(failure) } }
         }
         .frame(width: 900, height: 680)
+    }
+
+    private func failed(_ reason: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "wifi.exclamationmark").font(.system(size: 30)).foregroundStyle(.secondary)
+            Text(L("The sign-in page didn't load", "登录网页没有打开")).font(.headline)
+            Text(reason).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
+            Button(L("Try Again", "重试")) { attempt += 1 }.controlSize(.large).padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppSurface.toolbar(colorScheme))
     }
 }
 
@@ -97,10 +113,13 @@ private struct WebViewRepresentable: NSViewRepresentable {
     let cookieDomains: [String]
     let cookieNames: Set<String>?
     let dataStore: WKWebsiteDataStore?
+    /// 每点一次「重试」加一。
+    let attempt: Int
     @Binding var isLoading: Bool
     @Binding var currentURL: URL?
     @Binding var pageTitle: String
     @Binding var capturedCookie: String?
+    @Binding var failure: String?
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -112,7 +131,11 @@ private struct WebViewRepresentable: NSViewRepresentable {
         return webView
     }
 
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
+    func updateNSView(_ nsView: WKWebView, context: Context) {
+        guard context.coordinator.attempt != attempt else { return }
+        context.coordinator.attempt = attempt
+        nsView.load(URLRequest(url: context.coordinator.failedURL ?? url))
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -120,13 +143,34 @@ private struct WebViewRepresentable: NSViewRepresentable {
 
     class Coordinator: NSObject, WKNavigationDelegate {
         let parent: WebViewRepresentable
+        var attempt: Int
+        private(set) var failedURL: URL?
 
         init(parent: WebViewRepresentable) {
             self.parent = parent
+            attempt = parent.attempt
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            DispatchQueue.main.async { self.parent.isLoading = true }
+            DispatchQueue.main.async {
+                self.parent.isLoading = true
+                self.parent.failure = nil
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { report(error) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { report(error) }
+
+        private func report(_ error: Error) {
+            let error = error as NSError
+            // 还没打开完就跳去下一页也会报错，那不算失败：-999 是取消，102 是改由别处处理。
+            guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled),
+                  !(error.domain == "WebKitErrorDomain" && error.code == 102) else { return }
+            failedURL = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            DispatchQueue.main.async {
+                self.parent.isLoading = false
+                self.parent.failure = error.localizedDescription
+            }
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

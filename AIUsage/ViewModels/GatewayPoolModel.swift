@@ -239,9 +239,8 @@ private struct QuotaIndex {
             return checked.windows.compactMap { raw in
                 raw.remainingPercent.map { left in
                     let label = raw.label ?? ""
-                    let duration: TimeInterval? = label.contains("5") ? 5 * 3_600 : label.hasPrefix("Week") ? 7 * 86_400 : nil
                     return .init(label: AccountsModel.shortLabel(label),
-                                 pace: QuotaPace(remaining: left, resetAt: raw.resetAt.flatMap(SharedFormatters.parseISO8601), duration: duration,
+                                 pace: QuotaPace(remaining: left, resetAt: raw.resetAt.flatMap(SharedFormatters.parseISO8601), duration: QuotaPace.duration(windowLabel: label),
                                                  observedAt: checked.date, now: now), value: "", note: "")
                 }
             }

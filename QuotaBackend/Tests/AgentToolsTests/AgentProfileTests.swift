@@ -131,6 +131,11 @@ final class AgentProfileTests: XCTestCase {
         XCTAssertEqual(profile.nodes.first?.models.map(\.id), ["deepseek-v4-pro", "deepseek/flash:free"], "默认模型在前")
         XCTAssertTrue(profile.isCurrent(draft(id: id, api: .responses, url: "https://gw.example/v1"), key: "k"))
         XCTAssertFalse(profile.isCurrent(draft(id: id, api: .responses, url: "https://gw.example/v1"), key: "new"))
+        // 模型列表空了或有重名时也只是「不一致」，不能崩溃。
+        for models in [[], ["m", "m"]] {
+            let broken = AgentNode(id: id, name: "Gateway", api: .responses, baseURL: "https://gw.example/v1", models: models.map { .init(id: $0) })
+            XCTAssertFalse(profile.isCurrent(broken, key: "k"))
+        }
 
         let node = try XCTUnwrap(profile.nodes.first)
         try profile.remove(node)
