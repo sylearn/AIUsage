@@ -29,7 +29,7 @@ enum WebSessionStartupRegression {
         for id in [kept, unused] { await signIn(in: WebSessionKeeper.shared.store(id)) }
         let saved = Set(await WKWebsiteDataStore.allDataStoreIdentifiers)
         guard saved.isSuperset(of: [kept, unused]) else { fail("the two browser sessions were not saved") }
-        // WebKit 稍后才把 Cookie 写进磁盘。真人登录后不会几毫秒就退出，这里等它写完，最多十秒。
+        // WebKit 稍后才把 Cookie 写进磁盘，写完再退出，最多等十秒。
         for _ in 0..<50 where cookieFiles(kept).isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
         print("PASS: two browser sessions saved, cookie files: \(cookieFiles(kept))")
         exit(0)
@@ -53,10 +53,14 @@ enum WebSessionStartupRegression {
         }
         guard !left.contains(unused) else { fail("the unused browser session is still there") }
         guard left.contains(kept) else { fail("the account lost its browser session") }
-        // 刚打开的环境要等网络进程读完磁盘才有 Cookie。
+        // 和续期时一样先打开网页：在 macOS 15 和 26 上，一个环境里没有网页时读不到它存过的 Cookie。
+        let store = WebSessionKeeper.shared.store(kept), configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = store
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        page.loadHTMLString("", baseURL: URL(string: "https://cursor.com/"))
         var isSignedIn = false
-        for _ in 0..<25 where !isSignedIn {
-            isSignedIn = await WebSessionKeeper.shared.store(kept).httpCookieStore.allCookies().contains { $0.name == "signed-in" }
+        for _ in 0..<50 where !isSignedIn {
+            isSignedIn = await store.httpCookieStore.allCookies().contains { $0.name == "signed-in" }
             if !isSignedIn { try? await Task.sleep(for: .milliseconds(200)) }
         }
         guard isSignedIn else { fail("the account lost its sign-in, cookie files: \(cookieFiles(kept))") }

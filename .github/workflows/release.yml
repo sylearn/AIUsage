@@ -228,6 +228,10 @@ jobs:
           AIUSAGE_TEST_CLAUDE_HELPER="$HELPER_PATH" \
             swift test --package-path QuotaBackend --filter ClaudeSubscriptionTests
 
+      - name: Open the packaged app
+        shell: bash
+        run: bash scripts/run_launch_check.sh "$RUNNER_TEMP/aiusage-package-verify/AIUsage.app"
+
       - name: Run proxy archive retention regression
         shell: bash
         run: bash scripts/run_proxy_usage_archive_regression.sh
