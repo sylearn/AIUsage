@@ -29,7 +29,9 @@ enum WebSessionStartupRegression {
         for id in [kept, unused] { await signIn(in: WebSessionKeeper.shared.store(id)) }
         let saved = Set(await WKWebsiteDataStore.allDataStoreIdentifiers)
         guard saved.isSuperset(of: [kept, unused]) else { fail("the two browser sessions were not saved") }
-        print("PASS: two browser sessions saved")
+        // WebKit 稍后才把 Cookie 写进磁盘。真人登录后不会几毫秒就退出，这里等它写完，最多十秒。
+        for _ in 0..<50 where cookieFiles(kept).isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        print("PASS: two browser sessions saved, cookie files: \(cookieFiles(kept))")
         exit(0)
     }
 
@@ -51,8 +53,13 @@ enum WebSessionStartupRegression {
         }
         guard !left.contains(unused) else { fail("the unused browser session is still there") }
         guard left.contains(kept) else { fail("the account lost its browser session") }
-        let cookies = await WebSessionKeeper.shared.store(kept).httpCookieStore.allCookies()
-        guard cookies.contains(where: { $0.name == "signed-in" }) else { fail("the account lost its sign-in") }
+        // 刚打开的环境要等网络进程读完磁盘才有 Cookie。
+        var isSignedIn = false
+        for _ in 0..<25 where !isSignedIn {
+            isSignedIn = await WebSessionKeeper.shared.store(kept).httpCookieStore.allCookies().contains { $0.name == "signed-in" }
+            if !isSignedIn { try? await Task.sleep(for: .milliseconds(200)) }
+        }
+        guard isSignedIn else { fail("the account lost its sign-in, cookie files: \(cookieFiles(kept))") }
         print("PASS: a fresh launch removes the unused session and keeps the account signed in")
         exit(0)
     }
@@ -63,6 +70,16 @@ enum WebSessionStartupRegression {
             .expires: Date().addingTimeInterval(86_400)
         ]) else { fail("could not create the test cookie") }
         await store.httpCookieStore.setCookie(cookie)
+    }
+
+    /// 这个环境存在磁盘上的 Cookie 文件和大小。
+    private static func cookieFiles(_ id: UUID) -> [String] {
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/WebKit/\(ProcessInfo.processInfo.processName)/WebsiteDataStore")
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])?.allObjects as? [URL] ?? []
+        return files.filter { $0.path.lowercased().contains(id.uuidString.lowercased()) && $0.pathExtension == "binarycookies" }.map {
+            "\($0.lastPathComponent) \((try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)"
+        }
     }
 
     private static func fail(_ message: String) -> Never {
