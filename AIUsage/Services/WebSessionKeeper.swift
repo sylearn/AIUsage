@@ -145,6 +145,8 @@ final class WebSessionKeeper {
         // 账号库暂时读不到时看起来也是空的，那时不能删。
         guard AccountCredentialStore.shared.isAvailable else { return }
         let used = Set(credentials.compactMap { $0.metadata[WebSessionRenewal.storeKey].flatMap(UUID.init(uuidString:)) })
+        // 列出浏览器环境的接口自己不会初始化 WebKit，启动后直接调用会在它的后台线程崩溃，先建一个对象。
+        _ = WKWebsiteDataStore.nonPersistent()
         for id in await WKWebsiteDataStore.allDataStoreIdentifiers where !used.contains(id) && !pending.contains(id) && running[id] == nil {
             await remove(id)
         }
