@@ -219,9 +219,9 @@ struct AIUsageApp: App {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
-    private var popover: NSPopover?
+    private let popover = MenuBarPopover()
     private var eventMonitor: Any?
     private var statusBarBinding: AnyCancellable?
 
@@ -324,7 +324,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            self?.popover?.performClose(nil)
+            self?.popover.close()
         }
     }
 
@@ -336,45 +336,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
 
-        if let popover, popover.isShown {
-            popover.performClose(nil)
+        if popover.isShown {
+            popover.close()
         } else {
             showPopover()
         }
     }
 
-    func closePopover() { popover?.performClose(nil) }
+    func closePopover() { popover.close() }
 
     func showPopover() {
-        let popover = NSPopover()
-        popover.contentSize = NSSize(width: MenuBarView.width, height: 620)
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-
-        popover.contentViewController = NSHostingController(
-            rootView: MenuBarView()
+        guard let button = statusItem?.button else { return }
+        popover.show(from: button, width: MenuBarView.width) {
+            MenuBarView(sizer: $0)
                 .environmentObject(AppState.shared)
                 .environmentObject(ProviderActivationManager.shared)
                 .environmentObject(ProviderRefreshCoordinator.shared)
-        )
-        self.popover = popover
-
-        if let button = statusItem?.button {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
 
         DispatchQueue.main.async {
             ProviderActivationManager.shared.detectActiveCodexAccount()
             ProviderActivationManager.shared.detectActiveGeminiAccount()
         }
-    }
-
-    /// 面板关掉就释放内容：否则它会一直留在内存里，跟着每次额度刷新重新计算布局。
-    func popoverDidClose(_ notification: Notification) {
-        guard let closed = notification.object as? NSPopover else { return }
-        closed.contentViewController = nil
-        if closed === popover { popover = nil }
     }
 
     private func showContextMenu(from sender: NSStatusBarButton) {
@@ -411,7 +394,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func revealMainWindow(section: AppSection) {
-        popover?.performClose(nil)
+        popover.close()
         AppState.shared.presentMainWindow(section: section)
     }
 

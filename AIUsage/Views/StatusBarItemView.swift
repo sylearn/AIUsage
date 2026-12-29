@@ -262,7 +262,7 @@ struct StatusBarItemView: View, Equatable {
 
             if displayMode != .iconOnly {
                 Text(item.kind.text)
-                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 12.5, weight: .medium, design: .rounded).monospacedDigit())
                     .foregroundStyle(item.color)
             }
         }

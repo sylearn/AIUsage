@@ -27,11 +27,12 @@ struct MenuBarCostSection: View {
         let rows = rows
         if !rows.isEmpty {
             VStack(spacing: 0) {
-                Button { withAnimation(.easeOut(duration: 0.16)) { settings.menuBarCostExpanded.toggle() } } label: { summary(rows) }
+                Button { withAnimation(PanelMotion.resize) { settings.menuBarCostExpanded.toggle() } } label: { summary(rows) }
                     .buttonStyle(.plain)
                     .accessibilityValue(settings.menuBarCostExpanded ? L("Expanded", "已展开") : L("Collapsed", "已收起"))
                 if settings.menuBarCostExpanded { table(rows) }
             }
+            .modifier(PanelReveal())
             .padding(.horizontal, 6)
             .overlay(alignment: .top) { Divider().padding(.horizontal, 16) }
         }

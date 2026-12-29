@@ -168,6 +168,7 @@ struct MenuBarModelSection: View {
 
     private var route: MenuBarModelPicker.Route? { picker.routes.first { $0.id == routeID } ?? picker.routes.first }
     private var current: String? { route?.current ?? picker.current }
+    private var hasFilter: Bool { picker.models.count > 8 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -182,7 +183,7 @@ struct MenuBarModelSection: View {
                              selection: Binding(get: { route.id }, set: { routeID = $0 }))
                     .padding(.horizontal, 8)
             }
-            if picker.models.count > 8 {
+            if hasFilter {
                 TextField(L("Filter models", "筛选模型"), text: $query).textFieldStyle(.plain).font(AppFont.note)
                     .padding(.horizontal, 9).frame(height: 26)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous)).padding(.horizontal, 8)
@@ -195,6 +196,8 @@ struct MenuBarModelSection: View {
                     if models.isEmpty { Text(L("No matching models", "没有匹配的模型")).font(AppFont.note).foregroundStyle(.secondary).padding(8) }
                 }
             }
+            // 边输入边筛时列表会变短，留住高度，面板不跟着一伸一缩。
+            .frame(minHeight: hasFilter ? 132 : nil, alignment: .top)
         }
         .padding(.horizontal, 6).padding(.vertical, 9)
         .overlay(alignment: .top) { Divider().padding(.horizontal, 16) }

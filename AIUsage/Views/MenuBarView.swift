@@ -40,11 +40,28 @@ nonisolated enum MenuBarClient: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum MenuBarPage: Hashable {
+    case overview, tool(MenuBarClient), privacy
+}
+
 struct MenuBarView: View {
     static let width: CGFloat = 372
+    private let sizer: MenuBarPanelSizer
     @ObservedObject private var settings = AppSettings.shared
-    @State var client: MenuBarClient?
+    @State private var client: MenuBarClient?
+    /// 新页从哪边进来：往右边的客户端切换时从右侧，往左或回到总览时从左侧。
+    @State private var movesForward = true
     @State private var toast: MenuBarToast?
+
+    init(client: MenuBarClient? = nil, sizer: MenuBarPanelSizer? = nil) {
+        _client = State(initialValue: client)
+        self.sizer = sizer ?? MenuBarPanelSizer()
+    }
+
+    private struct Shown: Equatable {
+        let page: MenuBarPage
+        let chrome: CGFloat
+    }
 
     private var clients: [MenuBarClient] {
         MenuBarClient.allCases.filter { client in
@@ -54,30 +71,74 @@ struct MenuBarView: View {
     }
 
     var body: some View {
+        let clients = clients
+        let page: MenuBarPage = settings.privacyMode ? .privacy : client.flatMap { clients.contains($0) ? .tool($0) : nil } ?? .overview
+        let showsBar = page != .privacy && !clients.isEmpty
+        let chrome = MenuBarFooter.height + (showsBar ? MenuBarClientBar.height(clients.count) : 0)
         VStack(spacing: 0) {
-            if settings.privacyMode {
-                PrivateQuotaList().padding(.top, 8)
-            } else {
-                if !clients.isEmpty { MenuBarClientBar(clients: clients, selection: $client) }
-                if let client, clients.contains(client) {
-                    MenuBarClientPanel(client: client) { withAnimation(.easeOut(duration: 0.15)) { self.client = nil } } report: { show($0) }
-                } else {
-                    MenuBarAccountsSection(toast: $toast, openMain: openMain, openAccount: { id in
-                        AccountsModel.shared.revealID = id
-                        openMain(.providerAccounts)
-                    })
-                    MenuBarCostSection { openMain(.costTracking) }
-                    MenuBarRecentSessionsSection { openMain(.sessions) }
-                }
+            if showsBar {
+                MenuBarClientBar(clients: clients, selection: client) { select($0, among: clients) }.transition(.opacity)
             }
-            MenuBarFooter(openMain: { openMain(.dashboard) }, openSettings: { openMain(.settings) }) { client = nil }
+            pages(page)
+                .frame(height: max(160, sizer.limit - chrome), alignment: .top)
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+                .clipped()
+            MenuBarFooter(openMain: { openMain(.dashboard) }, openSettings: { openMain(.settings) }) {
+                withAnimation(PanelMotion.resize) { client = nil; settings.privacyMode.toggle() }
+            }
         }
         .frame(width: Self.width)
+        .modifier(MenuBarPanelFill(sizer: sizer))
         .overlay(alignment: .bottom) { if let toast { MenuBarToastView(toast: toast).padding(.bottom, 52) } }
         .animation(.spring(response: 0.3, dampingFraction: 0.86), value: toast)
         .environment(\.quotaShowsUsed, settings.quotaIndicatorMetric == .used)
         .background(VisualEffectBlur())
-        .onExitCommand { if client == nil { (NSApp.delegate as? AppDelegate)?.closePopover() } else { client = nil } }
+        .onExitCommand { if client == nil { (NSApp.delegate as? AppDelegate)?.closePopover() } else { select(nil, among: clients) } }
+        .onChange(of: Shown(page: page, chrome: chrome), initial: true) { sizer.show(page, chrome: chrome) }
+    }
+
+    @ViewBuilder
+    private func pages(_ page: MenuBarPage) -> some View {
+        ZStack(alignment: .top) {
+            MenuBarKeyCatcher(isActive: page != .overview, step: step)
+            if page == .privacy {
+                FittingScrollView { PrivateQuotaList() }.padding(.top, 8)
+                    .modifier(MenuBarMeasuredPage(page: page, sizer: sizer)).transition(.menuBarPage(forward: true))
+            } else {
+                VStack(spacing: 0) {
+                    MenuBarAccountsSection(isCurrent: page == .overview, toast: $toast, openMain: openMain, openAccount: { id in
+                        AccountsModel.shared.revealID = id
+                        openMain(.providerAccounts)
+                    }, step: step)
+                    MenuBarCostSection { openMain(.costTracking) }
+                    MenuBarRecentSessionsSection { openMain(.sessions) }
+                }
+                .modifier(MenuBarMeasuredPage(page: MenuBarPage.overview, sizer: sizer))
+                .modifier(MenuBarKeptPage(isCurrent: page == .overview))
+                if case .tool(let client) = page {
+                    MenuBarClientPanel(client: client) { select(nil, among: clients) } report: { show($0) }
+                        .modifier(MenuBarMeasuredPage(page: page, sizer: sizer))
+                        .id(client)
+                        .transition(.menuBarPage(forward: movesForward))
+                }
+            }
+        }
+    }
+
+    /// 左右方向键：总览排在第一个客户端左边。
+    private func step(_ direction: MoveCommandDirection) {
+        guard direction == .left || direction == .right else { return }
+        let clients = clients, now = client.flatMap(clients.firstIndex) ?? -1
+        let next = now + (direction == .right ? 1 : -1)
+        guard (-1..<clients.count).contains(next) else { return }
+        select(next < 0 ? nil : clients[next], among: clients)
+    }
+
+    private func select(_ next: MenuBarClient?, among clients: [MenuBarClient]) {
+        guard next != client else { return }
+        let from = client.flatMap(clients.firstIndex) ?? -1, to = next.flatMap(clients.firstIndex) ?? -1
+        movesForward = to > from
+        withAnimation(PanelMotion.resize) { client = next }
     }
 
     private func show(_ failure: String) {
@@ -98,27 +159,28 @@ struct MenuBarView: View {
     }
 }
 
-/// 高度跟着内容走，超过上限才滚动。
-struct FittingScrollView<Content: View>: View {
-    let maxHeight: CGFloat
-    @ViewBuilder let content: () -> Content
-    @State private var height: CGFloat = 0
+/// 客户端的面板里没有能接键盘的东西，点开之后 Esc 和方向键会没人理，由它接着。
+private struct MenuBarKeyCatcher: View {
+    let isActive: Bool
+    let step: (MoveCommandDirection) -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
-        ScrollView {
-            content().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(max(height, 1), maxHeight))
+        Color.clear.frame(height: 1)
+            .focusable(isActive).focusEffectDisabled().focused($focused)
+            .onMoveCommand(perform: step)
+            .onChange(of: isActive) { focused = isActive }
+            .accessibilityHidden(true)
     }
 }
 
 // MARK: - Client bar
 
-/// 顶部一排客户端：各自正在用谁。点开当场换。
+/// 顶部一排客户端：各自正在用谁。点开当场换，再点一次回到总览。
 private struct MenuBarClientBar: View {
     let clients: [MenuBarClient]
-    @Binding var selection: MenuBarClient?
+    let selection: MenuBarClient?
+    let select: (MenuBarClient?) -> Void
     @ObservedObject private var proxyVM = ProxyViewModel.shared
     @ObservedObject private var openCode = OpenCodeNodeStore.shared
     @ObservedObject private var globalCodex = GlobalProxyManager.codex
@@ -129,48 +191,54 @@ private struct MenuBarClientBar: View {
     @State private var agents: [MenuBarClient: AgentRoute] = [:]
     @Environment(\.colorScheme) private var scheme
 
+    /// 高度写死，面板才能一次算准。客户端多时名字用小一号的字。
+    static func height(_ count: Int) -> CGFloat { tabHeight(count) + 22 }
+    private static func tabHeight(_ count: Int) -> CGFloat { isDense(count) ? 48 : 51 }
+    private static func isDense(_ count: Int) -> Bool { count > 5 }
+
     var body: some View {
-        HStack(spacing: clients.count > 5 ? 0 : 2) {
-            ForEach(Array(clients.enumerated()), id: \.element) { index, client in button(client, index: index) }
+        let spacing: CGFloat = Self.isDense(clients.count) ? 0 : 2
+        HStack(spacing: spacing) {
+            ForEach(Array(clients.enumerated()), id: \.element) { index, client in
+                let route = route(client), isSelected = selection == client
+                MenuBarClientTab(client: client, routeName: route.name, isShort: route.isShort, isSelected: isSelected,
+                                 isDense: Self.isDense(clients.count), index: index) { select(isSelected ? nil : client) }
+            }
         }
+        .frame(height: Self.tabHeight(clients.count))
+        .background { selectionMark(spacing: spacing) }
         .padding(3)
         .background(Color.primary.opacity(scheme == .dark ? 0.06 : 0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
         .onAppear(perform: loadRoutes)
-        .onChange(of: selection) { loadRoutes() }
+        .onChange(of: selection) {
+            // 读配置文件会占主线程，等切换的动画走完再读。
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                loadRoutes()
+            }
+        }
+    }
+
+    /// 选中块只有一个，换客户端时滑过去；从总览点进来时就地出现。
+    private func selectionMark(spacing: CGFloat) -> some View {
+        GeometryReader { bar in
+            if let index = selection.flatMap(clients.firstIndex) {
+                let step = (bar.size.width + spacing) / CGFloat(clients.count)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.9))
+                    .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.1), radius: 1.5, y: 1)
+                    .frame(width: step - spacing)
+                    .offset(x: step * CGFloat(index))
+                    .animation(PanelMotion.slide, value: index)
+                    .transition(.opacity.animation(.easeOut(duration: 0.14)))
+            }
+        }
     }
 
     private func loadRoutes() {
         harness = HarnessRoute.current()
         agents = clients.reduce(into: [:]) { routes, client in if let agent = client.agent { routes[client] = AgentRoute.current(agent) } }
-    }
-
-    private func button(_ client: MenuBarClient, index: Int) -> some View {
-        let route = route(client), selected = selection == client
-        return Button { withAnimation(.easeOut(duration: 0.15)) { selection = selected ? nil : client } } label: {
-            VStack(spacing: 3) {
-                ProviderIconView(client.icon, size: 18).opacity(route.name == nil ? 0.55 : 1)
-                // 客户端多时每格放不下账号名，改写客户端的名字；用的是谁在悬停提示里，点开也能看到。
-                Text(clients.count > 5 ? client.title : route.name ?? client.title)
-                    .font(.system(size: clients.count > 5 ? 9.5 : 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                    .minimumScaleFactor(clients.count > 5 ? 0.85 : 1)
-                    .foregroundStyle(route.isShort ? AppSignal.short : route.name == nil ? .secondary : .primary)
-            }
-            .frame(maxWidth: .infinity).padding(.horizontal, clients.count > 5 ? 0 : 4).padding(.top, 8).padding(.bottom, 7)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white.opacity(0.9))
-                        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.1), radius: 1.5, y: 1)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-        .help("\(client.title) · \(route.name ?? L("not managed by AIUsage", "没有由 AIUsage 接管"))  ⌘\(index + 1)")
-        .accessibilityLabel(client.title).accessibilityValue(route.name ?? L("Off", "未启用"))
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func route(_ client: MenuBarClient) -> (name: String?, isShort: Bool) {
@@ -194,12 +262,58 @@ private struct MenuBarClientBar: View {
     }
 }
 
+private struct MenuBarClientTab: View {
+    let client: MenuBarClient
+    let routeName: String?
+    let isShort: Bool
+    let isSelected: Bool
+    let isDense: Bool
+    let index: Int
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                ProviderIconView(client.icon, size: 18).opacity(routeName == nil ? 0.55 : 1)
+                // 客户端多时每格放不下账号名，改写客户端的名字；用的是谁在悬停提示里，点开也能看到。
+                Text(isDense ? client.title : routeName ?? client.title)
+                    .font(.system(size: isDense ? 9.5 : 12, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    .minimumScaleFactor(isDense ? 0.85 : 1)
+                    .foregroundStyle(isShort ? AppSignal.short : routeName == nil ? .secondary : .primary)
+            }
+            .padding(.horizontal, isDense ? 0 : 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuBarTabStyle(isHovered: hovered && !isSelected))
+        .onHover { hovered = $0 }
+        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+        .help("\(client.title) · \(routeName ?? L("not managed by AIUsage", "没有由 AIUsage 接管"))  ⌘\(index + 1)")
+        .accessibilityLabel(client.title).accessibilityValue(routeName ?? L("Off", "未启用"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct MenuBarTabStyle: ButtonStyle {
+    let isHovered: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !PanelMotion.isReduced ? 0.94 : 1)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.08 : isHovered ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: isHovered)
+    }
+}
+
 // MARK: - Footer
 
 private struct MenuBarFooter: View {
+    static let height: CGFloat = 42
     let openMain: () -> Void
     let openSettings: () -> Void
-    let resetPanel: () -> Void
+    let togglePrivacy: () -> Void
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var refresh = ProviderRefreshCoordinator.shared
 
@@ -207,12 +321,14 @@ private struct MenuBarFooter: View {
         HStack(spacing: 2) {
             Group {
                 Button { refresh.refreshAllProviders() } label: {
-                    if refresh.isAnyRefreshInProgress { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
+                    // 宽度固定，图标换成转圈时旁边的按钮不挪位。
+                    Group { if refresh.isAnyRefreshInProgress { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") } }
+                        .frame(width: 14)
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(refresh.isAnyRefreshInProgress)
                 .help(refreshHelp).accessibilityLabel(L("Refresh all", "全部刷新"))
-                Button { resetPanel(); settings.privacyMode.toggle() } label: { Image(systemName: settings.privacyMode ? "eye.slash.fill" : "eye") }
+                Button(action: togglePrivacy) { Image(systemName: settings.privacyMode ? "eye.slash.fill" : "eye") }
                     .help(settings.privacyMode ? L("Exit privacy mode", "退出隐私模式") : L("Privacy mode", "隐私模式"))
                     .accessibilityLabel(L("Privacy mode", "隐私模式"))
                 Button(action: openSettings) { Image(systemName: "gearshape") }
@@ -229,7 +345,8 @@ private struct MenuBarFooter: View {
                 .keyboardShortcut("o", modifiers: .command)
                 .help(L("Open the main window", "打开主窗口") + "  ⌘O")
         }
-        .padding(.horizontal, 8).frame(height: 42)
+        .padding(.horizontal, 8).frame(height: Self.height)
+        .contentShape(Rectangle())
         .overlay(alignment: .top) { Divider() }
     }
 

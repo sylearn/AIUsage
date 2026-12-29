@@ -43,6 +43,7 @@
 		5EFAD7792F87AFE700A15674 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD7462F87AC7100A15674 /* ContentView.swift */; };
 		5EFAD77A2F87AFE700A15674 /* AIUsageApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD74E2F87AC7100A15674 /* AIUsageApp.swift */; };
 		5EFAD77B2F87AFE700A15674 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD7482F87AC7100A15674 /* MenuBarView.swift */; };
+		900992599C115A5153B3A166 /* MenuBarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7AC1F600C836749133D0B62 /* MenuBarPanel.swift */; };
 		5EFAD77C2F87AFE700A15674 /* ProviderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFAD73E2F87AC7100A15674 /* ProviderModels.swift */; };
 		E0D5C703230E453C13626C01 /* AccountSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F20D55CCAC4678231567B92 /* AccountSnapshot.swift */; };
 		6A9AE79E6B856C7FBA879857 /* UsageDays.swift in Sources */ = {isa = PBXBuildFile; fileRef = 979BF45581176DDC86412EC8 /* UsageDays.swift */; };
@@ -297,6 +298,7 @@
 		869DEE0E73438BB1A08959C1 /* DashboardResets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardResets.swift; sourceTree = "<group>"; };
 		4060FFF780253A4E75E31DAC /* DashboardLanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardLanes.swift; sourceTree = "<group>"; };
 		5EFAD7482F87AC7100A15674 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
+		F7AC1F600C836749133D0B62 /* MenuBarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPanel.swift; sourceTree = "<group>"; };
 		E8300DF6E3310D8951540E96 /* AccountInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountInspector.swift; sourceTree = "<group>"; };
 		123713246CA4DEFD89095AA3 /* SubscriptionsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionsList.swift; sourceTree = "<group>"; };
 		8C4250A3DACC6A1B9EB12C98 /* AccountViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountViews.swift; sourceTree = "<group>"; };
@@ -764,6 +766,7 @@
 				5E55C0000000000000000005 /* SessionCenterView.swift */,
 				5EFSAA002F99004000A15674 /* SubscriptionAccountActions.swift */,
 				5EFAD7482F87AC7100A15674 /* MenuBarView.swift */,
+				F7AC1F600C836749133D0B62 /* MenuBarPanel.swift */,
 				C1MB00012FB0000400B26789 /* MenuBarClientPanel.swift */,
 				C1MB00A12FB0000400B26789 /* MenuBarTrackPanel.swift */,
 				C1PE00012FB0000500B26789 /* ProxyEditorControls.swift */,
@@ -1082,6 +1085,7 @@
 				5EFAD7792F87AFE700A15674 /* ContentView.swift in Sources */,
 				5EFAD77A2F87AFE700A15674 /* AIUsageApp.swift in Sources */,
 				5EFAD77B2F87AFE700A15674 /* MenuBarView.swift in Sources */,
+				900992599C115A5153B3A166 /* MenuBarPanel.swift in Sources */,
 				C1MB00022FB0000400B26789 /* MenuBarClientPanel.swift in Sources */,
 				C1MB00A22FB0000400B26789 /* MenuBarTrackPanel.swift in Sources */,
 				C1PE00022FB0000500B26789 /* ProxyEditorControls.swift in Sources */,
@@ -1374,7 +1378,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.4;
+				MARKETING_VERSION = 0.21.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1406,7 +1410,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.4;
+				MARKETING_VERSION = 0.21.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

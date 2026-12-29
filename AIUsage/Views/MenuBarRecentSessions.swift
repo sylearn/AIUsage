@@ -22,6 +22,7 @@ struct MenuBarRecentSessionsSection: View {
                     .padding(.bottom, 6)
             }
         }
+        .modifier(PanelReveal())
         .onAppear { store.beginObserving() }
         .onDisappear { store.endObserving() }
         .task { await store.refresh() }
@@ -30,7 +31,7 @@ struct MenuBarRecentSessionsSection: View {
     private var header: some View {
         HStack(spacing: 6) {
             Button {
-                withAnimation(.easeInOut(duration: 0.18)) { settings.menuBarRecentSessionsExpanded.toggle() }
+                withAnimation(PanelMotion.resize) { settings.menuBarRecentSessionsExpanded.toggle() }
             } label: {
                 HStack(spacing: 7) {
                     Text(L("Recent Sessions", "最近会话", key: "menubar.recent_sessions"))
@@ -64,12 +65,8 @@ struct MenuBarRecentSessionsSection: View {
     @ViewBuilder
     private var rows: some View {
         if !store.hasScanned {
-            HStack {
-                Spacer()
-                ProgressView().controlSize(.small)
-                Spacer()
-            }
-            .padding(.vertical, 8)
+            // 按四条会话占位，扫描完面板不会突然变长。
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 4 * 42 + 3)
         } else if store.recentSessions.isEmpty {
             Text(L("No local sessions yet", "还没有本机会话", key: "menubar.recent_sessions.empty"))
                 .font(.system(size: 11.5))

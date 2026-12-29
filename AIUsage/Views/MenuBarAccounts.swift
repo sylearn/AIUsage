@@ -5,17 +5,25 @@ import SwiftUI
 
 /// 账号区：先说现在能不能继续用，再列账号。固定到菜单栏的放在最上面，可以拖动排序。
 struct MenuBarAccountsSection: View {
+    /// 打开某个客户端时总览还在后面留着，这时不接键盘。
+    var isCurrent = true
     @Binding var toast: MenuBarToast?
     let openMain: (AppSection) -> Void
     let openAccount: (String) -> Void
+    /// 左右方向键换到别的客户端。
+    var step: (MoveCommandDirection) -> Void = { _ in }
     @ObservedObject private var model = AccountsModel.shared
     @ObservedObject private var settings = AppSettings.shared
-    @AppStorage("menuBar.collapsed") private var collapsedRaw = ""
+    /// 收起了哪些分组。直接写 AppStorage 不带动画，账号会瞬间消失、下面的内容跳上来，所以界面用自己的一份，改完再存。
+    @State private var collapsed = Self.savedCollapsed
     @State private var expandedID: String?
     @State private var highlightID: String?
     @FocusState private var focused: Bool
 
-    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
+    private static let collapsedKey = "menuBar.collapsed"
+    private static var savedCollapsed: Set<String> {
+        Set((UserDefaults.standard.string(forKey: collapsedKey) ?? "").split(separator: ",").map(String.init))
+    }
 
     private var groups: [AccountGroupSnapshot] {
         model.groups.filter { !$0.accounts.isEmpty && !AgentVisibility.isProviderHidden($0.providerId, hidden: settings.hiddenSidebarSections) }
@@ -40,17 +48,20 @@ struct MenuBarAccountsSection: View {
                 .font(AppFont.body).frame(maxWidth: .infinity, minHeight: 110)
             } else {
                 ScrollViewReader { proxy in
-                    FittingScrollView(maxHeight: listHeight) {
+                    FittingScrollView(maxHeight: 400) {
                         VStack(spacing: 0) {
                             if !pinned.isEmpty { pinnedSection(pinned) }
                             ForEach(rest) { group in
-                                groupHeader(group)
-                                if !collapsed.contains(group.id) { ForEach(group.accounts) { row($0, handle: nil) } }
+                                VStack(spacing: 0) {
+                                    groupHeader(group)
+                                    if !collapsed.contains(group.id) { ForEach(group.accounts) { row($0, handle: nil) } }
+                                }
+                                .modifier(PanelReveal())
                             }
                         }
                         .padding(.horizontal, 6).padding(.bottom, 6)
                     }
-                    .focusable().focusEffectDisabled().focused($focused)
+                    .focusable(isCurrent).focusEffectDisabled().focused($focused)
                     .onMoveCommand { move($0, in: visible, proxy: proxy) }
                     .onKeyPress(.return) { press(in: visible) }
                     .onKeyPress(.space) { toggleExpanded(highlightID) }
@@ -59,16 +70,10 @@ struct MenuBarAccountsSection: View {
         }
         .onAppear { model.beginObserving(); focused = true }
         .onDisappear { model.endObserving() }
+        .onChange(of: isCurrent) { focused = isCurrent }
         .onReceive(NotificationCenter.default.publisher(for: .menuBarUndoSwitch)) { note in
             if let id = note.object as? String { activate(id, undoing: true) }
         }
-    }
-
-    /// 面板不能高过屏幕：给顶部、费用、会话和底部留出位置。
-    private var listHeight: CGFloat {
-        let screen = NSApp.keyWindow?.screen ?? NSScreen.main
-        let others: CGFloat = 370 + (settings.menuBarCostExpanded ? 100 : 0)
-        return min(400, max(180, (screen?.visibleFrame.height ?? 900) - others))
     }
 
     // MARK: Notice
@@ -116,7 +121,8 @@ struct MenuBarAccountsSection: View {
         return Button {
             var next = collapsed
             if next.remove(group.id) == nil { next.insert(group.id) }
-            withAnimation(.easeOut(duration: 0.15)) { collapsedRaw = next.sorted().joined(separator: ",") }
+            withAnimation(PanelMotion.resize) { collapsed = next }
+            UserDefaults.standard.set(next.sorted().joined(separator: ","), forKey: Self.collapsedKey)
         } label: {
             HStack(spacing: 7) {
                 ProviderIconView(group.providerId, size: 14)
@@ -168,7 +174,7 @@ struct MenuBarAccountsSection: View {
 
     private func toggleExpanded(_ id: String?) -> KeyPress.Result {
         guard let id else { return .ignored }
-        withAnimation(.easeOut(duration: 0.16)) { expandedID = expandedID == id ? nil : id }
+        withAnimation(PanelMotion.resize) { expandedID = expandedID == id ? nil : id }
         return .handled
     }
 
@@ -179,7 +185,8 @@ struct MenuBarAccountsSection: View {
     }
 
     private func move(_ direction: MoveCommandDirection, in visible: [AccountSnapshot], proxy: ScrollViewProxy) {
-        guard !visible.isEmpty, direction == .up || direction == .down else { return }
+        guard direction == .up || direction == .down else { return step(direction) }
+        guard !visible.isEmpty else { return }
         let current = highlightID.flatMap { id in visible.firstIndex { $0.id == id } }
         let index = current.map { min(visible.count - 1, max(0, $0 + (direction == .down ? 1 : -1))) } ?? 0
         highlightID = visible[index].id
@@ -227,6 +234,7 @@ struct MenuBarAccountRow: View, Equatable {
             if isExpanded { MenuBarAccountDetail(account: account, openDetails: openDetails) }
         }
         .background(background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .modifier(PanelReveal())
         .onHover { hovered = $0 }
         .contextMenu {
             if account.canSwitch { Button(L("Switch to This Account", "切换到这个账号"), systemImage: "bolt", action: activate) }

@@ -123,6 +123,10 @@ jobs:
         shell: bash
         run: bash scripts/run_web_session_startup_regression.sh
 
+      - name: Run menu bar panel regression
+        shell: bash
+        run: bash scripts/run_menu_bar_panel_regression.sh
+
       - name: Run Claude Desktop regression
         shell: bash
         run: bash scripts/run_claude_desktop_regression.sh
