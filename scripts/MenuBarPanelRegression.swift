@@ -59,6 +59,13 @@ private struct Panel: View {
 
 private struct Weak { weak var view: NSView? }
 
+/// 构建机可能开着「减弱动态效果」，测试自己决定开还是关。
+@MainActor private func setReducedMotion(_ isReduced: Bool) {
+    guard let getter = class_getInstanceMethod(NSWorkspace.self, #selector(getter: NSWorkspace.accessibilityDisplayShouldReduceMotion)) else { return }
+    let value: @convention(block) (NSWorkspace) -> Bool = { _ in isReduced }
+    method_setImplementation(getter, imp_implementationWithBlock(value))
+}
+
 @main @MainActor
 struct MenuBarPanelRegression {
     static var failures = 0
@@ -112,12 +119,18 @@ struct MenuBarPanelRegression {
         guard let screen = NSScreen.main else { return check(false, "no screen") }
         let isAwake = CGDisplayIsAsleep(CGMainDisplayID()) == 0
         if !isAwake { print("The display is asleep: only the final heights are checked") }
+        print("Screen \(screen.visibleFrame.size), \(screen.maximumFramesPerSecond) Hz, reduced motion \(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)")
+        setReducedMotion(false)
         let anchor = NSWindow(contentRect: NSRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.maxY - 22, width: 40, height: 22),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         anchor.isReleasedWhenClosed = false
         anchor.orderFrontRegardless()
         let model = Model(), panel = MenuBarPopover()
-        panel.show(from: anchor.contentView!, width: 300, behavior: .applicationDefined) { Panel(model: model, sizer: $0) }
+        var limit: CGFloat = 0
+        panel.show(from: anchor.contentView!, width: 300, behavior: .applicationDefined) { sizer in
+            let _ = limit = sizer.limit
+            Panel(model: model, sizer: sizer)
+        }
         guard let window = panel.contentView?.window else { return check(false, "the popover did not open") }
 
         var frames: [NSRect] = [window.frame]
@@ -129,7 +142,9 @@ struct MenuBarPanelRegression {
         func settle() async { try? await Task.sleep(for: .milliseconds(isAwake ? 700 : 1_300)) }
 
         await settle()
-        check(height() == 460 + Panel.chrome && frames.count == 1, "opens at its final height (\(height())), then stays")
+        // 屏幕小的机器上，面板到上限为止。
+        func fitted(_ content: CGFloat) -> CGFloat { min(limit, content + Panel.chrome) }
+        check(height() == fitted(460) && frames.count == 1, "opens at its final height (\(height())), then stays")
 
         func move(_ name: String, to expected: CGFloat, _ change: () -> Void) async {
             frames = [window.frame]
@@ -137,10 +152,10 @@ struct MenuBarPanelRegression {
             change()
             await settle()
             let heights = frames.map(\.height), tops = Set(frames.map { $0.maxY.rounded() })
-            check(height() == expected + Panel.chrome, "\(name): ends at \(expected + Panel.chrome) (\(height()))")
+            check(height() == fitted(expected), "\(name): ends at \(fitted(expected)) (\(height()))")
             check(isOneWay(heights) && tops.count == 1, "\(name): one direction, top edge fixed")
             check(model.barTops.allSatisfy { abs($0) < 0.5 }, "\(name): the bar never leaves the top \(model.barTops)")
-            if isAwake { check(heights.count > 6, "\(name): moves frame by frame (\(heights.count))") }
+            if isAwake, !PanelMotion.isReduced { check(heights.count > 6, "\(name): moves frame by frame (\(heights.count))") }
         }
         await move("overview to short", to: 120) { withAnimation(PanelMotion.resize) { model.page = .short } }
         await move("short to tall", to: 300) { withAnimation(PanelMotion.resize) { model.page = .tall } }
@@ -154,7 +169,12 @@ struct MenuBarPanelRegression {
             try? await Task.sleep(for: .milliseconds(60))
         }
         await settle()
-        check(height() == 200 + Panel.chrome, "eight quick clicks end at the last page (\(height()))")
+        check(height() == fitted(200), "eight quick clicks end at the last page (\(height()))")
+
+        setReducedMotion(true)
+        await move("reduced motion", to: 120) { withAnimation(PanelMotion.resize) { model.page = .short } }
+        check(Set(frames.map(\.height)).count == 2, "reduced motion moves in one step")
+        setReducedMotion(false)
 
         let content = Weak(view: panel.contentView)
         withAnimation(PanelMotion.resize) { model.page = .overview }
