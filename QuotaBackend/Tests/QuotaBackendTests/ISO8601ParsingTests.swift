@@ -6,7 +6,8 @@ final class ISO8601ParsingTests: XCTestCase {
     func testMatchesTheSystemFormatters() throws {
         var generator = SystemRandomNumberGenerator()
         for _ in 0..<4_000 {
-            let seconds = Double(Int.random(in: 0...4_102_444_800, using: &generator))
+            // 从第二天算起：1970-01-01 凌晨在西边的时区里写成 1969 年，那种写法本来就交给系统解析。
+            let seconds = Double(Int.random(in: 86_400...4_102_444_800, using: &generator))
             let offset = [0, 9 * 3_600, -8 * 3_600, 19_800, -12_600].randomElement(using: &generator)!
             let plain = ISO8601DateFormatter()
             plain.timeZone = TimeZone(secondsFromGMT: offset)
@@ -31,9 +32,10 @@ final class ISO8601ParsingTests: XCTestCase {
     }
 
     func testFallbackKeepsAcceptingWhatTheFormattersAccept() {
-        for text in ["2026-12-27T11:25:00+0900", "2026-12-27T11:25:00.5Z", "1969-07-20T20:17:40Z"] {
+        for text in ["2026-12-27T11:25:00+0900", "2026-12-27T11:25:00.5Z", "1969-07-20T20:17:40Z", "1969-12-31T17:12:29-08:00"] {
             XCTAssertEqual(SharedFormatters.parseISO8601(text),
                            SharedFormatters.iso8601WithFractional.date(from: text) ?? SharedFormatters.iso8601.date(from: text), text)
         }
+        XCTAssertEqual(SharedFormatters.parseISO8601("1969-12-31T17:12:29-08:00"), Date(timeIntervalSince1970: 4_349))
     }
 }
