@@ -76,47 +76,67 @@ struct AgentNodeList: View {
             badges = [.init(text: L("Added in \(track.agentTitle)", "在 \(track.agentTitle) 里添加"), tint: .secondary,
                             help: node.isKeyOnly ? L("\(track.agentTitle) keeps the key", "密钥由 \(track.agentTitle) 保存") : L("Edit it in \(track.agentTitle)'s configuration", "请在 \(track.agentTitle) 的配置里修改"))]
         }
-        let canTest = probe(node) != nil, hasNoModel = models.isEmpty
+        let canTest = probe(node) != nil, hasNoModel = models.isEmpty && !isOn
         // 没有更早的选择可以恢复时，开关只能靠打开别的节点来关。
         let isStuck = manager.isEnabled ? isOn : isOn && !canClear
+        let endpoint: String = node.baseURL.isEmpty ? L("Address provided by \(track.agentTitle)", "地址由 \(track.agentTitle) 提供") : proxyHostLabel(node.baseURL)
+        let protocolName: String = node.api?.shortName ?? (node.isKeyOnly ? "API Key" : L("Other", "其他"))
+        let current: String? = isOn && !manager.isEnabled ? model : AgentRouter.preferredModel(of: node, in: track)
+        let help: String = blocked || hasNoModel ? AgentRouter.reason(node, in: track) : toggleHelp(isOn, isStuck: isStuck)
+        var fetch: (() async throws -> Void)?
+        if linked == nil, AgentRouter.canPickMore(node, in: track) { fetch = { try await lists.readOffers(track, node) } }
         return ProxyNodeRow(
             content: .init(
-                name: node.name, upstream: node.baseURL, endpoint: node.baseURL.isEmpty ? L("Address provided by \(track.agentTitle)", "地址由 \(track.agentTitle) 提供") : proxyHostLabel(node.baseURL),
-                protocolName: node.api?.shortName ?? (node.isKeyOnly ? "API Key" : L("Other", "其他")), protocolTint: node.api?.tint ?? .secondary, badges: badges, metrics: metrics(node),
-                models: models, offeredModels: lists.offered(track, node), currentModel: isOn && !manager.isEnabled ? model : AgentRouter.preferredModel(of: node, in: track), tint: tint,
-                isOn: isOn, isBusy: busyID == node.id || manager.isBusy, isToggleDisabled: blocked || isStuck || hasNoModel && !isOn,
-                toggleHelp: blocked || hasNoModel && !isOn ? AgentRouter.reason(node, in: track) : toggleHelp(isOn, isStuck: isStuck), connectivity: connectivity[node.id], balance: balance(node), isExpanded: expandedID == node.id),
+                name: node.name, upstream: node.baseURL, endpoint: endpoint, protocolName: protocolName, protocolTint: node.api?.tint ?? .secondary,
+                badges: badges, metrics: metrics(node), models: models, offeredModels: lists.offered(track, node), currentModel: current, tint: tint,
+                isOn: isOn, isBusy: busyID == node.id || manager.isBusy, isToggleDisabled: blocked || isStuck || hasNoModel,
+                toggleHelp: help, connectivity: connectivity[node.id], balance: balance(node), isExpanded: expandedID == node.id),
             handle: handle,
             onToggle: { toggle(node, isOn: isOn) },
             onSelectModel: { choose($0, node, isOn: isOn) },
-            fetchModels: linked == nil && AgentRouter.canPickMore(node, in: track) ? { try await lists.readOffers(track, node) } : nil,
+            fetchModels: fetch,
             onTest: canTest ? { test(node) } : nil,
             onEdit: node.isManaged ? { edit(node) } : nil,
             onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == node.id ? nil : node.id } },
-            menu: {
-                NodeBalanceMenu(target: balance(node))
-                if canTest { Button(L("Test connectivity", "测试连通性"), systemImage: "bolt.horizontal.circle") { test(node) } }
-                if node.isManaged {
-                    Button(linked == nil ? L("Edit…", "编辑…") : linked == CLIProxyGatewayManager.managedProviderID ? L("Open CPA Gateway", "打开 CPA 网关") : L("Edit in API Providers", "在 API 提供商中编辑"),
-                           systemImage: "square.and.pencil") { edit(node) }
-                }
-                if node.isKeyOnly {
-                    Button(L("Reload models", "重新读取模型"), systemImage: "arrow.clockwise") { Task { await AgentNodeCatalog.shared.loadModels(track, only: node.id); didChange("") } }
-                    Button(L("Manage in \(track.agentTitle)", "在 \(track.agentTitle) 里管理"), systemImage: "terminal", action: manage)
-                }
-                if !node.baseURL.isEmpty {
-                    Button(node.isManaged ? L("Duplicate…", "复制一份…") : L("Copy as a new node…", "复制成新节点…"), systemImage: "plus.square.on.square") { duplicate(node) }
-                }
-                Divider()
-                if node.isManaged {
-                    Button(L("Remove…", "移除…"), systemImage: "trash", role: .destructive) {
-                        if let reason = AgentRouter.removalBlock(node.id, in: track) { didFail(reason) } else { remove(node) }
-                    }
-                } else {
-                    Button(L("Show Configuration in Finder", "在访达中显示配置"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([config]) }
-                }
-            },
+            menu: { rowMenu(node, linked: linked, canTest: canTest) },
             detail: { detail(node) })
+    }
+
+    // 和上面分开写：合在一起时，旧一点的编译器推断不出类型。
+    @ViewBuilder
+    private func rowMenu(_ node: AgentRouteNode, linked: String?, canTest: Bool) -> some View {
+        NodeBalanceMenu(target: balance(node))
+        if canTest { Button(L("Test connectivity", "测试连通性"), systemImage: "bolt.horizontal.circle") { test(node) } }
+        if node.isManaged { Button(editTitle(linked), systemImage: "square.and.pencil") { edit(node) } }
+        if node.isKeyOnly {
+            Button(L("Reload models", "重新读取模型"), systemImage: "arrow.clockwise") { reloadModels(node) }
+            Button(L("Manage in \(track.agentTitle)", "在 \(track.agentTitle) 里管理"), systemImage: "terminal", action: manage)
+        }
+        if !node.baseURL.isEmpty {
+            Button(node.isManaged ? L("Duplicate…", "复制一份…") : L("Copy as a new node…", "复制成新节点…"), systemImage: "plus.square.on.square") { duplicate(node) }
+        }
+        Divider()
+        if node.isManaged {
+            Button(L("Remove…", "移除…"), systemImage: "trash", role: .destructive) { confirmRemoval(node) }
+        } else {
+            Button(L("Show Configuration in Finder", "在访达中显示配置"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([config]) }
+        }
+    }
+
+    private func editTitle(_ linked: String?) -> String {
+        guard let linked else { return L("Edit…", "编辑…") }
+        return linked == CLIProxyGatewayManager.managedProviderID ? L("Open CPA Gateway", "打开 CPA 网关") : L("Edit in API Providers", "在 API 提供商中编辑")
+    }
+
+    private func reloadModels(_ node: AgentRouteNode) {
+        Task {
+            await AgentNodeCatalog.shared.loadModels(track, only: node.id)
+            didChange("")
+        }
+    }
+
+    private func confirmRemoval(_ node: AgentRouteNode) {
+        if let reason = AgentRouter.removalBlock(node.id, in: track) { didFail(reason) } else { remove(node) }
     }
 
     private func toggleHelp(_ isOn: Bool, isStuck: Bool) -> String {
