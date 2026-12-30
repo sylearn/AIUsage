@@ -19,7 +19,18 @@ final class AgentPresence: ObservableObject {
         }
     }
 
-    nonisolated static func detect() -> Set<AgentClient> { Set(AgentClient.allCases.filter { $0.isInstalled() }) }
+    nonisolated static func detect() -> Set<AgentClient> { Set(AgentClient.allCases.filter(has)) }
+
+    /// 用过，或者程序已经装在常见的位置。刚装好、还没运行过也算，这样装完就能在这里配置。
+    nonisolated static func has(_ client: AgentClient) -> Bool {
+        if client.isInstalled() { return true }
+        // pi 这个名字太短，别的程序也可能用，认它真正指向的包。
+        let home = NSHomeDirectory(), package = client == .pi ? "pi-coding-agent" : client.command
+        return [home + "/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", home + "/.bun/bin", home + "/.npm-global/bin", home + "/.volta/bin"].contains { folder in
+            let file = URL(fileURLWithPath: folder).appendingPathComponent(client.command)
+            return FileManager.default.isExecutableFile(atPath: file.path) && file.resolvingSymlinksInPath().path.contains(package)
+        }
+    }
 
     func refresh() {
         let found = Self.detect()

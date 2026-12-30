@@ -182,7 +182,7 @@ Save an API once, with its address, key and models. Then click the clients that 
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/pi-dark.webp">
 <img src="docs/images/pi-light.webp" alt="Pi with two nodes from AIUsage and one that was added in Pi" width="100%">
 </picture>
-<br><strong>Pi</strong><br>Switch between accounts signed in to Pi and your own APIs. Providers you set up in Pi are listed, too.
+<br><strong>Pi</strong><br>Switch between accounts signed in to Pi and your APIs. Providers and API keys you set up in Pi are listed as nodes, and you can pick any model they offer.
 </td>
 <td width="33%" valign="top">
 <picture>

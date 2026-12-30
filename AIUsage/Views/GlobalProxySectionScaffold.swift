@@ -505,6 +505,8 @@ struct GlobalProxyChipMenu: View {
     let onSelect: (String) -> Void
     var footerActions: [GlobalProxyChipMenuAction] = []
     var emptyMessage: String = L("No nodes available", "暂无可用节点")
+    /// 打开时再读一次选项，读到后 items 会变多。
+    var refresh: (() async -> Void)?
 
     @State private var isOpen = false
     @State private var query = ""
@@ -557,6 +559,7 @@ struct GlobalProxyChipMenu: View {
             options
         }
         .frame(width: panelWidth)
+        .task { await refresh?() }
     }
 
     /// 名字长的时候放宽，尽量不截断。

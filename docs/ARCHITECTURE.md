@@ -49,6 +49,7 @@ AIUsage/
 │   ├── NodeProfileStore.swift            # File-based profile CRUD (~/.config/aiusage/profiles/)
 │   ├── AgentNodeCatalog.swift            # Nodes of Harness / Pi / OpenClaw / Hermes, read from their own config
 │   ├── AgentRouter.swift                 # "Use this node and model": client default or global proxy
+│   ├── ClientModelLists.swift            # Models of the providers a client ships with, asked from the client
 │   ├── AgentGlobalProxyAdapter.swift     # Their global proxy tracks
 │   ├── AgentProxyUsageStore.swift        # Usage per node: session ledgers + proxy logs
 │   ├── AgentLinkStore.swift              # API provider → Pi / OpenClaw / Hermes node links
@@ -68,7 +69,7 @@ AIUsage/
     ├── GatewayAddAccount.swift     # Add-account sheet; GatewayImport.swift imports sign-in files
     ├── AgentManagementView.swift   # Pi / OpenClaw / Hermes page (config access: AgentTools/AgentProfile.swift)
     ├── AgentNodeList.swift         # Node list shared by Harness, Pi, OpenClaw and Hermes
-    ├── AgentAccountsSection.swift  # Accounts signed in to those clients
+    ├── AgentAccountsSection.swift  # Subscriptions signed in to those clients (API keys are nodes, see AgentTools/AgentKeySources.swift)
     ├── AgentGlobalProxySection.swift
     ├── NodeEditorSheet.swift       # Node editor shared by Harness, Pi, OpenClaw and Hermes
     ├── CallAnalyticsView.swift     # "Call Analytics" entry (proxy request inspection)

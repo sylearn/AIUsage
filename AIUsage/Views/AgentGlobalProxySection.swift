@@ -11,6 +11,7 @@ struct AgentGlobalProxySection: View {
     @ObservedObject private var manager: GlobalProxyManager
     @ObservedObject private var runtime: GlobalProxyRuntime
     @ObservedObject private var catalog = AgentNodeCatalog.shared
+    @ObservedObject private var lists = ClientModelLists.shared
     @State private var chosenID = ""
 
     init(track: GlobalProxyTrack, tint: Color) {
@@ -60,6 +61,14 @@ struct AgentGlobalProxySection: View {
         }
     }
 
+    private func pick(_ model: String, for id: String) {
+        guard let node = catalog.node(id, in: track) else { return }
+        Task {
+            do { _ = try await AgentRouter.add(model, to: node, in: track) } catch { return manager.operationError = error.localizedDescription }
+            await manager.switchRoutedModel(to: model, for: id)
+        }
+    }
+
     private func disable() { Task { await manager.disable() } }
 
     private var route: some View {
@@ -74,8 +83,9 @@ struct AgentGlobalProxySection: View {
             Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary).accessibilityHidden(true)
             GlobalProxyInlineLabel(text: L("Model", "模型"))
             GlobalProxyChipMenu(brand: tint, title: model.nilIfBlank ?? L("Select", "选择"), systemImage: "cpu", isDisabled: manager.isBusy || id.isEmpty,
-                                items: manager.availableModels(for: id).map { .init(id: $0, name: $0) }, selectedId: model,
-                                onSelect: { next in Task { await manager.switchRoutedModel(to: next, for: id) } }, emptyMessage: L("No models available", "暂无可用模型"))
+                                items: (catalog.node(id, in: track).map { AgentRouter.choices($0, in: track) } ?? []).map { .init(id: $0, name: $0) }, selectedId: model,
+                                onSelect: { pick($0, for: id) }, emptyMessage: L("No models available", "暂无可用模型"),
+                                refresh: { if let node = catalog.node(id, in: track), AgentRouter.canPickMore(node, in: track) { try? await lists.readOffers(track, node) } })
             Spacer(minLength: 0)
         }
     }

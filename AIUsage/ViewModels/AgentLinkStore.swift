@@ -25,7 +25,7 @@ final class AgentLinkStore: ObservableObject {
 
     func refresh() {
         var found: [AgentClient: Set<String>] = [:]
-        for client in AgentClient.allCases where client.isInstalled() {
+        for client in AgentClient.allCases where AgentPresence.has(client) {
             // 配置暂时读不出时保留上次的结果，不当成节点没了。
             found[client] = (try? AgentProfile(client)).map { Set($0.nodes.map(\.id)) } ?? present[client]
         }

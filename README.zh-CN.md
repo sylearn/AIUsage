@@ -182,7 +182,7 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/pi-dark-zh.webp">
 <img src="docs/images/pi-light-zh.webp" alt="Pi 里两个由 AIUsage 添加的节点，以及一个在 Pi 里添加的提供商" width="100%">
 </picture>
-<br><strong>Pi</strong><br>在 Pi 里登录的账号和自己的 API 之间一键切换。你在 Pi 里添加的提供商也会列出来。
+<br><strong>Pi</strong><br>在 Pi 里登录的账号和自己的 API 之间一键切换。你在 Pi 里添加的提供商和 API Key 也会列成节点，接口提供的模型都能选。
 </td>
 <td width="33%" valign="top">
 <picture>

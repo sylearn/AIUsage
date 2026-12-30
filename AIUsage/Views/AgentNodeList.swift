@@ -20,6 +20,10 @@ struct AgentNodeList: View {
     let edit: (AgentRouteNode) -> Void
     let duplicate: (AgentRouteNode) -> Void
     let remove: (AgentRouteNode) -> Void
+    /// 打开客户端，管理它自己保存的密钥。
+    let manage: () -> Void
+    /// 关掉现在用的来源后，有没有之前的选择可以恢复。
+    let canClear: Bool
     let clear: () throws -> Void
     /// 有改动时通知页面重新读取；带一句说明。
     let didChange: (String) -> Void
@@ -31,13 +35,14 @@ struct AgentNodeList: View {
     @State private var busyID: String?
     @ObservedObject private var manager: GlobalProxyManager
     @ObservedObject private var usage = AgentProxyUsageStore.shared
+    @ObservedObject private var lists = ClientModelLists.shared
 
     init(track: GlobalProxyTrack, tint: Color, nodes: [AgentRouteNode], provider: String?, model: String?, profile: String? = nil, config: URL, footnote: String,
          linkedProvider: @escaping (AgentRouteNode) -> String?, edit: @escaping (AgentRouteNode) -> Void, duplicate: @escaping (AgentRouteNode) -> Void,
-         remove: @escaping (AgentRouteNode) -> Void, clear: @escaping () throws -> Void, didChange: @escaping (String) -> Void, didFail: @escaping (String) -> Void) {
+         remove: @escaping (AgentRouteNode) -> Void, manage: @escaping () -> Void, canClear: Bool, clear: @escaping () throws -> Void, didChange: @escaping (String) -> Void, didFail: @escaping (String) -> Void) {
         self.track = track; self.tint = tint; self.nodes = nodes; self.provider = provider; self.model = model; self.profile = profile
         self.config = config; self.footnote = footnote; self.linkedProvider = linkedProvider; self.edit = edit; self.duplicate = duplicate
-        self.remove = remove; self.clear = clear; self.didChange = didChange; self.didFail = didFail
+        self.remove = remove; self.manage = manage; self.canClear = canClear; self.clear = clear; self.didChange = didChange; self.didFail = didFail
         _manager = ObservedObject(wrappedValue: AgentRouter.manager(track))
     }
 
@@ -69,19 +74,22 @@ struct AgentNodeList: View {
         if linked != nil { badges = [.init(text: L("Linked", "已链接"), tint: .secondary, help: L("Follows the API provider", "内容跟随 API 提供商"))] }
         if !node.isManaged {
             badges = [.init(text: L("Added in \(track.agentTitle)", "在 \(track.agentTitle) 里添加"), tint: .secondary,
-                            help: L("Edit it in \(track.agentTitle)'s configuration", "请在 \(track.agentTitle) 的配置里修改"))]
+                            help: node.isKeyOnly ? L("\(track.agentTitle) keeps the key", "密钥由 \(track.agentTitle) 保存") : L("Edit it in \(track.agentTitle)'s configuration", "请在 \(track.agentTitle) 的配置里修改"))]
         }
-        let canTest = probe(node) != nil
+        let canTest = probe(node) != nil, hasNoModel = models.isEmpty
+        // 没有更早的选择可以恢复时，开关只能靠打开别的节点来关。
+        let isStuck = manager.isEnabled ? isOn : isOn && !canClear
         return ProxyNodeRow(
             content: .init(
-                name: node.name, upstream: node.baseURL, endpoint: proxyHostLabel(node.baseURL),
-                protocolName: node.api?.shortName ?? L("Other", "其他"), protocolTint: node.api?.tint ?? .secondary, badges: badges, metrics: metrics(node),
-                models: models, currentModel: isOn && !manager.isEnabled ? model : AgentRouter.preferredModel(of: node, in: track), tint: tint,
-                isOn: isOn, isBusy: busyID == node.id || manager.isBusy, isToggleDisabled: blocked || manager.isEnabled && isOn,
-                toggleHelp: blocked ? AgentRouter.reason(node, in: track) : toggleHelp(isOn), connectivity: connectivity[node.id], balance: balance(node), isExpanded: expandedID == node.id),
+                name: node.name, upstream: node.baseURL, endpoint: node.baseURL.isEmpty ? L("Address provided by \(track.agentTitle)", "地址由 \(track.agentTitle) 提供") : proxyHostLabel(node.baseURL),
+                protocolName: node.api?.shortName ?? (node.isKeyOnly ? "API Key" : L("Other", "其他")), protocolTint: node.api?.tint ?? .secondary, badges: badges, metrics: metrics(node),
+                models: models, offeredModels: lists.offered(track, node), currentModel: isOn && !manager.isEnabled ? model : AgentRouter.preferredModel(of: node, in: track), tint: tint,
+                isOn: isOn, isBusy: busyID == node.id || manager.isBusy, isToggleDisabled: blocked || isStuck || hasNoModel && !isOn,
+                toggleHelp: blocked || hasNoModel && !isOn ? AgentRouter.reason(node, in: track) : toggleHelp(isOn, isStuck: isStuck), connectivity: connectivity[node.id], balance: balance(node), isExpanded: expandedID == node.id),
             handle: handle,
             onToggle: { toggle(node, isOn: isOn) },
             onSelectModel: { choose($0, node, isOn: isOn) },
+            fetchModels: linked == nil && AgentRouter.canPickMore(node, in: track) ? { try await lists.readOffers(track, node) } : nil,
             onTest: canTest ? { test(node) } : nil,
             onEdit: node.isManaged ? { edit(node) } : nil,
             onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == node.id ? nil : node.id } },
@@ -92,7 +100,13 @@ struct AgentNodeList: View {
                     Button(linked == nil ? L("Edit…", "编辑…") : linked == CLIProxyGatewayManager.managedProviderID ? L("Open CPA Gateway", "打开 CPA 网关") : L("Edit in API Providers", "在 API 提供商中编辑"),
                            systemImage: "square.and.pencil") { edit(node) }
                 }
-                Button(node.isManaged ? L("Duplicate…", "复制一份…") : L("Copy as a new node…", "复制成新节点…"), systemImage: "plus.square.on.square") { duplicate(node) }
+                if node.isKeyOnly {
+                    Button(L("Reload models", "重新读取模型"), systemImage: "arrow.clockwise") { Task { await AgentNodeCatalog.shared.loadModels(track, only: node.id); didChange("") } }
+                    Button(L("Manage in \(track.agentTitle)", "在 \(track.agentTitle) 里管理"), systemImage: "terminal", action: manage)
+                }
+                if !node.baseURL.isEmpty {
+                    Button(node.isManaged ? L("Duplicate…", "复制一份…") : L("Copy as a new node…", "复制成新节点…"), systemImage: "plus.square.on.square") { duplicate(node) }
+                }
                 Divider()
                 if node.isManaged {
                     Button(L("Remove…", "移除…"), systemImage: "trash", role: .destructive) {
@@ -105,8 +119,9 @@ struct AgentNodeList: View {
             detail: { detail(node) })
     }
 
-    private func toggleHelp(_ isOn: Bool) -> String {
-        if manager.isEnabled { return isOn ? L("In use. Choose another node to switch.", "正在使用。打开别的节点就会换过去。") : L("Switch to this node now", "立即换到这个节点") }
+    private func toggleHelp(_ isOn: Bool, isStuck: Bool) -> String {
+        if isStuck { return L("In use. Choose another node to switch.", "正在使用。打开别的节点就会换过去。") }
+        if manager.isEnabled { return L("Switch to this node now", "立即换到这个节点") }
         return isOn ? L("Go back to the previous model", "恢复成之前的模型") : L("Use for new sessions", "用于新会话")
     }
 
@@ -158,6 +173,8 @@ struct AgentNodeList: View {
         Task {
             defer { busyID = nil }
             do {
+                var node = node
+                if let model { node = try await AgentRouter.add(model, to: node, in: track, profile: profile) }
                 try await AgentRouter.use(node, model: model, in: track, profile: profile)
                 let used = model ?? AgentRouter.preferredModel(of: node, in: track) ?? node.name
                 didChange(manager.isEnabled ? L("Now using \(used)", "已换到 \(used)") : L("New sessions use \(used)", "新会话将使用 \(used)"))
@@ -168,14 +185,20 @@ struct AgentNodeList: View {
     /// 没在用的节点只记下选择，不会因此开始用它。
     private func choose(_ model: String, _ node: AgentRouteNode, isOn: Bool) {
         guard !isOn else { return use(node, model) }
+        guard busyID == nil else { return }
+        busyID = node.id
         Task {
-            guard await manager.switchRoutedModel(to: model, for: node.id) else { return didFail(manager.operationError ?? L("Couldn't save the model.", "没有保存成功。")) }
-            didChange(L("\(node.name) will use \(model)", "\(node.name) 打开后使用 \(model)"))
+            defer { busyID = nil }
+            do {
+                _ = try await AgentRouter.add(model, to: node, in: track, profile: profile)
+                manager.rememberModel(model, for: node.id)
+                didChange(L("\(node.name) will use \(model)", "\(node.name) 打开后使用 \(model)"))
+            } catch { didFail(error.localizedDescription) }
         }
     }
 
     private func probe(_ node: AgentRouteNode) -> OpenCodeNode? {
-        guard let kind = node.api?.probeProtocol else { return nil }
+        guard let kind = node.api?.probeProtocol, !node.baseURL.isEmpty, !node.models.isEmpty else { return nil }
         return OpenCodeNode(id: node.id, name: node.name, baseURL: node.baseURL, apiKey: node.key ?? "", protocolType: kind,
                             modelEntries: node.models.map { .init(id: $0.id) }, defaultModel: (isOn(node) && !manager.isEnabled ? model : nil) ?? AgentRouter.preferredModel(of: node, in: track) ?? "")
     }

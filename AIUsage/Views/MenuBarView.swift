@@ -35,7 +35,7 @@ nonisolated enum MenuBarClient: String, CaseIterable, Identifiable, Sendable {
 
     /// 本机有没有它的数据。前三个一直列出。
     var isPresent: Bool {
-        if let agent { return agent.isInstalled() }
+        if let agent { return AgentPresence.has(agent) }
         return self != .harness || FileManager.default.fileExists(atPath: HarnessHome.path)
     }
 }

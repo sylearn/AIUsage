@@ -40,7 +40,6 @@ extension AgentClient {
 struct AgentManagementView: View {
     let client: AgentClient
     @State private var profile: AgentProfile?
-    @State private var accounts: [AgentAccount] = []
     @State private var editing: AgentNodeDraft?
     @State private var deleting: AgentRouteNode?
     @State private var problem: String?
@@ -58,6 +57,7 @@ struct AgentManagementView: View {
 
     private var isInstalled: Bool { presence.installed.contains(client) }
     private var track: GlobalProxyTrack { client.track }
+    private var logins: [AgentAccount] { catalog.state(track).logins }
 
     private var status: ProxyRouteStatus {
         guard isInstalled else { return .init(phase: .idle, text: L("Not set up on this Mac", "这台 Mac 上还没有")) }
@@ -103,14 +103,17 @@ struct AgentManagementView: View {
                 AgentGlobalProxySection(track: track, tint: client.tint).id(client)
                 AgentActivity(track: track)
                 if let profile {
-                    AgentAccountsSection(track: track, tint: client.tint, accounts: accounts, provider: profile.defaultProvider, model: profile.defaultModel, signIn: signIn,
-                                         select: { try profile.select(provider: $0, model: $1) }, clear: { try profile.clearSelection() }, didChange: didChange, didFail: { problem = $0 }).id(client)
+                    if !logins.isEmpty {
+                        AgentAccountsSection(track: track, tint: client.tint, accounts: logins, provider: profile.defaultProvider, model: profile.defaultModel, signIn: signIn, canClear: profile.canRestore,
+                                             select: { try profile.select(provider: $0, model: $1) }, clear: { try profile.clearSelection() }, didChange: didChange, didFail: { problem = $0 }).id(client)
+                    }
                     nodes(profile)
                 }
             }
         }
         .appFlashOverlay(flash)
         .onAppear(perform: reload)
+        .task(id: "\(client.rawValue) \((logins.map(\.provider) + catalog.nodes(track).filter(\.isKeyOnly).map(\.id)).sorted())") { await catalog.loadModels(track) }
         .onChange(of: client) { reload() }
         .onChange(of: catalog.state(track)) { reloadProfile() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -136,7 +139,7 @@ struct AgentManagementView: View {
     }
 
     private var addMenu: some View {
-        AgentAddNodeMenu(target: client.target, isLinked: { links.isLinked($0, in: client) }, custom: { editing = .init(node: AgentNode()) },
+        AgentAddNodeMenu(target: client.target, isLinked: { links.isLinked($0, in: client) }, custom: { editing = .init(node: AgentNode()) }, signIn: signIn,
                          didChange: didChange, didFail: { problem = $0 })
     }
 
@@ -144,16 +147,17 @@ struct AgentManagementView: View {
 
     @ViewBuilder
     private func nodes(_ profile: AgentProfile) -> some View {
-        if profile.nodes.isEmpty {
+        if catalog.nodes(track).isEmpty {
             ProxyEmptyState(icon: client.icon, title: L("Use your own API in \(client.displayName)", "在 \(client.displayName) 里用自己的 API"),
                             message: L("Add a saved provider in one click, or enter an endpoint here. Models and accounts you set up inside \(client.displayName) keep working.",
                                        "已保存的提供商点一下就能加进来，也可以在这里单独填写。你在 \(client.displayName) 里设置的模型和账号不受影响。")) { addMenu }
         } else {
             AgentNodeList(
-                track: track, tint: client.tint, nodes: catalog.nodes(track), provider: profile.defaultProvider, model: profile.defaultModel, config: profile.config,
+                track: track, tint: client.tint, nodes: catalog.nodes(track), provider: catalog.state(track).usesLogin ? nil : profile.defaultProvider, model: profile.defaultModel, config: profile.config,
                 footnote: manager.isEnabled ? L("Switching here applies to open sessions right away.", "在这里切换，已经打开的会话立即生效。")
                     : L("Saved in \(display(profile.config)). Open sessions keep their model.", "保存在 \(display(profile.config))，已经打开的会话不受影响。"),
-                linkedProvider: { linkedProvider($0.id) }, edit: edit, duplicate: { duplicate($0) }, remove: { deleting = $0 }, clear: { try profile.clearSelection() },
+                linkedProvider: { linkedProvider($0.id) }, edit: edit, duplicate: { duplicate($0) }, remove: { deleting = $0 },
+                manage: signIn, canClear: profile.canRestore, clear: { try profile.clearSelection() },
                 didChange: didChange, didFail: { problem = $0 }).id(client)
         }
     }
@@ -174,7 +178,9 @@ struct AgentManagementView: View {
     }
 
     private func duplicate(_ node: AgentRouteNode) {
-        editing = .init(node: AgentNode(name: L("\(node.name) copy", "\(node.name) 副本"), api: node.api, baseURL: node.baseURL, models: node.models), key: node.key)
+        // 官方目录里有几十个模型，复制时只带上现在选的那个。
+        let models = node.isKeyOnly ? node.models.filter { $0.id == AgentRouter.preferredModel(of: node, in: track) } : node.models
+        editing = .init(node: AgentNode(name: L("\(node.name) copy", "\(node.name) 副本"), api: node.api, baseURL: node.baseURL, models: models), key: node.key)
     }
 
     private func remove(_ node: AgentRouteNode) {
@@ -241,11 +247,9 @@ struct AgentManagementView: View {
     }
 
     private func reloadProfile() {
-        guard isInstalled else { profile = nil; accounts = []; problem = nil; return }
+        guard isInstalled else { profile = nil; problem = nil; return }
         do {
-            let loaded = try AgentProfile(client)
-            profile = loaded
-            accounts = loaded.accounts()
+            profile = try AgentProfile(client)
             problem = nil
         } catch {
             profile = nil
@@ -297,13 +301,15 @@ struct AgentAddNodeMenu: View {
     let target: ProxyTarget
     let isLinked: (String) -> Bool
     let custom: () -> Void
+    /// 在客户端里登录订阅账号；nil 表示这一页另有入口。
+    let signIn: (() -> Void)?
     let didChange: (String) -> Void
     let didFail: (String) -> Void
     @ObservedObject private var store = APIProviderStore.shared
     @State private var isWorking = false
 
-    init(target: ProxyTarget, isLinked: @escaping (String) -> Bool, custom: @escaping () -> Void, didChange: @escaping (String) -> Void, didFail: @escaping (String) -> Void) {
-        self.target = target; self.isLinked = isLinked; self.custom = custom; self.didChange = didChange; self.didFail = didFail
+    init(target: ProxyTarget, isLinked: @escaping (String) -> Bool, custom: @escaping () -> Void, signIn: (() -> Void)? = nil, didChange: @escaping (String) -> Void, didFail: @escaping (String) -> Void) {
+        self.target = target; self.isLinked = isLinked; self.custom = custom; self.signIn = signIn; self.didChange = didChange; self.didFail = didFail
     }
 
     var body: some View {
@@ -318,6 +324,11 @@ struct AgentAddNodeMenu: View {
             Section(L("Subscriptions through CPA", "通过 CPA 使用订阅账号")) {
                 if let managed = ready.first(where: { $0.id == gateway }) { Button(L("CPA gateway", "CPA 网关")) { link(managed) } }
                 Button(L("Open CPA Gateway…", "打开 CPA 网关…")) { AppState.shared.selectedSection = .subscriptionGateway }
+            }
+            if let signIn, let client = target.agentClient {
+                Section(L("Subscriptions in \(client.displayName)", "\(client.displayName) 自己的订阅账号")) {
+                    Button(L("Sign in to ChatGPT, Claude…", "登录 ChatGPT、Claude 等…"), action: signIn)
+                }
             }
         } label: {
             Label(L("New Node", "新建节点"), systemImage: "plus")

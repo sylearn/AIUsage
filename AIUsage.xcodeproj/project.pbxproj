@@ -129,6 +129,7 @@
 		15A3351F1CE6FB8C3BEC1FC6 /* AgentProxyUsageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 092B50F93DD8AE15EC6AAE10 /* AgentProxyUsageStore.swift */; };
 		4B0B800CEEB67C6F4C6F8DA6 /* AgentNodeCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 045760C9727C94CE286D7122 /* AgentNodeCatalog.swift */; };
 		A94E47BAA024D7311FEFEFF9 /* AgentRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2033C26A2FE247AB8465975 /* AgentRouter.swift */; };
+		41C5BF250CFD61B95C4A09B3 /* ClientModelLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D469BF56D98311A83E5150 /* ClientModelLists.swift */; };
 		2A674DF45D9BF4ECBFAFB88C /* AgentGlobalProxyAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF95B48D616FA9BE0476738 /* AgentGlobalProxyAdapter.swift */; };
 		B1GP00512F97002000A15674 /* ClaudeGlobalProxySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1GP00502F97002000A15674 /* ClaudeGlobalProxySection.swift */; };
 		B1GP00712F97002000A15674 /* OpenCodeGlobalProxySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1GP00602F97002000A15674 /* OpenCodeGlobalProxySection.swift */; };
@@ -393,6 +394,7 @@
 		092B50F93DD8AE15EC6AAE10 /* AgentProxyUsageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentProxyUsageStore.swift; sourceTree = "<group>"; };
 		045760C9727C94CE286D7122 /* AgentNodeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentNodeCatalog.swift; sourceTree = "<group>"; };
 		D2033C26A2FE247AB8465975 /* AgentRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentRouter.swift; sourceTree = "<group>"; };
+		A6D469BF56D98311A83E5150 /* ClientModelLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientModelLists.swift; sourceTree = "<group>"; };
 		BDF95B48D616FA9BE0476738 /* AgentGlobalProxyAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentGlobalProxyAdapter.swift; sourceTree = "<group>"; };
 		B1GP00502F97002000A15674 /* ClaudeGlobalProxySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeGlobalProxySection.swift; sourceTree = "<group>"; };
 		B1GP00602F97002000A15674 /* OpenCodeGlobalProxySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGlobalProxySection.swift; sourceTree = "<group>"; };
@@ -582,6 +584,7 @@
 				092B50F93DD8AE15EC6AAE10 /* AgentProxyUsageStore.swift */,
 				045760C9727C94CE286D7122 /* AgentNodeCatalog.swift */,
 				D2033C26A2FE247AB8465975 /* AgentRouter.swift */,
+				A6D469BF56D98311A83E5150 /* ClientModelLists.swift */,
 				BDF95B48D616FA9BE0476738 /* AgentGlobalProxyAdapter.swift */,
 				C1CDI0022FD1000200B26789 /* ClaudeDesktopIntegrationManager.swift */,
 				B1AP00102FA1000100A15674 /* APIProviderStore.swift */,
@@ -1084,6 +1087,7 @@
 				15A3351F1CE6FB8C3BEC1FC6 /* AgentProxyUsageStore.swift in Sources */,
 				4B0B800CEEB67C6F4C6F8DA6 /* AgentNodeCatalog.swift in Sources */,
 				A94E47BAA024D7311FEFEFF9 /* AgentRouter.swift in Sources */,
+				41C5BF250CFD61B95C4A09B3 /* ClientModelLists.swift in Sources */,
 				2A674DF45D9BF4ECBFAFB88C /* AgentGlobalProxyAdapter.swift in Sources */,
 				B1AP00012FA1000100A15674 /* APIProvider.swift in Sources */,
 				D2PP00B12FC0003000C33333 /* ProviderPreset.swift in Sources */,
@@ -1410,7 +1414,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.6;
+				MARKETING_VERSION = 0.21.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1442,7 +1446,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.6;
+				MARKETING_VERSION = 0.21.7;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

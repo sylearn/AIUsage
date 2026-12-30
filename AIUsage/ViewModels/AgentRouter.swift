@@ -26,7 +26,7 @@ enum AgentRouter {
             let node = catalog.node(manager.activeNodeId, in: track)
             return (node, node?.name ?? L("Global proxy", "全局代理"), manager.routedModel(for: manager.activeNodeId))
         }
-        let state = catalog.state(track), node = catalog.node(state.provider, in: track)
+        let state = catalog.state(track), node = catalog.node(state.nodeID, in: track)
         if track == .harness, state.provider == HarnessAccount.provider { return (nil, L("DeepSeek account", "DeepSeek 账号"), state.model) }
         return (node, node?.name ?? state.provider.map(AgentProviderName.title), state.model)
     }
@@ -37,17 +37,24 @@ enum AgentRouter {
         let manager = manager(track)
         guard manager.isEnabled else {
             // 记住给这个节点选的模型，关掉再打开还是它。
-            _ = await manager.switchRoutedModel(to: model, for: node.id)
+            manager.rememberModel(model, for: node.id)
             defer { AgentNodeCatalog.shared.refresh(track) }
             if let client = track.agentClient {
                 do {
+                    if node.isKeyOnly {
+                        // 同一个提供商既有登录又有密钥时，先让客户端改用密钥。
+                        let accounts = AgentNodeCatalog.shared.state(track).accounts
+                        if let key = accounts.first(where: { $0.provider == node.id && $0.kind == .key }) { try await prefer(key, among: accounts, in: track) }
+                        return try AgentProfile(client).select(provider: node.id, model: model)
+                    }
                     let profile = try AgentProfile(client)
                     guard let own = profile.nodes.first(where: { $0.id == node.id }) else { throw AgentProfile.Problem.conflict }
                     try profile.select(own, model: model)
-                } catch { throw Failure(errorDescription: agentMessage(error, client)) }
+                } catch let error as ClientCommand.Failure { throw Failure(errorDescription: error.message) } catch { throw Failure(errorDescription: agentMessage(error, client)) }
             } else {
                 do {
                     let profile = try HarnessProfile(name: profile ?? HarnessLinkStore.primaryProfile)
+                    if node.isKeyOnly { return try profile.select(provider: node.id, model: model) }
                     guard let own = profile.nodes.first(where: { $0.id == node.id }) else { throw HarnessProfile.Problem.conflict }
                     try profile.select(own, model: model)
                 } catch { throw Failure(errorDescription: harnessMessage(error)) }
@@ -62,9 +69,57 @@ enum AgentRouter {
         }
     }
 
+    /// 能不能选配置里还没写的模型。跟着 API 提供商走的节点不行：模型由提供商决定，补进去会被下次同步覆盖。
+    static func canPickMore(_ node: AgentRouteNode, in track: GlobalProxyTrack) -> Bool {
+        // 官方接口的模型本来由客户端给出；没读到时也让人能选，不至于卡住。
+        guard node.acceptsNewModels || node.isKeyOnly && node.models.isEmpty, !node.baseURL.isEmpty else { return false }
+        if let client = track.agentClient { return AgentLinkStore.shared.providerID(node: node.id, in: client) == nil }
+        return HarnessLinkStore.nodeID(for: CLIProxyGatewayManager.managedProviderID) != node.id && !APIProviderStore.shared.providers.contains { HarnessLinkStore.nodeID(for: $0.id) == node.id }
+    }
+
+    /// 这个节点可以选的全部模型：配置里写着的，加上接口报出来的。
+    static func choices(_ node: AgentRouteNode, in track: GlobalProxyTrack) -> [String] {
+        let own = node.models.map(\.id)
+        return canPickMore(node, in: track) ? own + ClientModelLists.shared.offered(track, node).filter { !own.contains($0) } : own
+    }
+
+    /// 选了接口提供、但客户端配置里还没写的模型：补进配置，客户端才认得。返回补好之后的节点。
+    static func add(_ model: String, to node: AgentRouteNode, in track: GlobalProxyTrack, profile: String? = nil) async throws -> AgentRouteNode {
+        var node = node
+        guard !node.models.contains(where: { $0.id == model }) else { return node }
+        await ModelFacts.shared.prepare([model])
+        let entry = ModelFacts.shared.filled(.init(id: model), api: node.api, baseURL: node.baseURL, client: track.agentClient)
+        if track.agentClient == .hermes && node.id == AgentNode.inlineID || !node.acceptsNewModels {
+            ClientModelLists.shared.remember(model, track, node.id)
+        } else if let client = track.agentClient {
+            do { try AgentProfile(client).add(entry, to: AgentNode(id: node.id, name: node.name, api: node.api, baseURL: node.baseURL, models: node.models)) }
+            catch { throw Failure(errorDescription: agentMessage(error, client)) }
+        } else {
+            do {
+                let profile = try HarnessProfile(name: profile ?? HarnessLinkStore.primaryProfile)
+                guard let own = profile.nodes.first(where: { $0.id == node.id }) else { throw HarnessProfile.Problem.conflict }
+                try profile.add(entry, to: own)
+            } catch { throw Failure(errorDescription: harnessMessage(error)) }
+        }
+        AgentNodeCatalog.shared.refresh(track)
+        node.models.append(entry)
+        return node
+    }
+
+    /// 让这份登录或密钥排在同一提供商的最前。直接改凭据文件会和正在运行的客户端抢着写，所以用它自己的命令。
+    static func prefer(_ account: AgentAccount, among accounts: [AgentAccount], in track: GlobalProxyTrack) async throws {
+        let rest = accounts.filter { $0.provider == account.provider && $0.key != account.key }
+        // OpenClaw 没排过顺序时，读不出它会先用哪一份，有几份就都排一次。
+        guard !rest.isEmpty, !account.isPreferred || track == .openclaw else { return }
+        _ = try await ClientCommand.run(track == .hermes ? ["hermes", "auth", "priority", account.provider, account.key, "0"]
+            : ["openclaw", "models", "auth", "order", "set", "--provider", account.provider, account.key] + rest.map(\.key))
+    }
+
     /// 全局代理开着时，这个节点为什么不能用。
     static func reason(_ node: AgentRouteNode, in track: GlobalProxyTrack) -> String {
-        if node.key == nil { return L("The key is read from an environment variable or a command, so the global proxy can't use it.", "它的密钥来自环境变量或命令，全局代理取不到。") }
+        if node.models.isEmpty { return L("Choose a model first.", "请先选一个模型。") }
+        if node.isKeyOnly, node.baseURL.isEmpty { return L("Only \(track.agentTitle) knows its address, so the global proxy can't use it.", "它的地址只有 \(track.agentTitle) 知道，不能经过全局代理。") }
+        if node.key == nil { return L("Its key is kept by \(track.agentTitle) or comes from an environment variable, so the global proxy can't use it.", "它的密钥由 \(track.agentTitle) 另外保管，或来自环境变量，全局代理取不到。") }
         if node.api == .gemini || node.api == nil { return L("The global proxy can't forward this protocol.", "全局代理不能转发这种协议。") }
         let name = manager(track).config.agentInterface(track).displayName
         return L("The global proxy speaks \(name). Turn it off and choose the Anthropic interface to use nodes of every protocol.",

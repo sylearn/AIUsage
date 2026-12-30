@@ -149,22 +149,28 @@ struct ProxyRowMenu<Items: View>: View {
     }
 }
 
-/// 直接在行上切换模型；只有一个模型时退化为纯文本。
+/// 直接在行上切换模型。能向接口要列表的，打开时再读出其余模型，选中就用；否则只有一个模型时退化为纯文本。
 struct ProxyModelMenu: View {
     let models: [String]
     let current: String?
     let placeholder: String
     var isDisabled = false
+    /// 接口提供、但客户端配置里还没写的模型。
+    var offered: [String] = []
+    /// 向接口要一次完整列表，结果进 offered；nil 表示只能在 models 里选。
+    var fetch: (() async throws -> Void)?
     let onSelect: (String) -> Void
     /// 再多就放不进系统菜单，改用能搜索的列表。
     private static let menuLimit = 24
     @State private var isSearching = false
     @State private var query = ""
+    @State private var isFetching = false
+    @State private var problem: String?
 
     var body: some View {
-        if models.count > 1 || (current == nil && !models.isEmpty) {
+        if fetch != nil || models.count > 1 || (current == nil && !models.isEmpty) {
             Group {
-                if models.count > Self.menuLimit {
+                if fetch != nil || models.count > Self.menuLimit {
                     Button { query = ""; isSearching = true } label: { capsule }
                         .buttonStyle(.plain).popover(isPresented: $isSearching, arrowEdge: .bottom) { searchList }
                 } else {
@@ -179,7 +185,7 @@ struct ProxyModelMenu: View {
                 }
             }
             .disabled(isDisabled)
-            .help(L("Switch the default model", "切换默认模型"))
+            .help(current.map { L("Switch the model", "切换模型") + "\n" + $0 } ?? L("Choose a model", "选择模型"))
             .accessibilityLabel(L("Default model", "默认模型"))
             .accessibilityValue(current ?? placeholder)
         } else if let current {
@@ -197,32 +203,69 @@ struct ProxyModelMenu: View {
         .contentShape(Capsule())
     }
 
+    private func matching(_ list: [String]) -> [String] {
+        query.nilIfBlank.map { text in list.filter { $0.localizedCaseInsensitiveContains(text.trimmingCharacters(in: .whitespaces)) } } ?? list
+    }
+
     private var searchList: some View {
-        let matches = query.nilIfBlank.map { text in models.filter { $0.localizedCaseInsensitiveContains(text) } } ?? models
+        let own = matching(models), others = matching(offered.filter { !models.contains($0) })
+        // 接口不提供列表时，也能直接写模型名。
+        let typed = fetch == nil ? nil : query.nilIfBlank?.trimmingCharacters(in: .whitespaces)
+        let custom = typed.flatMap { name in name.contains(where: \.isWhitespace) || (models + offered).contains(name) ? nil : name }
         return VStack(spacing: 0) {
-            TextField(L("Filter models", "筛选模型"), text: $query).textFieldStyle(.roundedBorder).padding(10)
-                .onSubmit { if let first = matches.first { pick(first) } }
+            TextField(fetch == nil ? L("Filter models", "筛选模型") : L("Search, or enter a model name", "搜索，或直接输入模型名"), text: $query).textFieldStyle(.roundedBorder).padding(10)
+                .onSubmit { if let first = own.first ?? others.first ?? custom { pick(first) } }
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(matches, id: \.self) { model in
-                        Button { pick(model) } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).opacity(model == current ? 1 : 0)
-                                Text(model).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 12).frame(height: 26).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).help(model)
+                    ForEach(own, id: \.self, content: choice)
+                    if !others.isEmpty {
+                        Text(L("More from this endpoint", "接口里的其他模型")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).padding(.top, own.isEmpty ? 4 : 10).padding(.bottom, 3)
+                        ForEach(others, id: \.self, content: choice)
                     }
-                    if matches.isEmpty { Text(L("No matching models", "没有匹配的模型")).foregroundStyle(.secondary).padding(12) }
+                    if let custom {
+                        Button { pick(custom) } label: {
+                            Label(L("Use “\(custom)”", "使用「\(custom)」"), systemImage: "plus").padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                    if isFetching {
+                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text(L("Reading the model list…", "正在读取模型列表…")) }.foregroundStyle(.secondary).padding(12)
+                    } else if let problem {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Button(L("Retry", "重试")) { Task { await loadOffered() } }.controlSize(.small)
+                        }.padding(12)
+                    } else if own.isEmpty, others.isEmpty, custom == nil { Text(L("No matching models", "没有匹配的模型")).foregroundStyle(.secondary).padding(12) }
                 }
                 .padding(.vertical, 6)
             }
             .frame(height: 280)
         }
-        .font(.callout).frame(width: 320)
+        .font(.callout).frame(width: 340)
+        .task { await loadOffered() }
+    }
+
+    /// 名字很长时换行，不截断。
+    private func choice(_ model: String) -> some View {
+        Button { pick(model) } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).opacity(model == current ? 1 : 0)
+                Text(model).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 5).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func loadOffered() async {
+        guard let fetch, !isFetching else { return }
+        isFetching = true
+        problem = nil
+        defer { isFetching = false }
+        do { try await fetch() } catch is CancellationError {} catch { problem = error.localizedDescription }
     }
 
     private func pick(_ model: String) {
@@ -320,6 +363,8 @@ struct ProxyNodeRow<MenuItems: View, Detail: View>: View {
         var badges: [ProxyNodeBadge] = []
         var metrics: [ProxyNodeMetric] = []
         var models: [String] = []
+        /// 接口提供、但客户端配置里还没写的模型。
+        var offeredModels: [String] = []
         var currentModel: String?
         var tint: Color
         var status: Color?
@@ -336,6 +381,8 @@ struct ProxyNodeRow<MenuItems: View, Detail: View>: View {
     var handle: NodeDragHandle?
     let onToggle: () -> Void
     let onSelectModel: (String) -> Void
+    /// 向接口要全部模型，见 ProxyModelMenu。
+    var fetchModels: (() async throws -> Void)?
     var onTest: (() -> Void)?
     var onEdit: (() -> Void)?
     var onExpand: (() -> Void)?
@@ -404,7 +451,8 @@ struct ProxyNodeRow<MenuItems: View, Detail: View>: View {
                 Text(content.endpoint.nilIfBlank ?? L("Address not set", "未设置地址")).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).help(content.upstream)
                 ProxyModelMenu(models: content.models, current: content.currentModel,
-                               placeholder: L("Choose model", "选择模型"), isDisabled: content.isBusy, onSelect: onSelectModel)
+                               placeholder: L("Choose model", "选择模型"), isDisabled: content.isBusy,
+                               offered: content.offeredModels, fetch: fetchModels, onSelect: onSelectModel)
                     .layoutPriority(1)
             }
             .font(.caption)

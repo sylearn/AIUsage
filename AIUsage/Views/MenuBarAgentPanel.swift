@@ -13,7 +13,6 @@ struct MenuBarAgentPanel: View {
     @ObservedObject private var catalog = AgentNodeCatalog.shared
     @ObservedObject private var lists = ClientModelLists.shared
     @ObservedObject private var balances = NodeBalanceStore.shared
-    @State private var accounts: [AgentAccount] = []
     /// Harness 自带的 DeepSeek 账号。
     @State private var deepSeek: (isSignedIn: Bool, balance: APIKeyBalanceTarget?)?
 
@@ -23,16 +22,21 @@ struct MenuBarAgentPanel: View {
     }
 
     private var state: AgentRouteState { catalog.state(track) }
+    private var activeNode: AgentRouteNode? { catalog.node(manager.isEnabled ? manager.activeNodeId : state.nodeID, in: track) }
     private var title: String { track == .harness ? "DeepSeek Harness" : track.agentTitle }
 
     var body: some View {
-        let current = catalog.node(state.provider, in: track), routable = manager.availableNodes()
+        let current = catalog.node(state.nodeID, in: track), routable = manager.availableNodes()
         MenuBarTrackPanel(
             title: title, brandAsset: icon, accent: tint, manager: manager, canEnableGlobal: !routable.isEmpty, sections: manager.isEnabled ? [hotSwap(routable)] : direct,
             onDeactivateActiveNode: !manager.isEnabled && current?.isManaged == true ? { perform(clear) } : nil,
             onEnableGlobal: { enable(routable) }, onDisableGlobal: { run { await manager.disable() } }, modelPicker: picker(current))
             .onAppear(perform: load)
-            .task(id: accounts.map(\.id)) { await lists.load(track, providers: Set(accounts.map(\.provider))) }
+            .task(id: state.logins.map(\.provider) + state.nodes.filter(\.isKeyOnly).map(\.id)) { await catalog.loadModels(track) }
+            .task(id: activeNode?.id) {
+                // 正在用的节点还没读过列表时读一次，菜单里才有得选。
+                if let node = activeNode, AgentRouter.canPickMore(node, in: track), lists.offered(track, node).isEmpty { try? await lists.readOffers(track, node) }
+            }
     }
 
     // MARK: Rows
@@ -54,13 +58,13 @@ struct MenuBarAgentPanel: View {
                                   isDisabled: !deepSeek.isSignedIn && state.provider != HarnessAccount.provider) { choose(HarnessAccount.provider, HarnessAccount.models[0]) })
         }
         // 同一提供商的几份登录在主窗口里换先后，这里只列先用的那份。
-        for account in accounts where account.isPreferred {
+        for account in state.logins where account.isPreferred {
             let model = preferredModel(account.provider)
             signedIn.append(.init(id: account.id, name: AgentProviderName.title(account.provider), subtitle: [account.label, model].compactMap { $0 }.joined(separator: " · ").nilIfBlank,
                                   isActive: state.provider == account.provider, isDisabled: model == nil || account.isBroken) { if let model { choose(account.provider, model) } })
         }
         // 正在用的来源不在上面任何一处（比如靠环境变量登录的），也要说明现在用谁。
-        if let provider = state.provider, catalog.node(provider, in: track) == nil, !signedIn.contains(where: \.isActive), !state.usesGlobal {
+        if let provider = state.provider, catalog.node(state.nodeID, in: track) == nil, !signedIn.contains(where: \.isActive), !state.usesGlobal {
             signedIn.append(.init(id: "own", name: AgentProviderName.title(provider), subtitle: state.model, isActive: true) {})
         }
         if state.provider == nil {
@@ -69,7 +73,8 @@ struct MenuBarAgentPanel: View {
         }
         if !signedIn.isEmpty { sections.append(.init(id: "accounts", title: L("Accounts", "账号"), rows: signedIn)) }
         sections.append(.init(id: "nodes", title: L("API Nodes", "API 节点"), rows: catalog.nodes(track).map { node in
-            .init(id: node.id, name: node.name, subtitle: state.provider == node.id ? state.model : AgentRouter.preferredModel(of: node, in: track), isActive: state.provider == node.id) {
+            .init(id: node.id, name: node.name, subtitle: state.nodeID == node.id ? state.model : AgentRouter.preferredModel(of: node, in: track), isActive: state.nodeID == node.id,
+                  isDisabled: node.models.isEmpty) {
                 close()
                 Task { do { try await AgentRouter.use(node, in: track) } catch { report(error.localizedDescription) } }
             }
@@ -95,22 +100,26 @@ struct MenuBarAgentPanel: View {
 
     private func picker(_ current: AgentRouteNode?) -> MenuBarModelPicker? {
         if manager.isEnabled {
-            guard let id = manager.activeNodeId, let node = manager.node(for: id) else { return nil }
-            let models = manager.availableModels(for: id)
+            guard let id = manager.activeNodeId, let node = activeNode else { return nil }
+            let models = AgentRouter.choices(node, in: track)
             guard models.count > 1 else { return nil }
-            return .init(nodeName: node.name, models: models, current: manager.routedModel(for: id), note: L("Hot-swapped · running sessions keep working", "热切换 · 运行中的会话不受影响")) { _, model in
-                run { await manager.switchRoutedModel(to: model, for: id) }
-            }
+            return .init(nodeName: node.name, models: models, current: manager.routedModel(for: id), note: L("Hot-swapped · running sessions keep working", "热切换 · 运行中的会话不受影响")) { _, model in pick(model, node) }
         }
         guard let provider = state.provider else { return nil }
-        let known = current?.models.map(\.id) ?? models(provider), all = known + [state.model].compactMap { $0 }.filter { !known.contains($0) }
+        let known = current.map { AgentRouter.choices($0, in: track) } ?? models(provider), all = known + [state.model].compactMap { $0 }.filter { !known.contains($0) }
         guard all.count > 1 else { return nil }
         return .init(nodeName: "", models: all, current: state.model, note: L("Applies to new sessions", "新会话生效")) { _, model in
-            if let current { Task { do { try await AgentRouter.use(current, model: model, in: track) } catch { report(error.localizedDescription) } } } else { choose(provider, model, closes: false) }
+            if let current { pick(model, current) } else { choose(provider, model, closes: false) }
         }
     }
 
     // MARK: Actions
+
+    private func pick(_ model: String, _ node: AgentRouteNode) {
+        Task {
+            do { try await AgentRouter.use(AgentRouter.add(model, to: node, in: track), model: model, in: track) } catch { report(error.localizedDescription) }
+        }
+    }
 
     private func choose(_ provider: String, _ model: String, closes: Bool = true) {
         guard state.provider != provider || state.model != model else { return }
@@ -153,12 +162,9 @@ struct MenuBarAgentPanel: View {
 
     private func load() {
         catalog.refresh(track)
-        if let client = track.agentClient {
-            accounts = (try? AgentProfile(client))?.accounts() ?? []
-        } else if let profile = try? HarnessProfile(name: HarnessLinkStore.primaryProfile) {
+        if track == .harness, let profile = try? HarnessProfile(name: HarnessLinkStore.primaryProfile) {
             let target = profile.accountBalance()
             deepSeek = profile.isSignedIn() || profile.usesAccount ? (profile.isSignedIn(), target) : nil
-            accounts = profile.builtInProviders.map { AgentAccount(provider: $0, key: "default", kind: .key, label: nil) }
             if let target { Task { await balances.refresh(target) } }
         }
     }

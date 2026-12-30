@@ -3,7 +3,7 @@ import QuotaBackend
 
 // MARK: - 在客户端里登录的账号
 // Pi、OpenClaw、Hermes 都能自己登录 ChatGPT、Claude 等账号，或保存官方的 API Key。这里只读出有哪些，供页面选用；
-// 登录、续期和退出由客户端完成，密钥不经过界面。
+// 登录、续期和退出由客户端完成，密钥不经过界面。登录的列在「账号」里，密钥归到节点，见 AgentKeySources。
 //   • Pi：~/.pi/agent/auth.json，一个提供商一份
 //   • OpenClaw：openclaw.json 的 auth.profiles，一个提供商可以有多份；先后见 OpenClawAuthOrder
 //   • Hermes：~/.hermes/auth.json 的 credential_pool，一个提供商可以有多份，priority 小的先用
@@ -67,7 +67,8 @@ extension AgentProfile {
             let ordered = rows.sorted { ($0["priority"] as? Int ?? 0) < ($1["priority"] as? Int ?? 0) }
             let accounts = ordered.enumerated().compactMap { index, row -> AgentAccount? in
                 guard let id = row["id"] as? String else { return nil }
-                let isKey = (row["auth_type"] as? String ?? "api_key") == "api_key"
+                // Copilot 用的是 GitHub 账号的令牌，虽然存成了 api_key 的样子。
+                let isKey = (row["auth_type"] as? String ?? "api_key") == "api_key" && !provider.hasPrefix("copilot")
                 let label = (row["label"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                 return AgentAccount(provider: provider, key: id, kind: isKey ? .key : .login, label: email(row["access_token"] as? String) ?? label,
                                     isPreferred: index == 0, isBroken: row["last_status"] as? String == "dead")

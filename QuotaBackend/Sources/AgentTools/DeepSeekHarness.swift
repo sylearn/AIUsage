@@ -178,6 +178,13 @@ public struct HarnessProfile: Sendable {
         return root["refs"]?[node.keyRef]?.string
     }
 
+    /// 用户在 Harness 里启用的自带提供商，它的密钥。
+    public func key(forBuiltIn provider: String) -> String? {
+        guard let reference = (try? entries())?.first(where: { $0["id"]?.string == "llm-pi-ai" })?["config"]?["providers"]?[provider]?["apiKeyEnv"]?.string,
+              let data = try? read(vault), let root = try? Yams.compose(yaml: String(decoding: data, as: UTF8.self)) else { return nil }
+        return root["refs"]?[reference]?.string
+    }
+
     /// Harness 里有没有已登录的 DeepSeek 账号。令牌被服务器拒绝时 Harness 会自己删掉这条记录。
     public func isSignedIn() -> Bool { grant()?["token"]?.string?.isEmpty == false }
 
@@ -235,6 +242,25 @@ public struct HarnessProfile: Sendable {
         if let key, key.isEmpty || key.contains("\n") || key.contains("\r") { throw Problem.credentials }
         if defaultProvider == node.id, model == nil, !node.models.contains(defaultModel ?? "") { throw Problem.invalid }
         try update(node, key: key, selection: model, remove: false)
+    }
+
+    /// 往一条线路里补一个模型，其余内容不动。用户自己在 Harness 里加的也可以补。
+    public func add(_ model: AgentNode.Model, to node: HarnessNode) throws {
+        guard node.id != HarnessNode.globalID, !model.id.isEmpty, !model.id.contains(where: \.isWhitespace) else { throw Problem.invalid }
+        guard registered.contains(where: { $0.id == node.id }) else { throw Problem.conflict }
+        guard !node.models.contains(model.id) else { return }
+        var rows = try entries()
+        guard let index = rows.firstIndex(where: { $0["id"]?.string == "llm-pi-ai" }), var config = rows[index]["config"],
+              var providers = config["providers"]?.mapping, var entry = providers[node.id], let list = entry["models"]?.sequence else { throw Problem.conflict }
+        var item: Node = ["id": Node(model.id, .implicit, .doubleQuoted)]
+        if model.contextWindow > 0 { item["contextWindow"] = Node(String(model.contextWindow)) }
+        if model.maxTokens > 0 { item["maxTokens"] = Node(String(model.maxTokens)) }
+        if let images = model.images { item["input"] = Node((images ? ["text", "image"] : ["text"]).map { Node($0) }) }
+        entry["models"] = Node(Array(list) + [item])
+        providers[node.id] = entry
+        config["providers"] = .mapping(providers)
+        rows[index]["config"] = config
+        try rewrite(rows)
     }
 
     /// 新会话用这个节点的这个模型。用户自己在 Harness 里加的也可以选，不改它的内容。

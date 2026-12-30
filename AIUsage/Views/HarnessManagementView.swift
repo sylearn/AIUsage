@@ -99,12 +99,13 @@ struct HarnessManagementView: View {
                         footnote: manager.isEnabled ? L("Switching here applies to open sessions right away.", "在这里切换，已经打开的会话立即生效。")
                             : L("Keys stay in Harness's own credential file.", "密钥保存在 Harness 自己的凭据文件中。"),
                         linkedProvider: linkedProvider, edit: edit, duplicate: duplicate, remove: { node in deleting = profile.nodes.first { $0.id == node.id } },
-                        clear: { try profile.clearSelection() }, didChange: didSave, didFail: { problem = $0 }).id(name)
+                        manage: openHarness, canClear: true, clear: { try profile.clearSelection() }, didChange: didSave, didFail: { problem = $0 }).id(name)
                 }
             }
         }
         .appFlashOverlay(flash)
         .onAppear { reload(); refreshAccountBalance() }
+        .task(id: profile?.builtInProviders) { await catalog.loadModels(.harness) }
         .onChange(of: name) { reload() }
         .onChange(of: catalog.state(.harness)) { reloadProfile() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -158,12 +159,6 @@ struct HarnessManagementView: View {
                 HarnessSignInRow(isDefault: profile.usesAccount, isExpired: signInExpired, signIn: { confirmingSignIn = true }) {
                     apply(L("Default restored to the preset", "已恢复预设")) { try profile.clearSelection() }
                 }
-            }
-            // 用户在 Harness 里启用的 OpenAI、Anthropic 等，模型由 Harness 自带目录提供。
-            if !profile.builtInProviders.isEmpty {
-                AgentAccountsSection(track: .harness, tint: ProxyTint.harness, accounts: profile.builtInProviders.map { AgentAccount(provider: $0, key: "default", kind: .key, label: nil) },
-                                     provider: profile.defaultProvider, model: profile.defaultModel, showsHeader: false, signIn: openHarness,
-                                     select: { try profile.select(provider: $0, model: $1) }, clear: { try profile.clearSelection() }, didChange: didSave, didFail: { problem = $0 }).id(name)
             }
         }
     }
@@ -248,6 +243,12 @@ struct HarnessManagementView: View {
     }
 
     private func duplicate(_ node: AgentRouteNode) {
+        if node.isKeyOnly {
+            // 官方目录里有几十个模型，复制时只带上现在选的那个。
+            let model = AgentRouter.preferredModel(of: node, in: .harness)
+            editing = .init(node: HarnessNode(name: L("\(node.name) copy", "\(node.name) 副本"), api: node.api ?? .chat, baseURL: node.baseURL, models: [model].compactMap { $0 }), key: node.key)
+            return
+        }
         guard let own = profile?.nodes.first(where: { $0.id == node.id }) else { return }
         var copy = HarnessNode(name: L("\(own.name) copy", "\(own.name) 副本"), api: own.api, baseURL: own.baseURL, models: own.models)
         copy.details = own.details

@@ -507,6 +507,10 @@ UI 状态管理和激活事务：
 
 写进客户端的内容由 `AgentProfile.activateGlobal` / `HarnessProfile.activateGlobal` 负责：一条名为 `aiusage` 的提供商（Harness 用固定的 UUID），加上默认模型。启用前的选择记在 `~/.config/aiusage/agent-defaults.json`，停用时恢复；期间用户自己在客户端里换过模型的，保留用户换的。
 
+「账号」只放登录的订阅；用 API Key 的来源一律是节点，一个提供商只出现一次。客户端里只存了一把密钥的官方接口（`AgentProfile.keyNodes`），地址和协议取自 `OfficialAPI`，模型向客户端要（`ClientModelLists`）；写在配置里的接口若密钥另存在凭据文件里，`AgentProfile.key(for:)` 会去那里取。
+
+节点的模型菜单打开时向接口读取完整列表。选了配置里没写的模型，先由 `AgentProfile.add` / `HarnessProfile.add` 补进那条提供商，再选用：客户端只认配置里写着的模型，Pi 遇到没写的会直接换成别的提供商。
+
 Pi 的 `enabledModels` 与 OpenClaw 的 `agents.defaults.modelPolicy.allow` 是模型白名单，默认模型不在里面时客户端会改用别的。选用节点时会把它补进去，换走时再拿掉。
 
 ### ProxyRuntimeService

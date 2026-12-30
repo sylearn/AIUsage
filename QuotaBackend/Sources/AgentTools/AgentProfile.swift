@@ -132,6 +132,7 @@ public struct AgentProfile: Sendable {
     public private(set) var defaultProvider: String?
     public private(set) var defaultModel: String?
     private let memory: AgentMemory
+    private let credentials: AgentCredentials
     private var configText: String?, settingsText: String?
 
     public init(_ client: AgentClient, environment: SessionEnvironment = SessionEnvironment()) throws {
@@ -150,17 +151,55 @@ public struct AgentProfile: Sendable {
             settings = config
         }
         memory = AgentMemory(homeDirectory: environment.homeDirectory)
+        credentials = AgentCredentials(client: client, home: home)
         configText = try Self.read(config)
         settingsText = settings == config ? configText : try Self.read(settings)
         try load()
     }
 
-    /// 节点当前的密钥，仅供连通性测试和余额查询使用。写成环境变量引用或命令的取不到。
+    /// 节点当前的密钥，供全局代理、连通性测试和余额查询使用。写成环境变量引用或命令的取不到。
     public func key(for node: AgentNode) -> String? {
-        guard let entry = node.id == AgentNode.inlineID && client == .hermes ? inlineEntry() : try? providers()[node.id] as? Object,
-              let value = (client == .hermes ? entry["api_key"] : entry["apiKey"]) as? String, !value.isEmpty else { return nil }
-        return Self.unescape(value, for: client)
+        // Pi 先用凭据文件里存的，没有存才用配置里写的。
+        if client == .pi, let stored = credentials.piEntry(node.id) {
+            guard stored["type"] as? String == "api_key", let value = stored["key"] as? String, !value.isEmpty else { return nil }
+            return Self.unescape(value, for: client)
+        }
+        let entry = node.id == AgentNode.inlineID && client == .hermes ? inlineEntry() : (try? providers())?[node.id] as? Object
+        if let value = entry?[client == .hermes ? "api_key" : "apiKey"] as? String, !value.isEmpty { return Self.unescape(value, for: client) }
+        guard client == .hermes else { return nil }
+        if let name = (entry?["key_env"] ?? entry?["api_key_env"]) as? String, !name.isEmpty { return credentials.hermesVariable(name) }
+        return credentials.hermesKey(node.id)
     }
+
+    /// 只存了密钥、没有写成一条线路的来源：官方的 API Key，或写了地址却没写模型的接口。
+    /// 这里只给出是谁、地址和协议；能用哪些模型由客户端自带的目录决定，由调用方补上。
+    public func keyNodes(_ accounts: [AgentAccount]) -> [AgentNode] {
+        let table = (try? providers()) ?? [:], hermes = client == .hermes
+        func address(_ entry: Object?) -> String? {
+            ((hermes ? entry?["base_url"] ?? entry?["url"] ?? entry?["api"] : entry?["baseUrl"]) as? String).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        var ids = Set(accounts.filter { $0.kind == .key }.map(\.provider))
+        for (id, value) in table {
+            guard let entry = value as? Object, address(entry) != nil else { continue }
+            if key(for: AgentNode(id: id)) != nil || extendsBuiltIn(id) && node(id: id, entry) != nil { ids.insert(id) }
+        }
+        // 正在用、但在哪里都找不到登录记录的（多半是环境变量里的密钥），也要让人看见现在用的是谁。
+        if let current = defaultProvider, !accounts.contains(where: { $0.provider == current }) { ids.insert(current) }
+        return ids.subtracting(nodes.map(\.id)).filter { !AgentNode.isOurs($0) && $0 != AgentNode.inlineID }.sorted().map { id in
+            let entry = table[id] as? Object, official = OfficialAPI.endpoint(id)
+            let api = (hermes ? entry?["api_mode"] ?? entry?["transport"] : entry?["api"]) as? String
+            let own = address(entry) ?? (hermes ? (credentials.hermesRow(id)?["base_url"] as? String).flatMap { $0.isEmpty ? nil : $0 } : nil)
+            return AgentNode(id: id, name: entry?["name"] as? String ?? "",
+                             api: api.map { name in AgentNode.API.allCases.first { client.apiName($0) == name } } ?? official?.api ?? (own == nil ? nil : .chat),
+                             baseURL: own ?? official?.baseURL ?? "", models: entry.flatMap { node(id: id, $0)?.models } ?? [])
+        }
+    }
+
+    /// Pi 里写在自带提供商名下的内容是补充：改了地址、加了模型，原有的模型都还在，所以不能当成只有这几个模型的独立线路。
+    private func extendsBuiltIn(_ id: String) -> Bool { client == .pi && OfficialAPI.endpoint(id) != nil }
+
+    /// 配置里有这一条，可以往里补模型。
+    public func canAddModels(to node: AgentNode) -> Bool { node.id != AgentNode.inlineID && (try? providers())?[node.id] is Object }
 
     public func usesDefault(_ node: AgentNode) -> Bool { defaultProvider == node.id }
 
@@ -227,9 +266,42 @@ public struct AgentProfile: Sendable {
         try commit(files)
     }
 
+    /// 往一条线路里补一个模型，其余内容不动。用户自己在客户端里加的也可以补。
+    /// 客户端只认配置里写着的模型：选了没写的，Pi 会不声不响地换成别的提供商。
+    public func add(_ model: AgentNode.Model, to node: AgentNode) throws {
+        guard node.id != AgentNode.globalID, !model.id.isEmpty, !model.id.contains(where: \.isWhitespace) else { throw Problem.invalid }
+        guard var entry = try providers()[node.id] as? Object else { throw Problem.conflict }
+        if client == .hermes {
+            if var list = entry["models"] as? [Any] {
+                guard !list.contains(where: { $0 as? String == model.id || ($0 as? Object)?["id"] as? String == model.id }) else { return }
+                list.append(list.first is Object ? ["id": model.id] : model.id)
+                entry["models"] = list
+            } else {
+                var table = entry["models"] as? Object ?? [:]
+                guard table[model.id] == nil else { return }
+                table[model.id] = model.contextWindow > 0 ? ["context_length": model.contextWindow] : Object()
+                entry["models"] = table
+            }
+        } else {
+            var list = entry["models"] as? [Any] ?? []
+            guard !list.contains(where: { ($0 as? Object)?["id"] as? String == model.id }) else { return }
+            var item = modelEntry(model, api: node.api, old: nil)
+            // 只改了地址的官方提供商，整条上没有写协议，新加的模型要自己带着。
+            if entry["api"] == nil, let api = node.api { item["api"] = client.apiName(api) }
+            list.append(item)
+            entry["models"] = list
+        }
+        var files = Files(config: configText, settings: settingsText)
+        try write(entry, at: providerPath + [node.id], to: &files.config)
+        if settings == config { files.settings = files.config }
+        try commit(files)
+    }
+
     /// 新会话用这个节点的这个模型。用户自己在客户端里加的提供商也可以选。
     public func select(_ node: AgentNode, model: String) throws {
-        guard nodes.contains(where: { $0.id == node.id }), node.models.contains(where: { $0.id == model }) else { throw Problem.invalid }
+        // 直接写在 model 一节里的接口没有模型表，写什么就用什么。
+        let isInline = client == .hermes && node.id == AgentNode.inlineID && !model.isEmpty && !model.contains(where: \.isNewline)
+        guard nodes.contains(where: { $0.id == node.id }), isInline || node.models.contains(where: { $0.id == model }) else { throw Problem.invalid }
         var files = Files(config: configText, settings: settingsText)
         if client == .hermes, node.id == AgentNode.inlineID, var entry = inlineEntry() {
             // 地址和密钥都在这一节里，原样写回去，只换模型。
@@ -291,8 +363,18 @@ public struct AgentProfile: Sendable {
         try commit(files)
     }
 
+    /// 关掉现在的来源之后有没有地方可回。用户自己选的、又没有更早的记录时没有，只能换成别的。
+    public var canRestore: Bool {
+        guard let defaultProvider else { return false }
+        if AgentNode.isOurs(defaultProvider) { return true }
+        // Hermes 的 model 一节里可能写着地址和密钥，没有记录就不能删。
+        guard let before = remembered() else { return client != .hermes }
+        return Self.provider(of: before, client: client) != defaultProvider
+    }
+
     /// 恢复切换之前的默认模型；没有记录时去掉这项设置，由客户端自己决定。
     public func clearSelection() throws {
+        guard canRestore else { return }
         var files = Files(config: configText, settings: settingsText)
         try restoreDefault(in: &files)
         try commit(files)
@@ -327,7 +409,7 @@ public struct AgentProfile: Sendable {
 
     private mutating func load() throws {
         do {
-            nodes = try providers().compactMap { id, value in id == AgentNode.globalID ? nil : (value as? Object).flatMap { node(id: id, $0) } }
+            nodes = try providers().compactMap { id, value in id == AgentNode.globalID || extendsBuiltIn(id) ? nil : (value as? Object).flatMap { node(id: id, $0) } }
                 .sorted { ($0.isManaged ? 1 : 0, $0.name.lowercased(), $0.id) < ($1.isManaged ? 1 : 0, $1.name.lowercased(), $1.id) }
             let selection = try selection(in: root(settingsText))
             defaultProvider = selection.provider
@@ -363,7 +445,7 @@ public struct AgentProfile: Sendable {
         }
         guard !models.isEmpty else { return nil }
         return AgentNode(id: id, name: (value["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? id,
-                         api: api.map { name in AgentNode.API.allCases.first { client.apiName($0) == name } } ?? .chat,
+                         api: api.map { name in AgentNode.API.allCases.first { client.apiName($0) == name } } ?? OfficialAPI.endpoint(id)?.api ?? .chat,
                          baseURL: address, models: models)
     }
 
@@ -426,33 +508,36 @@ public struct AgentProfile: Sendable {
             value["default_model"] = node.models[0].id
         } else {
             let existing = (value["models"] as? [Object] ?? [])
-            value["models"] = node.models.map { model -> Object in
-                var item = existing.first { $0["id"] as? String == model.id } ?? ["id": model.id, "name": model.id]
-                if model.contextWindow > 0 { item["contextWindow"] = model.contextWindow }
-                if model.maxTokens > 0 { item["maxTokens"] = model.maxTokens }
-                if let price = model.price {
-                    var cost = item["cost"] as? Object ?? [:]
-                    cost["input"] = price.input; cost["output"] = price.output
-                    cost["cacheRead"] = price.cacheRead; cost["cacheWrite"] = price.cacheWrite
-                    item["cost"] = cost
-                }
-                if let images = model.images { item["input"] = images ? ["text", "image"] : ["text"] }
-                if let thinking = model.thinking {
-                    item["reasoning"] = thinking
-                    // 新的 Claude 只接受自适应思考，Pi 对自定义提供商要写明；旧写法会被拒绝。
-                    if client == .pi, api == .messages, thinking, item["compat"] == nil, Self.needsAdaptiveThinking(model.id) {
-                        item["compat"] = ["forceAdaptiveThinking": true]
-                    }
-                }
-                return item
-            }
+            value["models"] = node.models.map { model in modelEntry(model, api: api, old: existing.first { $0["id"] as? String == model.id }) }
         }
         return value
     }
 
+    /// Pi 与 OpenClaw 的模型一项。
+    private func modelEntry(_ model: AgentNode.Model, api: AgentNode.API?, old: Object?) -> Object {
+        var item = old ?? ["id": model.id, "name": model.id]
+        if model.contextWindow > 0 { item["contextWindow"] = model.contextWindow }
+        if model.maxTokens > 0 { item["maxTokens"] = model.maxTokens }
+        if let price = model.price {
+            var cost = item["cost"] as? Object ?? [:]
+            cost["input"] = price.input; cost["output"] = price.output
+            cost["cacheRead"] = price.cacheRead; cost["cacheWrite"] = price.cacheWrite
+            item["cost"] = cost
+        }
+        if let images = model.images { item["input"] = images ? ["text", "image"] : ["text"] }
+        if let thinking = model.thinking {
+            item["reasoning"] = thinking
+            // 新的 Claude 只接受自适应思考，Pi 对自定义提供商要写明；旧写法会被拒绝。
+            if client == .pi, api == .messages, thinking, item["compat"] == nil, Self.needsAdaptiveThinking(model.id) {
+                item["compat"] = ["forceAdaptiveThinking": true]
+            }
+        }
+        return item
+    }
+
     private func setDefault(provider: String, model: String, in files: inout Files) throws {
-        // 从用户自己的设置切过来时记下原样，之后能恢复。
-        if !AgentNode.isOurs(defaultProvider) { try remember(selectionValue(in: root(files.settings))) }
+        // 从用户自己的设置切过来时记下原样，之后能恢复。只换模型不算；全局代理另有一份记录。
+        if !AgentNode.isOurs(defaultProvider), ![defaultProvider, AgentNode.globalID].contains(provider) { try remember(selectionValue(in: root(files.settings))) }
         if client == .hermes, defaultProvider == nil || defaultProvider == AgentNode.inlineID, provider != AgentNode.inlineID, let entry = inlineEntry() {
             try remember(entry, as: "#inline")
         }
