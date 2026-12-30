@@ -182,7 +182,7 @@ Save an API once, with its address, key and models. Then click the clients that 
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/pi-dark.webp">
 <img src="docs/images/pi-light.webp" alt="Pi with two nodes from AIUsage and one that was added in Pi" width="100%">
 </picture>
-<br><strong>Pi</strong><br>Add your own APIs and pick the model for new sessions. Providers you set up in Pi are listed, too.
+<br><strong>Pi</strong><br>Switch between accounts signed in to Pi and your own APIs. Providers you set up in Pi are listed, too.
 </td>
 <td width="33%" valign="top">
 <picture>
@@ -217,7 +217,7 @@ Pi, OpenClaw and Hermes show up on their own once they're on your Mac.
 | **Pi** | Chat, Responses, Anthropic Messages and Gemini nodes, saved in `~/.pi/agent/models.json`. In `/model` they start with `aiusage-`. |
 | **OpenClaw** | Same protocols, saved in `~/.openclaw/openclaw.json`. Comments and fallback models are kept. Set OpenClaw up once before adding nodes. |
 | **Hermes** | Chat, Responses and Anthropic Messages nodes, saved in `~/.hermes/config.yaml`. Sessions and usage cover every named agent; nodes go to the default one. |
-| **Global proxy** | One fixed local port per client, so you can change the upstream without restarting. LAN access is off by default. |
+| **Global proxy** | One fixed local port per client, so sessions that are already open can change nodes and models at any time. AIUsage must keep running while it is on. LAN access is off by default. |
 
 </details>
 

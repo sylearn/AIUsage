@@ -14,11 +14,14 @@ final class HarnessLinkStore: ObservableObject {
 
     private init() { refresh() }
 
-    /// 分发写入的配置档：已安装的 Web / Desktop；都没有时先建 Web。
-    private var targetNames: [String] {
+    /// 分发和全局代理写入的配置档：已安装的 Web / Desktop；都没有时先建 Web。
+    static var targetProfiles: [String] {
         let names = HarnessProfile.installedNames().filter { ["web", "desktop"].contains($0) }
         return names.isEmpty ? ["web"] : names
     }
+
+    /// 菜单栏和仪表盘只看一个配置档：桌面版和网页版默认都用 Web，只装了桌面版时看 Desktop。
+    static var primaryProfile: String { targetProfiles.contains("web") ? "web" : targetProfiles[0] }
 
     private func profiles(_ names: [String]) throws -> [HarnessProfile] {
         try names.map { try HarnessProfile(name: $0) }
@@ -46,6 +49,11 @@ final class HarnessLinkStore: ObservableObject {
         var node = HarnessNode(id: id, name: provider.displayName, api: provider.format.harnessAPI,
                                baseURL: provider.baseURL, models: provider.models.map(\.name))
         node.baseURL = node.endpoint
+        node.details = Dictionary(provider.models.map { model in
+            let known = ModelFacts.shared.filled(.init(id: model.name, contextWindow: provider.contextLimit, maxTokens: provider.outputLimit),
+                                                 api: node.api, baseURL: provider.baseURL)
+            return (model.name, known)
+        }, uniquingKeysWith: { first, _ in first })
         return node
     }
 
@@ -54,24 +62,24 @@ final class HarnessLinkStore: ObservableObject {
 
     /// 各配置档里的节点和密钥都已经是最新的，不用再写。
     func isCurrent(_ provider: APIProvider) -> Bool {
-        guard let node = try? node(provider), let profiles = try? profiles(targetNames), !profiles.isEmpty else { return false }
+        guard let node = try? node(provider), let profiles = try? profiles(Self.targetProfiles), !profiles.isEmpty else { return false }
         return profiles.allSatisfy { profile in
-            profile.nodes.contains(node) && profile.key(for: node) == key(provider)
+            profile.nodes.first { $0.id == node.id }.map { $0 == node && !$0.lacksDetails(of: node) } == true && profile.key(for: node) == key(provider)
         }
     }
 
     /// 写入或更新链接节点。各配置档自己的默认模型保持不变，只有原默认模型已下架时才换成提供商默认模型。
     func upsert(_ provider: APIProvider) throws {
-        defer { refresh() }
+        defer { refresh(); AgentNodeCatalog.shared.refresh(.harness) }
         let node = try node(provider)
-        for profile in try profiles(targetNames) {
+        for profile in try profiles(Self.targetProfiles) {
             let lostDefault = profile.defaultProvider == node.id && !node.models.contains(profile.defaultModel ?? "")
             try profile.save(node, key: key(provider), select: lostDefault ? provider.effectiveDefaultModel : nil)
         }
     }
 
     func remove(_ providerID: String) throws {
-        defer { refresh() }
+        defer { refresh(); AgentNodeCatalog.shared.refresh(.harness) }
         guard let id = Self.nodeID(for: providerID) else { return }
         for profile in try profiles(HarnessProfile.installedNames()) {
             if let node = profile.nodes.first(where: { $0.id == id }) { try profile.remove(node) }

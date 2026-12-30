@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - Pi / OpenClaw / Hermes 用量
-// token 与金额来自 AgentUsageLedger；客户端没有记下金额的请求按价目表估算。
+// token 与金额来自 AgentUsageLedger；客户端没有记下金额的请求按价目表估算。走全局代理的请求来自代理归档。
 
 public struct AgentCostProvider: ProviderFetcher {
     public let id: String
@@ -27,7 +27,8 @@ public struct AgentCostProvider: ProviderFetcher {
 
     public func fetchUsage() async throws -> ProviderUsage {
         let snapshot = ledger.refresh()
-        let days = snapshot.usageDays(prices: HarnessPriceBook.load(homeDirectory: homeDirectory))
+        let prices = HarnessPriceBook.load(homeDirectory: homeDirectory)
+        let days = ProxyArchiveReader.merge(AgentGlobalRoute.days(of: ledger.tool, homeDirectory: homeDirectory, prices: prices), into: snapshot.usageDays(prices: prices))
         guard !days.isEmpty else { throw ProviderError("no_usage_data", "No \(displayName) usage recorded") }
         let encoder = OpenCodeCostProvider(homeDirectory: homeDirectory, timeZone: timeZone)
         let extra = encoder.usageExtra(days: days, sessionCount: snapshot.sessions.filter { $0.startedDay != nil && !$0.isSubagent }.count, now: Date())

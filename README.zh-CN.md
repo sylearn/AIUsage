@@ -182,14 +182,14 @@ Codex、Claude、Copilot、Grok Build（原 Cursor）、Antigravity、Kiro、War
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/pi-dark-zh.webp">
 <img src="docs/images/pi-light-zh.webp" alt="Pi 里两个由 AIUsage 添加的节点，以及一个在 Pi 里添加的提供商" width="100%">
 </picture>
-<br><strong>Pi</strong><br>加上自己的 API，选好新会话用的模型。你在 Pi 里添加的提供商也会列出来。
+<br><strong>Pi</strong><br>在 Pi 里登录的账号和自己的 API 之间一键切换。你在 Pi 里添加的提供商也会列出来。
 </td>
 <td width="33%" valign="top">
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/openclaw-dark-zh.webp">
 <img src="docs/images/openclaw-light-zh.webp" alt="OpenClaw 自己的默认模型和一个 DeepSeek 节点" width="100%">
 </picture>
-<br><strong>OpenClaw</strong><br>打开开关就用这个节点，关掉后恢复成之前的模型。
+<br><strong>OpenClaw</strong><br>打开开关就用这个账号或节点，关掉后恢复成之前的模型。
 </td>
 <td width="33%" valign="top">
 <picture>
@@ -217,7 +217,7 @@ Pi、OpenClaw 和 Hermes 装好后会自动出现。
 | **Pi** | 支持 Chat、Responses、Anthropic Messages 和 Gemini 节点，保存在 `~/.pi/agent/models.json`，在 `/model` 里以 `aiusage-` 开头。 |
 | **OpenClaw** | 协议同上，保存在 `~/.openclaw/openclaw.json`，注释和备用模型都保留。添加节点前需要先完成一次 OpenClaw 的初始设置。 |
 | **Hermes** | 支持 Chat、Responses 和 Anthropic Messages 节点，保存在 `~/.hermes/config.yaml`。会话和用量包含所有命名代理，节点加在默认的那个里。 |
-| **全局代理** | 每个客户端一个固定的本地端口，更换上游不用重启。局域网访问默认关闭。 |
+| **全局代理** | 每个客户端一个固定的本地端口，已经打开的会话也能随时换节点和模型。启用期间需要 AIUsage 保持运行。局域网访问默认关闭。 |
 
 </details>
 

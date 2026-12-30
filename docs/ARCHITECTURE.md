@@ -47,6 +47,10 @@ AIUsage/
 │   ├── ProxyViewModel.swift              # Proxy node lifecycle (dual track: Claude + Codex) & process management
 │   ├── CodexConfigManager.swift          # ~/.codex/config.toml surgical merge + backup/restore
 │   ├── NodeProfileStore.swift            # File-based profile CRUD (~/.config/aiusage/profiles/)
+│   ├── AgentNodeCatalog.swift            # Nodes of Harness / Pi / OpenClaw / Hermes, read from their own config
+│   ├── AgentRouter.swift                 # "Use this node and model": client default or global proxy
+│   ├── AgentGlobalProxyAdapter.swift     # Their global proxy tracks
+│   ├── AgentProxyUsageStore.swift        # Usage per node: session ledgers + proxy logs
 │   ├── AgentLinkStore.swift              # API provider → Pi / OpenClaw / Hermes node links
 │   ├── CLIProxyGatewayManager.swift       # CPA install/update, accounts, model catalog and proxy distribution
 │   └── ClaudeSettingsManager.swift       # ~/.claude/settings.json full write + backup/restore
@@ -63,6 +67,9 @@ AIUsage/
     ├── GatewaySettings.swift       # Running, account order, network, keys, versions, log
     ├── GatewayAddAccount.swift     # Add-account sheet; GatewayImport.swift imports sign-in files
     ├── AgentManagementView.swift   # Pi / OpenClaw / Hermes page (config access: AgentTools/AgentProfile.swift)
+    ├── AgentNodeList.swift         # Node list shared by Harness, Pi, OpenClaw and Hermes
+    ├── AgentAccountsSection.swift  # Accounts signed in to those clients
+    ├── AgentGlobalProxySection.swift
     ├── NodeEditorSheet.swift       # Node editor shared by Harness, Pi, OpenClaw and Hermes
     ├── CallAnalyticsView.swift     # "Call Analytics" entry (proxy request inspection)
     ├── StatsHubView.swift          # "Usage Stats" entry (thin wrapper over ProxyStatsView)

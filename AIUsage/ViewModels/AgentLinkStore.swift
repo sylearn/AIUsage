@@ -46,28 +46,30 @@ final class AgentLinkStore: ObservableObject {
     /// 本地无鉴权上游没有密钥，但三家都要求填一个。
     private func key(_ provider: APIProvider) -> String { provider.apiKey.nilIfBlank ?? "none" }
 
-    private func node(_ provider: APIProvider, id: String) -> AgentNode {
+    private func node(_ provider: APIProvider, id: String, in client: AgentClient) -> AgentNode {
         // 默认模型排在最前，切换节点时先用它。
         let names = provider.models.sorted { $0.name == provider.effectiveDefaultModel && $1.name != provider.effectiveDefaultModel }
         return AgentNode(id: id, name: provider.displayName, api: provider.format.harnessAPI, baseURL: provider.baseURL, models: names.map { model in
             let price = model.pricing
             let hasPrice = price.inputPerMillion > 0 || price.outputPerMillion > 0
-            return .init(id: model.name, contextWindow: provider.contextLimit, maxTokens: provider.outputLimit,
-                         price: hasPrice ? .init(input: price.inputPerMillion, output: price.outputPerMillion,
-                                                 cacheRead: price.cacheReadPerMillion, cacheWrite: price.cacheCreatePerMillion) : nil)
+            // 客户端按美元记账，人民币价格要先折算。
+            let own = AgentNode.Model(id: model.name, contextWindow: provider.contextLimit, maxTokens: provider.outputLimit,
+                                      price: hasPrice ? .init(input: price.inputPerMillionUSD, output: price.outputPerMillionUSD,
+                                                              cacheRead: price.cacheReadPerMillionUSD, cacheWrite: price.cacheCreatePerMillionUSD) : nil)
+            return ModelFacts.shared.filled(own, api: provider.format.harnessAPI, baseURL: provider.baseURL, client: client)
         })
     }
 
     func isCurrent(_ provider: APIProvider, in client: AgentClient) -> Bool {
         guard let id = nodeID(for: provider.id, in: client), let profile = try? AgentProfile(client) else { return false }
-        return profile.isCurrent(node(provider, id: id), key: key(provider))
+        return profile.isCurrent(node(provider, id: id, in: client), key: key(provider))
     }
 
     /// 写入或更新节点。客户端自己的默认模型保持不变，只有原来用的模型已经下架时才换成提供商的默认模型。
     func upsert(_ provider: APIProvider, in client: AgentClient) throws {
-        defer { refresh() }
+        defer { refresh(); AgentNodeCatalog.shared.refresh(client.track) }
         let profile = try AgentProfile(client), known = nodeID(for: provider.id, in: client)
-        let node = node(provider, id: known ?? "")
+        let node = node(provider, id: known ?? "", in: client)
         let lostDefault = known != nil && profile.defaultProvider == known && !node.models.contains { $0.id == profile.defaultModel }
         let id = try profile.save(node, key: key(provider), select: lostDefault ? node.models.first?.id : nil)
         guard id != known else { return }
@@ -76,7 +78,7 @@ final class AgentLinkStore: ObservableObject {
     }
 
     func remove(_ providerID: String, in client: AgentClient) throws {
-        defer { refresh() }
+        defer { refresh(); AgentNodeCatalog.shared.refresh(client.track) }
         if let id = nodeID(for: providerID, in: client) {
             let profile = try AgentProfile(client)
             if let node = profile.nodes.first(where: { $0.id == id }) { try profile.remove(node) }

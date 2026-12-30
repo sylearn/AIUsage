@@ -27,6 +27,9 @@ enum ModelsDevPricingService {
         let id: String?
         let name: String?
         let cost: CostInfo?
+        let context: Int
+        let images: Bool
+        let thinking: Bool
     }
 
     fileprivate struct CostInfo: Sendable {
@@ -142,7 +145,12 @@ enum ModelsDevPricingService {
                         cacheWrite: number($0["cache_write"])
                     )
                 }
-                let info = ModelInfo(id: model["id"] as? String, name: model["name"] as? String, cost: cost)
+                let info = ModelInfo(
+                    id: model["id"] as? String, name: model["name"] as? String, cost: cost,
+                    context: Int(number((model["limit"] as? [String: Any])?["context"]) ?? 0),
+                    images: ((model["modalities"] as? [String: Any])?["input"] as? [String])?.contains("image") == true,
+                    thinking: model["reasoning"] as? Bool ?? false
+                )
                 models[modelKey] = info
 
                 let entry = IndexEntry(providerID: providerID, modelKey: modelKey)
@@ -198,6 +206,24 @@ enum ModelsDevPricingService {
             result[model] = match.pricing
         }
         return result
+    }
+
+    /// 模型的公开参数，按小写的裸模型名返回。官方提供商有就用官方的；只有转售商时各家不一致，取最保守的。
+    nonisolated static func facts(models: [String], in catalog: Catalog) -> [String: ModelFacts.Fact] {
+        var result: [String: ModelFacts.Fact] = [:]
+        for name in Set(models.map { $0.lowercased() }) {
+            let entries = catalog.idIndex[name] ?? []
+            let infos = (canonicalProviderID(for: name).flatMap { id in entries.first { $0.providerID == id } }.map { [$0] } ?? entries)
+                .compactMap { catalog.providers[$0.providerID]?.models[$0.modelKey] }.filter { $0.context > 0 }
+            guard let context = infos.map(\.context).min() else { continue }
+            result[name] = .init(context: context, images: infos.allSatisfy(\.images), thinking: infos.allSatisfy(\.thinking))
+        }
+        return result
+    }
+
+    /// 某个提供商在公开目录里的全部模型。
+    static func models(of providerID: String, in catalog: Catalog) -> [String] {
+        catalog.providers[providerID]?.models.map { $0.value.id ?? $0.key }.sorted() ?? []
     }
 
     private static func preferredProviders(in catalog: Catalog, upstreamBaseURL: String?) -> [String] {
@@ -283,7 +309,7 @@ enum ModelsDevPricingService {
         return Match(model: requestedModel, provider: providerName, pricing: pricing)
     }
 
-    private static func canonicalProviderID(for model: String) -> String? {
+    nonisolated private static func canonicalProviderID(for model: String) -> String? {
         let name = model.lowercased()
         if name.hasPrefix("claude-") { return "anthropic" }
         if name.hasPrefix("gpt-")

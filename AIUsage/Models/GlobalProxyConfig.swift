@@ -12,6 +12,19 @@ enum GlobalProxyTrack: String, Codable, CaseIterable {
     case opencode
     /// Claude Science：免订阅启动 Science（隔离沙箱 + 本地虚拟登录），推理经独立产品网关走共享 Node Runtime。
     case science
+    /// DeepSeek Harness、Pi、OpenClaw、Hermes：节点写在客户端自己的配置里，见 AgentNodeCatalog。
+    case harness
+    case pi
+    case openclaw
+    case hermes
+
+    /// 客户端只看到一个固定的模型名，真实模型在代理里换。
+    var hasSingleClientModel: Bool {
+        switch self {
+        case .codex, .opencode, .harness, .pi, .openclaw, .hermes: true
+        case .claude, .desktop, .science: false
+        }
+    }
 
     /// 持久化文件名（~/.config/aiusage 下）。
     var configFileName: String { "global-proxy-\(rawValue).json" }
@@ -145,6 +158,8 @@ struct GlobalProxyConfig: Codable, Equatable {
     /// OpenCode 轨选定的接口协议（仅 OpenCode 轨使用）。决定 CLI 受管块的 npm 包、后端复用的透传轨道、
     /// 以及可参与切换的节点集合（只能切同接口节点，保证格式兼容）。旧档案缺省为 OpenAI 兼容。
     var openCodeInterface: OpenCodeProtocol?
+    /// 接口是启用时按节点推断的，不是用户选的：停用后重新推断，新加的其他协议的节点才用得上。
+    var isInterfaceInferred: Bool? = nil
     /// 当前激活的参与节点 id；nil 表示未选定。
     var activeNodeId: String?
     /// Code Gateway connection state. The optional field remains for decoding
@@ -207,6 +222,10 @@ struct GlobalProxyConfig: Codable, Equatable {
     static let adoptedSciencePreviewPort = 14414
     static let nativeSciencePreviewPort = 14415
     static let adoptedNativeSciencePreviewPort = 14416
+    static let defaultHarnessPort = 14405
+    static let defaultPiPort = 14406
+    static let defaultOpenClawPort = 14407
+    static let defaultHermesPort = 14408
     /// 默认沙箱工作区 id（稳定；旧 `science-sandbox/home` 迁移到此）。
     nonisolated static let defaultScienceWorkspaceId = "default"
     /// 默认工作区显示名（英文存盘；UI 可本地化展示）。
@@ -287,6 +306,15 @@ struct GlobalProxyConfig: Codable, Equatable {
                 virtualModel: defaultOpenCodeModel, sonnetModel: nil, haikuModel: nil,
                 openCodeInterface: .openAICompatible, activeNodeId: nil
             )
+        case .harness, .pi, .openclaw, .hermes:
+            let port = switch track {
+            case .harness: defaultHarnessPort
+            case .pi: defaultPiPort
+            case .openclaw: defaultOpenClawPort
+            default: defaultHermesPort
+            }
+            // 接口留空：按已有节点的协议决定，见 agentInterface。
+            return GlobalProxyConfig(isEnabled: false, port: port, clientKey: freshClientKey(), virtualModel: defaultClientModel)
         case .science:
             var config = GlobalProxyConfig(
                 isEnabled: false, port: defaultSciencePort, clientKey: freshClientKey(),
@@ -541,7 +569,7 @@ enum GlobalProxyStore {
                 }
             } else if track == .desktop {
                 config.ensureDesktopDefaults()
-            } else if track == .codex || track == .opencode {
+            } else if track.hasSingleClientModel {
                 config.virtualModel = config.virtualModel.nilIfBlank
                     ?? GlobalProxyConfig.defaultClientModel
             }

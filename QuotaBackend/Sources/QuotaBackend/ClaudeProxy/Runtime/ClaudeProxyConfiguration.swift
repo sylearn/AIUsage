@@ -149,6 +149,8 @@ public struct ClaudeProxyConfiguration: Sendable {
     }
 
     public func mapToUpstreamModel(_ requestModel: String) -> String {
+        // 全局代理：客户端只会发固定的入口名，看不出层级，一律换成当前节点选定的模型。
+        if let forcedModel, mode == .openaiConvert { return forcedModel }
         if exposeScienceModelCatalog,
            let resolved = scienceModelProtocol.resolveRequestModel(
                requestModel,
@@ -433,7 +435,8 @@ public struct ClaudeProxyConfiguration: Sendable {
             preferExactCatalogModels: preferExactCatalog,
             catalogRouteStyle: catalogRouteStyle,
             mapDesktopTierRoutes: mapDesktopTierRoutes,
-            catalogSupports1M: catalogSupports1M
+            catalogSupports1M: catalogSupports1M,
+            forcedModel: environment["ANTHROPIC_FORCED_MODEL"]
         )
     }
 }

@@ -127,8 +127,10 @@ final class AgentProfileTests: XCTestCase {
         XCTAssertFalse(text.contains("old.example"), "旧地址会盖过提供商里的地址")
         profile = try AgentProfile(.hermes, environment: environment)
         XCTAssertEqual(profile.defaultProvider, id)
-        XCTAssertEqual(profile.nodes.first?.api, .responses)
-        XCTAssertEqual(profile.nodes.first?.models.map(\.id), ["deepseek-v4-pro", "deepseek/flash:free"], "默认模型在前")
+        XCTAssertEqual(profile.nodes.map(\.id), [AgentNode.inlineID, id], "切走之后，原来直接写在 model 里的接口仍然列着")
+        let node = try XCTUnwrap(profile.nodes.first { $0.id == id })
+        XCTAssertEqual(node.api, .responses)
+        XCTAssertEqual(node.models.map(\.id), ["deepseek-v4-pro", "deepseek/flash:free"], "默认模型在前")
         XCTAssertTrue(profile.isCurrent(draft(id: id, api: .responses, url: "https://gw.example/v1"), key: "k"))
         XCTAssertFalse(profile.isCurrent(draft(id: id, api: .responses, url: "https://gw.example/v1"), key: "new"))
         // 模型列表空了或有重名时也只是「不一致」，不能崩溃。
@@ -137,7 +139,6 @@ final class AgentProfileTests: XCTestCase {
             XCTAssertFalse(profile.isCurrent(broken, key: "k"))
         }
 
-        let node = try XCTUnwrap(profile.nodes.first)
         try profile.remove(node)
         let restored = read(".hermes/config.yaml")
         XCTAssertTrue(restored.contains("base_url: https://old.example/v1"))

@@ -16,20 +16,18 @@ struct HarnessManagementView: View {
     @State private var profile: HarnessProfile?
     @State private var isSignedIn = false
     @State private var accountBalance: APIKeyBalanceTarget?
-    @State private var nodeBalances: [String: APIKeyBalanceTarget] = [:]
     /// 刚打开过充值页，回到 AIUsage 时不用缓存的余额。
     @State private var toppingUp = false
     @State private var confirmingSignIn = false
-    @State private var editing: HarnessNode?
+    @State private var editing: HarnessNodeDraft?
     @State private var deleting: HarnessNode?
-    @State private var expandedID: String?
-    @State private var search = ""
-    @State private var connectivity: [String: ProxyConnectivityTestState] = [:]
     @State private var problem: String?
     @State private var flash: AppFlash?
     @EnvironmentObject private var appState: AppState
     @ObservedObject private var providers = APIProviderStore.shared
     @ObservedObject private var balances = NodeBalanceStore.shared
+    @ObservedObject private var catalog = AgentNodeCatalog.shared
+    @ObservedObject private var manager = GlobalProxyManager.harness
 
     /// 令牌还在，但 DeepSeek 已经不认；Harness 下次打开时会自己清掉它。
     private var signInExpired: Bool {
@@ -38,6 +36,7 @@ struct HarnessManagementView: View {
 
     private var routeStatus: ProxyRouteStatus {
         guard let profile else { return .init(phase: .failed, text: L("Configuration unavailable", "配置不可用")) }
+        if manager.isEnabled { return .global(.harness) }
         guard let model = profile.defaultModel else {
             return .init(phase: .idle, text: L("New sessions use the Harness preset", "新会话使用 Harness 预设"))
         }
@@ -49,13 +48,7 @@ struct HarnessManagementView: View {
         return .init(phase: .live, text: L("New sessions  ›  \(route)", "新会话  ›  \(route)"))
     }
 
-    private var visibleNodes: [HarnessNode] {
-        let nodes = profile?.nodes ?? []
-        guard let query = search.nilIfBlank else { return nodes }
-        return nodes.filter { node in
-            ([node.name, node.baseURL] + node.models).contains { $0.localizedCaseInsensitiveContains(query) }
-        }
-    }
+    private var visibleNodes: [AgentRouteNode] { profile.map(AgentNodeCatalog.harnessNodes) ?? [] }
 
     var body: some View {
         ProxyPageScroll {
@@ -74,15 +67,13 @@ struct HarnessManagementView: View {
                 .menuStyle(.button).menuIndicator(.hidden).buttonStyle(ProxyToolbarButtonStyle()).fixedSize()
                 .help(L("Profile: ", "配置档：") + (profile?.patch.path ?? ""))
                 .accessibilityLabel(L("Profile", "配置档")).accessibilityValue(harnessProfileTitle(name))
+                Button(action: openHarness) { Label(L("Open", "打开"), systemImage: "arrow.up.forward.app") }
+                    .buttonStyle(ProxyToolbarButtonStyle()).help(L("Open DeepSeek Harness", "打开 DeepSeek Harness"))
                 ProxyMoreMenu {
                     Button(L("Reload configuration", "重新读取配置"), systemImage: "arrow.clockwise") { reload() }
-                    if let patch = profile?.patch, FileManager.default.fileExists(atPath: patch.path) {
-                        Button(L("Show in Finder", "在访达中显示"), systemImage: "folder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([patch])
-                        }
-                    }
+                    AgentConfigMenu(files: [profile?.patch].compactMap { $0 })
                 }
-                ProxyNewNodeButton(isDisabled: profile == nil) { editing = HarnessNode() }
+                addMenu.disabled(profile == nil)
             }
             if let problem {
                 ProxyNotice(icon: "exclamationmark.triangle.fill", tint: .orange,
@@ -91,6 +82,9 @@ struct HarnessManagementView: View {
                 }
             }
             if let profile {
+                AgentDriftNotice(track: .harness, isUsingGlobal: profile.usesGlobal, reload: reload)
+                AgentGlobalProxySection(track: .harness, tint: ProxyTint.harness)
+                AgentActivity(track: .harness)
                 accountSection(profile)
                 if profile.nodes.isEmpty {
                     ProxyEmptyState(
@@ -98,33 +92,29 @@ struct HarnessManagementView: View {
                         title: L("Connect your first model", "接入第一个模型"),
                         message: L("Distribute a saved provider in one click, or add an endpoint for Harness only.",
                                    "已有 API 提供商可以一键分发过来，也可以单独为 Harness 添加接口。")
-                    ) {
-                        Button(L("Add Node", "添加节点")) { editing = HarnessNode() }.buttonStyle(ProxyToolbarButtonStyle(isPrimary: true))
-                        Button(L("Open API Providers", "打开 API 提供商")) { appState.selectedSection = .apiProviders }
-                    }
+                    ) { addMenu }
                 } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProxySectionHeader(title: L("Nodes", "节点"), count: profile.nodes.count, search: $search)
-                        if visibleNodes.isEmpty { ProxyNoMatches { search = "" } }
-                        ForEach(visibleNodes) { row($0, in: profile) }
-                        Label(L("Keys stay in Harness's own credential file. Nodes you added inside Harness are not listed.",
-                                "密钥保存在 Harness 自己的凭据文件中；在 Harness 内添加的节点不在此显示。"), systemImage: "lock")
-                            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 4)
-                    }
+                    AgentNodeList(
+                        track: .harness, tint: ProxyTint.harness, nodes: visibleNodes, provider: profile.defaultProvider, model: profile.defaultModel, profile: name, config: profile.patch,
+                        footnote: manager.isEnabled ? L("Switching here applies to open sessions right away.", "在这里切换，已经打开的会话立即生效。")
+                            : L("Keys stay in Harness's own credential file.", "密钥保存在 Harness 自己的凭据文件中。"),
+                        linkedProvider: linkedProvider, edit: edit, duplicate: duplicate, remove: { node in deleting = profile.nodes.first { $0.id == node.id } },
+                        clear: { try profile.clearSelection() }, didChange: didSave, didFail: { problem = $0 }).id(name)
                 }
             }
         }
         .appFlashOverlay(flash)
         .onAppear { reload(); refreshAccountBalance() }
-        .onChange(of: name) { expandedID = nil; reload() }
+        .onChange(of: name) { reload() }
+        .onChange(of: catalog.state(.harness)) { reloadProfile() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // 用户可能刚在 Harness 里改过设置；编辑中不刷新，交给保存时的冲突检查。
             if editing == nil { reload() }
             refreshAccountBalance(force: toppingUp)
             toppingUp = false
         }
-        .sheet(item: $editing) { node in
-            if let profile { editor(node, in: profile) }
+        .sheet(item: $editing) { draft in
+            if let profile { editor(draft, in: profile) }
         }
         .alert(L("Sign in with Harness", "在 Harness 中登录"), isPresented: $confirmingSignIn) {
             Button(L("Open Harness", "打开 Harness")) { openHarness() }
@@ -146,6 +136,10 @@ struct HarnessManagementView: View {
         }
     }
 
+    private var addMenu: some View {
+        AgentAddNodeMenu(target: .harness, isLinked: { HarnessLinkStore.shared.isLinked($0) }, custom: { editing = .init(node: HarnessNode()) }, didChange: didSave, didFail: { problem = $0 })
+    }
+
     // MARK: DeepSeek account
 
     private static var accountTitle: String { L("DeepSeek account", "DeepSeek 账号") }
@@ -153,13 +147,23 @@ struct HarnessManagementView: View {
     @ViewBuilder
     private func accountSection(_ profile: HarnessProfile) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ProxySectionHeader(title: L("Account", "账号"))
+            ProxySectionHeader(title: L("Account", "账号")) {
+                if manager.isEnabled {
+                    Text(L("Turn off the global proxy to use an account", "停用全局代理后可切换到账号")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             if isSignedIn, !signInExpired {
                 accountRow(profile)
             } else {
                 HarnessSignInRow(isDefault: profile.usesAccount, isExpired: signInExpired, signIn: { confirmingSignIn = true }) {
                     apply(L("Default restored to the preset", "已恢复预设")) { try profile.clearSelection() }
                 }
+            }
+            // 用户在 Harness 里启用的 OpenAI、Anthropic 等，模型由 Harness 自带目录提供。
+            if !profile.builtInProviders.isEmpty {
+                AgentAccountsSection(track: .harness, tint: ProxyTint.harness, accounts: profile.builtInProviders.map { AgentAccount(provider: $0, key: "default", kind: .key, label: nil) },
+                                     provider: profile.defaultProvider, model: profile.defaultModel, showsHeader: false, signIn: openHarness,
+                                     select: { try profile.select(provider: $0, model: $1) }, clear: { try profile.clearSelection() }, didChange: didSave, didFail: { problem = $0 }).id(name)
             }
         }
     }
@@ -178,7 +182,8 @@ struct HarnessManagementView: View {
                 models: models,
                 currentModel: current,
                 tint: ProxyTint.harness,
-                isOn: profile.usesAccount,
+                isOn: profile.usesAccount && !manager.isEnabled,
+                isToggleDisabled: manager.isEnabled,
                 toggleHelp: profile.usesAccount ? L("Return new sessions to the Harness preset", "新会话恢复 Harness 预设")
                     : L("Use for new sessions", "用于新会话"),
                 balance: accountBalance
@@ -228,90 +233,44 @@ struct HarnessManagementView: View {
         }
     }
 
-    private func row(_ node: HarnessNode, in profile: HarnessProfile) -> some View {
-        let isDefault = profile.defaultProvider == node.id
-        let source = providers.providers.first { HarnessLinkStore.nodeID(for: $0.id) == node.id }
-        return ProxyNodeRow(
-            content: .init(
-                name: node.name,
-                upstream: node.baseURL,
-                endpoint: proxyHostLabel(node.baseURL),
-                protocolName: node.api.shortName,
-                protocolTint: node.api.tint,
-                badges: source == nil ? [] : [.init(text: L("Linked", "已链接"), tint: .secondary,
-                                                   help: L("Follows the API provider", "内容跟随 API 提供商"))],
-                models: node.models,
-                currentModel: isDefault ? profile.defaultModel : node.models.count == 1 ? node.models.first : nil,
-                tint: ProxyTint.harness,
-                isOn: isDefault,
-                toggleHelp: isDefault ? L("Return new sessions to the Harness preset", "新会话恢复 Harness 预设")
-                    : L("Use for new sessions", "用于新会话"),
-                connectivity: connectivity[node.id],
-                balance: nodeBalances[node.id],
-                isExpanded: expandedID == node.id
-            ),
-            onToggle: {
-                if isDefault {
-                    apply(L("Default restored to the preset", "已恢复预设")) { try profile.clearSelection() }
-                } else if let model = node.models.first {
-                    select(model, node: node, in: profile)
-                }
-            },
-            onSelectModel: { select($0, node: node, in: profile) },
-            onTest: node.api.probeProtocol == nil ? nil : { test(node, in: profile) },
-            onEdit: { edit(node, linkedTo: source) },
-            onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == node.id ? nil : node.id } },
-            menu: {
-                NodeBalanceMenu(target: nodeBalances[node.id])
-                if node.api.probeProtocol != nil {
-                    Button(L("Test connectivity", "测试连通性"), systemImage: "bolt.horizontal.circle") { test(node, in: profile) }
-                }
-                Button(source == nil ? L("Edit…", "编辑…") : L("Edit in API Providers", "在 API 提供商中编辑"),
-                       systemImage: "square.and.pencil") { edit(node, linkedTo: source) }
-                Divider()
-                Button(L("Remove…", "移除…"), systemImage: "trash", role: .destructive) { deleting = node }
-            },
-            detail: {
-                ProxyDetailGrid(rows: [
-                    ("Base URL", node.baseURL), (L("Protocol", "协议"), node.api.title),
-                    (L("Models", "模型"), node.models.joined(separator: ", ")),
-                    (L("Config file", "配置文件"), (profile.patch.path as NSString).abbreviatingWithTildeInPath)
-                ])
-            }
-        )
+    // MARK: Nodes
+
+    private func linkedProvider(_ node: AgentRouteNode) -> String? {
+        if HarnessLinkStore.nodeID(for: CLIProxyGatewayManager.managedProviderID) == node.id { return CLIProxyGatewayManager.managedProviderID }
+        return providers.providers.first { HarnessLinkStore.nodeID(for: $0.id) == node.id }?.id
     }
 
-    private func editor(_ node: HarnessNode, in profile: HarnessProfile) -> some View {
-        let original = profile.nodes.first { $0.id == node.id }
+    private func edit(_ node: AgentRouteNode) {
+        // 链接节点的内容由提供商决定，在这里改会被下次同步覆盖。
+        if let linked = linkedProvider(node) {
+            appState.selectedSection = linked == CLIProxyGatewayManager.managedProviderID ? .subscriptionGateway : .apiProviders
+        } else if let own = profile?.nodes.first(where: { $0.id == node.id }) { editing = .init(node: own) }
+    }
+
+    private func duplicate(_ node: AgentRouteNode) {
+        guard let own = profile?.nodes.first(where: { $0.id == node.id }) else { return }
+        var copy = HarnessNode(name: L("\(own.name) copy", "\(own.name) 副本"), api: own.api, baseURL: own.baseURL, models: own.models)
+        copy.details = own.details
+        editing = .init(node: copy, key: node.key)
+    }
+
+    private func editor(_ draft: HarnessNodeDraft, in profile: HarnessProfile) -> some View {
+        let original = profile.nodes.first { $0.id == draft.node.id }, source = original ?? draft.node
         return NodeEditorSheet(
             icon: "dsh-desktop", badge: harnessProfileTitle(profile.name), apis: HarnessNode.API.allCases,
             original: original.map { .init(name: $0.name, api: $0.api, baseURL: $0.baseURL, models: $0.models) },
-            currentModel: profile.defaultProvider == node.id ? profile.defaultModel ?? "" : nil,
+            template: original == nil && !source.baseURL.isEmpty ? .init(name: source.name, api: source.api, baseURL: source.baseURL, models: source.models) : nil,
+            templateKey: draft.key, savedKey: original.flatMap { profile.key(for: $0) },
+            currentModel: profile.defaultProvider == source.id ? profile.defaultModel ?? "" : nil, choosesDefault: !manager.isEnabled,
             keyNote: L("Key stored in Harness credentials", "密钥存入 Harness 凭据文件"), describe: harnessMessage
-        ) { draft, key, model in
-            var node = node
-            node.name = draft.name; node.api = draft.api; node.baseURL = draft.baseURL; node.models = draft.models
+        ) { result, key, model, _ in
+            var node = source
+            node.name = result.name; node.api = result.api; node.baseURL = result.baseURL; node.models = result.models
+            node.details = Dictionary(result.models.map { ($0, ModelFacts.shared.filled(source.details[$0] ?? .init(id: $0), api: result.api, baseURL: result.baseURL)) }, uniquingKeysWith: { first, _ in first })
             try profile.save(node, key: key, select: model)
             didSave(L("Node saved", "节点已保存"))
+            Task { await AgentRouter.nodeDidChange(node.id, in: .harness) }
         }
-    }
-
-    private func edit(_ node: HarnessNode, linkedTo source: APIProvider?) {
-        // 链接节点的内容由提供商决定，在这里改会被下次同步覆盖。
-        if source == nil { editing = node } else { appState.selectedSection = .apiProviders }
-    }
-
-    private func select(_ model: String, node: HarnessNode, in profile: HarnessProfile) {
-        apply(L("New sessions use \(model)", "新会话将使用 \(model)")) { try profile.save(node, key: nil, select: model) }
-    }
-
-    private func test(_ node: HarnessNode, in profile: HarnessProfile) {
-        guard let protocolType = node.api.probeProtocol, connectivity[node.id]?.isTesting != true else { return }
-        connectivity[node.id, default: .init()].isTesting = true
-        let model = profile.defaultProvider == node.id ? profile.defaultModel ?? "" : node.models.first ?? ""
-        let probe = OpenCodeNode(id: node.id, name: node.name, baseURL: node.baseURL, apiKey: profile.key(for: node) ?? "",
-                                 protocolType: protocolType, modelEntries: node.models.map { .init(id: $0) }, defaultModel: model)
-        Task { connectivity[node.id] = await OpenCodeConnectivityTester.test(node: probe) }
     }
 
     private func apply(_ message: String, _ action: () throws -> Void) {
@@ -321,27 +280,35 @@ struct HarnessManagementView: View {
     private func didSave(_ message: String) {
         reload()
         HarnessLinkStore.shared.refresh()
-        if problem == nil { AppFlashPresenter.present(.success(message), into: $flash) }
+        if problem == nil, !message.isEmpty { AppFlashPresenter.present(.success(message), into: $flash) }
     }
 
     private func reload() {
+        catalog.refresh(.harness)
+        reloadProfile()
+    }
+
+    private func reloadProfile() {
         profiles = ["web", "desktop"] + HarnessProfile.installedNames().filter { !["web", "desktop"].contains($0) }
         do {
             let loaded = try HarnessProfile(name: name)
             profile = loaded
             isSignedIn = loaded.isSignedIn()
             accountBalance = loaded.accountBalance()
-            nodeBalances = loaded.nodes.reduce(into: [:]) { targets, node in
-                targets[node.id] = loaded.key(for: node).flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) }
-            }
             problem = nil
         } catch {
             profile = nil
             accountBalance = nil
-            nodeBalances = [:]
             problem = harnessMessage(error)
         }
     }
+}
+
+/// 编辑器打开时的内容。复制节点时带着原来的密钥。
+private struct HarnessNodeDraft: Identifiable {
+    let id = UUID()
+    let node: HarnessNode
+    var key: String?
 }
 
 /// 还没登录 DeepSeek 账号、或登录已失效时的入口。默认来源已经是账号却没登录时，新会话会报错，直接在这里说明。

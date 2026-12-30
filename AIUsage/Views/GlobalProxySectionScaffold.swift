@@ -527,6 +527,7 @@ struct GlobalProxyChipMenu: View {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .heavy))
                     .rotationEffect(.degrees(isOpen ? 180 : 0))
@@ -535,6 +536,7 @@ struct GlobalProxyChipMenu: View {
         }
         .buttonStyle(GlobalProxyChipButtonStyle(brand: brand, isDisabled: isDisabled))
         .disabled(isDisabled)
+        .help(title)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             panel
         }
@@ -554,7 +556,13 @@ struct GlobalProxyChipMenu: View {
             }
             options
         }
-        .frame(width: 280)
+        .frame(width: panelWidth)
+    }
+
+    /// 名字长的时候放宽，尽量不截断。
+    private var panelWidth: CGFloat {
+        let longest = items.lazy.map { ($0.name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width }.max() ?? 0
+        return min(480, max(280, longest + 70))
     }
 
     private var options: some View {
@@ -656,7 +664,7 @@ private struct GlobalProxyPickerRow: View {
                     .font(.system(size: 12, weight: isActive ? .semibold : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .truncationMode(.tail)
+                    .truncationMode(.middle)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
@@ -677,6 +685,7 @@ private struct GlobalProxyPickerRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
+        .help(name)
     }
 }
 
@@ -717,6 +726,8 @@ struct GlobalProxySummaryChip: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .help(value)
             if let systemImage {
                 Image(systemName: systemImage).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
@@ -745,6 +756,37 @@ struct GlobalProxyField<Content: View>: View {
             content()
         }
         .frame(maxWidth: fillWidth ? .infinity : nil, alignment: .leading)
+    }
+}
+
+/// 客户端模型名。长度不限：输入框先随内容变宽，一行放不下就换行，始终看得到完整的名字。
+struct GlobalProxyClientModelField: View {
+    let client: String
+    let name: String
+    let save: (String) -> Void
+    /// 保存时会去掉首尾空格；直接绑定的话，打到一半的空格会被吃掉、光标会跳。
+    @State private var draft: String
+
+    init(client: String, name: String, save: @escaping (String) -> Void) {
+        self.client = client; self.name = name; self.save = save
+        _draft = State(initialValue: name)
+    }
+
+    private var idealWidth: CGFloat {
+        max(180, (draft as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width + 28)
+    }
+
+    var body: some View {
+        TextField(GlobalProxyConfig.defaultClientModel, text: $draft, axis: .vertical)
+            .textFieldStyle(.roundedBorder).lineLimit(1...6).frame(minWidth: 180, maxWidth: idealWidth)
+            .help(L("The only model name shown in \(client). Any length works.", "\(client) 里显示的唯一模型名称，长度不限。"))
+            .onChange(of: draft) {
+                // 粘贴进来的换行不属于名字。
+                let line = draft.filter { !$0.isNewline }
+                if line != draft { draft = line } else { save(line) }
+            }
+            .onChange(of: name) { if name != draft.trimmingCharacters(in: .whitespacesAndNewlines) { draft = name } }
+            .layoutPriority(1)
     }
 }
 

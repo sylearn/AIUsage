@@ -1,57 +1,165 @@
 import AgentTools
+import QuotaBackend
 import SwiftUI
 
-/// 菜单栏里 Pi、OpenClaw、Hermes 的面板：换新会话用的节点和模型。
+/// 菜单栏里 Harness、Pi、OpenClaw、Hermes 的面板：全局代理开关、账号、节点和模型，与 Codex、OpenCode 同一种样子。
 struct MenuBarAgentPanel: View {
-    let client: AgentClient
-    @State private var profile: AgentProfile?
-    @State private var problem: String?
+    let track: GlobalProxyTrack
+    let icon: String
+    let tint: Color
+    let close: () -> Void
+    let report: (String) -> Void
+    @ObservedObject private var manager: GlobalProxyManager
+    @ObservedObject private var catalog = AgentNodeCatalog.shared
+    @ObservedObject private var lists = ClientModelLists.shared
+    @ObservedObject private var balances = NodeBalanceStore.shared
+    @State private var accounts: [AgentAccount] = []
+    /// Harness 自带的 DeepSeek 账号。
+    @State private var deepSeek: (isSignedIn: Bool, balance: APIKeyBalanceTarget?)?
+
+    init(track: GlobalProxyTrack, icon: String, tint: Color, close: @escaping () -> Void, report: @escaping (String) -> Void) {
+        self.track = track; self.icon = icon; self.tint = tint; self.close = close; self.report = report
+        _manager = ObservedObject(wrappedValue: .agent(track))
+    }
+
+    private var state: AgentRouteState { catalog.state(track) }
+    private var title: String { track == .harness ? "DeepSeek Harness" : track.agentTitle }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MenuBarPanelTitle(icon: client.icon, title: client.displayName, note: L("Applies to new sessions", "新会话生效"))
-            if let problem {
-                Text(problem).font(AppFont.note).foregroundStyle(AppSignal.short).padding(.horizontal, 16).padding(.bottom, 8)
+        let current = catalog.node(state.provider, in: track), routable = manager.availableNodes()
+        MenuBarTrackPanel(
+            title: title, brandAsset: icon, accent: tint, manager: manager, canEnableGlobal: !routable.isEmpty, sections: manager.isEnabled ? [hotSwap(routable)] : direct,
+            onDeactivateActiveNode: !manager.isEnabled && current?.isManaged == true ? { perform(clear) } : nil,
+            onEnableGlobal: { enable(routable) }, onDisableGlobal: { run { await manager.disable() } }, modelPicker: picker(current))
+            .onAppear(perform: load)
+            .task(id: accounts.map(\.id)) { await lists.load(track, providers: Set(accounts.map(\.provider))) }
+    }
+
+    // MARK: Rows
+
+    private func hotSwap(_ nodes: [GlobalProxyNodeRef]) -> MenuBarTrackPanelSection {
+        .init(id: "hotswap", title: L("Active node · hot-swap", "激活节点 · 热切换"), rows: nodes.map { node in
+            .init(id: node.id, name: node.name, subtitle: manager.routedModel(for: node.id), isActive: manager.activeNodeId == node.id) {
+                run { await manager.switchActiveNode(to: node.id) }
+                close()
             }
-            if let profile {
-                FittingScrollView(maxHeight: 300) {
-                    VStack(spacing: 1) {
-                        // 用的是客户端自带的提供商时，把它列在最前，说明现在用谁。
-                        if !profile.nodes.contains(where: { $0.id == profile.defaultProvider }) {
-                            row("own", profile.defaultProvider ?? L("Chosen by \(client.displayName)", "由 \(client.displayName) 选择"), subtitle: profile.defaultModel, isActive: true) {}
-                        }
-                        ForEach(profile.nodes) { node in
-                            row(node.id, node.name, subtitle: profile.defaultProvider == node.id ? profile.defaultModel : node.models.first?.id,
-                                isActive: profile.defaultProvider == node.id) {
-                                guard profile.defaultProvider != node.id, let model = node.models.first?.id else { return }
-                                try profile.select(node, model: model)
-                            }
-                        }
-                        if let current = profile.nodes.first(where: { $0.id == profile.defaultProvider }), current.isManaged {
-                            row("previous", L("Previous model", "之前的模型"), subtitle: L("Not managed by AIUsage", "不由 AIUsage 接管"), isActive: false) { try profile.clearSelection() }
-                        }
-                    }
-                    .padding(.horizontal, 6).padding(.bottom, 8)
-                }
-                if let node = profile.nodes.first(where: { $0.id == profile.defaultProvider }), let current = profile.defaultModel, node.models.count > 1 {
-                    MenuBarModelSection(picker: .init(nodeName: "", models: node.models.map(\.id), current: current) { _, model in
-                        change { try profile.select(node, model: model) }
-                    }, isBusy: false)
-                }
+        })
+    }
+
+    private var direct: [MenuBarTrackPanelSection] {
+        var sections: [MenuBarTrackPanelSection] = []
+        var signedIn: [MenuBarTrackPanelRow] = []
+        if let deepSeek {
+            signedIn.append(.init(id: "deepseek-account", name: L("DeepSeek account", "DeepSeek 账号"), subtitle: balance(deepSeek), isActive: state.provider == HarnessAccount.provider,
+                                  isDisabled: !deepSeek.isSignedIn && state.provider != HarnessAccount.provider) { choose(HarnessAccount.provider, HarnessAccount.models[0]) })
+        }
+        // 同一提供商的几份登录在主窗口里换先后，这里只列先用的那份。
+        for account in accounts where account.isPreferred {
+            let model = preferredModel(account.provider)
+            signedIn.append(.init(id: account.id, name: AgentProviderName.title(account.provider), subtitle: [account.label, model].compactMap { $0 }.joined(separator: " · ").nilIfBlank,
+                                  isActive: state.provider == account.provider, isDisabled: model == nil || account.isBroken) { if let model { choose(account.provider, model) } })
+        }
+        // 正在用的来源不在上面任何一处（比如靠环境变量登录的），也要说明现在用谁。
+        if let provider = state.provider, catalog.node(provider, in: track) == nil, !signedIn.contains(where: \.isActive), !state.usesGlobal {
+            signedIn.append(.init(id: "own", name: AgentProviderName.title(provider), subtitle: state.model, isActive: true) {})
+        }
+        if state.provider == nil {
+            signedIn.append(.init(id: "own", name: track == .harness ? L("Harness preset", "Harness 预设") : L("Chosen by \(title)", "由 \(title) 选择"),
+                                  subtitle: L("Not managed by AIUsage", "不由 AIUsage 接管"), isActive: true) {})
+        }
+        if !signedIn.isEmpty { sections.append(.init(id: "accounts", title: L("Accounts", "账号"), rows: signedIn)) }
+        sections.append(.init(id: "nodes", title: L("API Nodes", "API 节点"), rows: catalog.nodes(track).map { node in
+            .init(id: node.id, name: node.name, subtitle: state.provider == node.id ? state.model : AgentRouter.preferredModel(of: node, in: track), isActive: state.provider == node.id) {
+                close()
+                Task { do { try await AgentRouter.use(node, in: track) } catch { report(error.localizedDescription) } }
+            }
+        }))
+        return sections
+    }
+
+    private func balance(_ account: (isSignedIn: Bool, balance: APIKeyBalanceTarget?)) -> String {
+        guard account.isSignedIn else { return L("Not signed in", "还没有登录") }
+        let amounts = account.balance.flatMap { balances.results[$0.cacheKey]?.amounts } ?? []
+        return amounts.isEmpty ? L("Billed to your balance", "从账户余额扣费") : amounts.map(NodeBalancePresentation.text).joined(separator: " · ")
+    }
+
+    // MARK: Models
+
+    private func models(_ provider: String) -> [String] { provider == HarnessAccount.provider ? HarnessAccount.models : lists.models(track, provider) }
+
+    private func preferredModel(_ provider: String) -> String? {
+        if state.provider == provider { return state.model }
+        let known = models(provider), chosen = manager.config.routedModelOverride(for: provider)
+        return known.contains { $0 == chosen } ? chosen : known.first
+    }
+
+    private func picker(_ current: AgentRouteNode?) -> MenuBarModelPicker? {
+        if manager.isEnabled {
+            guard let id = manager.activeNodeId, let node = manager.node(for: id) else { return nil }
+            let models = manager.availableModels(for: id)
+            guard models.count > 1 else { return nil }
+            return .init(nodeName: node.name, models: models, current: manager.routedModel(for: id), note: L("Hot-swapped · running sessions keep working", "热切换 · 运行中的会话不受影响")) { _, model in
+                run { await manager.switchRoutedModel(to: model, for: id) }
             }
         }
-        .onAppear(perform: load)
+        guard let provider = state.provider else { return nil }
+        let known = current?.models.map(\.id) ?? models(provider), all = known + [state.model].compactMap { $0 }.filter { !known.contains($0) }
+        guard all.count > 1 else { return nil }
+        return .init(nodeName: "", models: all, current: state.model, note: L("Applies to new sessions", "新会话生效")) { _, model in
+            if let current { Task { do { try await AgentRouter.use(current, model: model, in: track) } catch { report(error.localizedDescription) } } } else { choose(provider, model, closes: false) }
+        }
     }
 
-    private func row(_ id: String, _ name: String, subtitle: String?, isActive: Bool, action: @escaping () throws -> Void) -> some View {
-        MenuBarPanelRow(row: .init(id: id, name: name, subtitle: subtitle, isActive: isActive) { change(action) })
+    // MARK: Actions
+
+    private func choose(_ provider: String, _ model: String, closes: Bool = true) {
+        guard state.provider != provider || state.model != model else { return }
+        if closes { close() }
+        manager.rememberModel(model, for: provider)
+        perform {
+            if let client = track.agentClient { try AgentProfile(client).select(provider: provider, model: model) } else {
+                let profile = try HarnessProfile(name: HarnessLinkStore.primaryProfile)
+                if provider == HarnessAccount.provider { try profile.selectAccount(model: model) } else { try profile.select(provider: provider, model: model) }
+            }
+        }
     }
 
-    private func change(_ action: () throws -> Void) {
-        do { try action(); load() } catch { problem = agentMessage(error, client) }
+    private func clear() throws {
+        if let client = track.agentClient { try AgentProfile(client).clearSelection() } else { try HarnessProfile(name: HarnessLinkStore.primaryProfile).clearSelection() }
+    }
+
+    private func perform(_ action: () throws -> Void) {
+        do { try action() } catch { report(track.agentClient.map { agentMessage(error, $0) } ?? harnessMessage(error)) }
+        catalog.refresh(track)
+    }
+
+    private func enable(_ nodes: [GlobalProxyNodeRef]) {
+        let wanted = [state.provider, manager.activeNodeId].compactMap { $0 }.first { id in nodes.contains { $0.id == id } } ?? nodes.first?.id
+        guard let wanted else { return }
+        run {
+            // 启用前正在用的模型不变。
+            if state.provider == wanted, let model = state.model { _ = await manager.switchRoutedModel(to: model, for: wanted) }
+            await manager.enable(activeNodeId: wanted)
+        }
+    }
+
+    private func run(_ action: @escaping () async -> Void) {
+        manager.operationError = nil
+        Task {
+            await action()
+            if let reason = manager.operationError { report(reason) }
+        }
     }
 
     private func load() {
-        do { profile = try AgentProfile(client); problem = nil } catch { problem = agentMessage(error, client) }
+        catalog.refresh(track)
+        if let client = track.agentClient {
+            accounts = (try? AgentProfile(client))?.accounts() ?? []
+        } else if let profile = try? HarnessProfile(name: HarnessLinkStore.primaryProfile) {
+            let target = profile.accountBalance()
+            deepSeek = profile.isSignedIn() || profile.usesAccount ? (profile.isSignedIn(), target) : nil
+            accounts = profile.builtInProviders.map { AgentAccount(provider: $0, key: "default", kind: .key, label: nil) }
+            if let target { Task { await balances.refresh(target) } }
+        }
     }
 }

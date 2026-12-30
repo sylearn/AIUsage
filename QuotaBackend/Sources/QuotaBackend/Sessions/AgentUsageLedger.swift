@@ -41,10 +41,12 @@ public final class AgentUsageLedger: @unchecked Sendable {
         var sessions: [String: Session] = [:]
         /// Hermes：每个库已经读到的消息编号。
         var messages: [String: Int64] = [:]
+        /// Hermes：全局代理用过的入口地址。改了端口之后，旧会话仍要认得出来。
+        var globalAddresses: Set<String>?
     }
 
     public let tool: SessionTool
-    private let homeDirectory: String
+    let homeDirectory: String
     private let environment: SessionEnvironment
     private let timeZone: TimeZone?
     private let lock = NSLock()
@@ -159,6 +161,10 @@ public final class AgentUsageLedger: @unchecked Sendable {
     private func readHermes(_ archive: inout Archive, _ clock: CallAnalyticsClock) -> (Bool, Bool) {
         let stores = HermesSessionSource.stores(environment)
         var changed = false
+        if let address = AgentGlobalRoute.address(of: .hermes, homeDirectory: homeDirectory), archive.globalAddresses?.contains(address) != true {
+            archive.globalAddresses = (archive.globalAddresses ?? []).union([address])
+            changed = true
+        }
         for store in stores {
             let key = SessionSQLite.fingerprint(store.database)
             guard keys[store.database] != key, let db = SessionSQLite(path: store.database), db.tableExists("sessions"), db.tableExists("messages") else { continue }
@@ -193,7 +199,7 @@ public final class AgentUsageLedger: @unchecked Sendable {
                     touched[message.session] = item
                 }
             }
-            for (id, routes) in Self.hermesTotals(db) {
+            for (id, routes) in Self.hermesTotals(db, globalAddresses: archive.globalAddresses ?? []) {
                 var item = session(id)
                 guard item.apply(routes, replies: replies[id] ?? [:], clock: clock) else { continue }
                 touched[id] = item
@@ -209,7 +215,7 @@ public final class AgentUsageLedger: @unchecked Sendable {
     fileprivate struct HermesTotal { let route: Route, tokens: Tokens, lastSeen: Double }
 
     /// 每个会话按模型的累计用量。旧版本没有明细表时退回会话上的合计。
-    private static func hermesTotals(_ db: SessionSQLite) -> [String: [HermesTotal]] {
+    private static func hermesTotals(_ db: SessionSQLite, globalAddresses: Set<String>) -> [String: [HermesTotal]] {
         let detailed = db.tableExists("session_model_usage"), table = detailed ? "session_model_usage" : "sessions"
         let columns = db.columns(of: table)
         let wanted = ["id", "session_id", "model", "billing_provider", "billing_base_url", "input_tokens", "output_tokens", "cache_read_tokens",
@@ -225,7 +231,8 @@ public final class AgentUsageLedger: @unchecked Sendable {
             guard tokens.total > 0 else { return }
             // 自定义接口统一记成 custom，用地址才分得清是哪一家。
             let name = row.string("billing_provider") ?? "", address = row.string("billing_base_url") ?? ""
-            let provider = ["", "custom"].contains(name) && !address.isEmpty ? address : name
+            let isGlobal = globalAddresses.contains { address.contains("://\($0)") }
+            let provider = isGlobal ? AgentGlobalRoute.provider : ["", "custom"].contains(name) && !address.isEmpty ? address : name
             result[id, default: []].append(.init(route: Route(provider: provider, model: model, isPriced: cost == nil ? nil : true), tokens: tokens,
                                                  lastSeen: row.double("last_seen") ?? row.double("ended_at") ?? row.double("started_at") ?? 0))
         }

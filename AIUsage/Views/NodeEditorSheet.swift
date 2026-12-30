@@ -50,6 +50,8 @@ private struct EditorPanel<Content: View>: View {
 struct NodeEditorSheet: View {
     struct Draft: Equatable {
         var name = "", api = HarnessNode.API.chat, baseURL = "", models: [String] = []
+        /// 从上游获取模型时顺带查到的公开价格（美元 / 百万 token）。
+        var prices: [String: AgentNode.Model.Price] = [:]
 
         /// Anthropic SDK 会自己拼 `/v1/messages`，地址只能留到根路径；比较地址有没有变时也按它。
         var endpoint: String { HarnessNode(api: api, baseURL: baseURL).endpoint }
@@ -59,14 +61,24 @@ struct NodeEditorSheet: View {
     var badge: String?
     let apis: [HarnessNode.API]
     let original: Draft?
+    /// 复制节点时预先填好的内容和密钥。
+    let templateKey: String?
+    /// 已保存的密钥，只用来获取模型列表。
+    let savedKey: String?
+    /// 全局代理开着时，新会话用谁不在这里决定。
+    let choosesDefault: Bool
     /// 新会话正在用这个节点时的模型；没在用为 nil。
     let currentModel: String?
     let keyNote: String
     let describe: (Error) -> String
-    /// 内容、新密钥（nil 为沿用）、要设为默认的模型（nil 为不改）。
-    let save: (Draft, String?, String?) throws -> Void
+    /// 内容、新密钥（nil 为沿用）、要设为默认的模型（nil 为不改）、能不能调思考程度（nil 为不改）。
+    let save: (Draft, String?, String?, Bool?) throws -> Void
     @State private var node: Draft
-    @State private var key = ""
+    @State private var key: String
+    @State private var thinking: Bool?
+    /// 用户自己动过开关后，不再跟着协议和模型变。
+    @State private var choseThinking = false
+    @StateObject private var fetched = ModelFetchState()
     @State private var filledAddress: String?
     @State private var catalog: String
     @State private var selection: String
@@ -75,12 +87,19 @@ struct NodeEditorSheet: View {
     @ObservedObject private var providers = APIProviderStore.shared
     @ObservedObject private var gateway = CLIProxyGatewayManager.shared
 
-    init(icon: String, badge: String? = nil, apis: [HarnessNode.API], original: Draft?, currentModel: String?, keyNote: String,
-         describe: @escaping (Error) -> String, save: @escaping (Draft, String?, String?) throws -> Void) {
+    /// thinking 为 nil 时不显示「思考」开关：Hermes 与 Harness 自己处理。
+    init(icon: String, badge: String? = nil, apis: [HarnessNode.API], original: Draft?, template: Draft? = nil, templateKey: String? = nil, savedKey: String? = nil,
+         currentModel: String?, choosesDefault: Bool = true, thinking: Bool? = nil, keyNote: String,
+         describe: @escaping (Error) -> String, save: @escaping (Draft, String?, String?, Bool?) throws -> Void) {
         self.icon = icon; self.badge = badge; self.apis = apis; self.original = original; self.currentModel = currentModel
+        self.templateKey = templateKey; self.savedKey = savedKey; self.choosesDefault = choosesDefault
         self.keyNote = keyNote; self.describe = describe; self.save = save
-        let draft = original ?? Draft()
+        let draft = original ?? template ?? Draft()
         _node = State(initialValue: draft)
+        _key = State(initialValue: original == nil ? templateKey ?? "" : "")
+        _thinking = State(initialValue: thinking)
+        _choseThinking = State(initialValue: original != nil)
+        _filledAddress = State(initialValue: original == nil && templateKey != nil ? draft.baseURL : nil)
         _catalog = State(initialValue: draft.models.joined(separator: "\n"))
         _selection = State(initialValue: currentModel ?? "")
     }
@@ -157,8 +176,16 @@ struct NodeEditorSheet: View {
                         Label(L("Models", "模型 ID"), systemImage: "cube").fontWeight(.medium)
                         GatewayQuietBadge(text: String(models.count), tint: node.api.tint)
                         Spacer()
-                        Text(L("One per line or comma-separated", "每行一个，也可用逗号分隔"))
-                            .font(.caption).foregroundStyle(.secondary)
+                        if node.api == .gemini {
+                            Text(L("One per line or comma-separated", "每行一个，也可用逗号分隔")).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            ModelFetchControls(state: fetched, baseURL: listAddress, apiKey: key.nilIfBlank ?? (needsKey ? "" : savedKey ?? ""),
+                                               style: node.api == .messages ? .anthropic : .openAICompatible, requiresAPIKey: false)
+                        }
+                    }
+                    if !fetched.availableModels.isEmpty {
+                        FetchedModelAppendList(state: fetched, existingModels: Set(models), onAppend: { append([$0]) }, onAppendAll: append,
+                                               priceLookup: { fetched.publicPrice(for: $0) })
                     }
                     TextEditor(text: $catalog)
                         .font(.body.monospaced())
@@ -168,7 +195,18 @@ struct NodeEditorSheet: View {
                         .background(.background, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary).allowsHitTesting(false))
                         .accessibilityLabel(L("Model IDs", "模型 ID"))
-                    HStack {
+                        .help(L("One per line or comma-separated", "每行一个，也可用逗号分隔"))
+                    if thinking != nil {
+                        Toggle(isOn: Binding(get: { thinking == true }, set: { thinking = $0; choseThinking = true })) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(L("Adjustable thinking", "可调思考程度"))
+                                Text(L("Turn off if the endpoint rejects thinking settings", "接口不接受思考参数时请关闭")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .toggleStyle(.switch).controlSize(.small)
+                    }
+                    if choosesDefault { HStack {
                         Text(L("New sessions", "新会话默认模型"))
                         Spacer()
                         Picker(L("New sessions", "新会话默认模型"), selection: $selection) {
@@ -180,9 +218,10 @@ struct NodeEditorSheet: View {
                         .labelsHidden()
                         .frame(maxWidth: 280, alignment: .trailing)
                         .disabled(models.isEmpty)
-                    }
+                    } }
                 }
             }
+            .task(id: "\(node.api.rawValue) \(catalog)") { await suggestThinking() }
             .onChange(of: catalog) {
                 if !models.contains(selection) {
                     selection = currentModel == nil ? "" : models.first ?? ""
@@ -198,8 +237,12 @@ struct NodeEditorSheet: View {
                     node.models = models
                     node.name = node.name.trimmingCharacters(in: .whitespacesAndNewlines)
                     node.baseURL = node.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                    node.prices = models.reduce(into: [:]) { prices, model in
+                        guard let price = fetched.publicPrice(for: model) else { return }
+                        prices[model] = .init(input: price.inputPerMillionUSD, output: price.outputPerMillionUSD, cacheRead: price.cacheReadPerMillionUSD, cacheWrite: price.cacheCreatePerMillionUSD)
+                    }
                     do {
-                        try save(node, key.nilIfBlank, selection.nilIfBlank)
+                        try save(node, key.nilIfBlank, choosesDefault ? selection.nilIfBlank : nil, thinking)
                         dismiss()
                     } catch { problem = describe(error) }
                 }
@@ -210,6 +253,29 @@ struct NodeEditorSheet: View {
         }
         .padding(22)
         .frame(width: 520)
+    }
+
+    /// Anthropic 的地址只到根路径，模型列表在 /v1/models。
+    private var listAddress: String {
+        node.api == .messages && !node.endpoint.isEmpty ? node.endpoint + "/v1" : node.baseURL
+    }
+
+    private func append(_ names: [String]) {
+        let added = names.filter { !models.contains($0) }
+        guard !added.isEmpty else { return }
+        catalog = (models + added).joined(separator: "\n")
+    }
+
+    /// 新节点按协议和模型给出合适的默认值；用户动过之后不再改。同时把模型的公开参数查好，保存时要用。
+    private func suggestThinking() async {
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled else { return }
+        let names = models
+        await ModelFacts.shared.prepare(names)
+        guard !Task.isCancelled, thinking != nil, !choseThinking else { return }
+        thinking = names.contains { name in
+            ModelFacts.shared.filled(.init(id: name), api: node.api, baseURL: node.baseURL, client: icon == AgentClient.pi.icon ? .pi : .openClaw).thinking == true
+        }
     }
 
     private func fill(_ source: APIProvider) {

@@ -40,51 +40,48 @@ extension AgentClient {
 struct AgentManagementView: View {
     let client: AgentClient
     @State private var profile: AgentProfile?
-    @State private var balances: [String: APIKeyBalanceTarget] = [:]
-    @State private var editing: AgentNode?
-    @State private var deleting: AgentNode?
-    @State private var expandedID: String?
-    @State private var search = ""
-    @State private var connectivity: [String: ProxyConnectivityTestState] = [:]
+    @State private var accounts: [AgentAccount] = []
+    @State private var editing: AgentNodeDraft?
+    @State private var deleting: AgentRouteNode?
     @State private var problem: String?
     @State private var flash: AppFlash?
     @EnvironmentObject private var appState: AppState
-    @ObservedObject private var providers = APIProviderStore.shared
     @ObservedObject private var links = AgentLinkStore.shared
     @ObservedObject private var presence = AgentPresence.shared
+    @ObservedObject private var catalog = AgentNodeCatalog.shared
+    @ObservedObject private var manager: GlobalProxyManager
+
+    init(client: AgentClient) {
+        self.client = client
+        _manager = ObservedObject(wrappedValue: .agent(client.track))
+    }
 
     private var isInstalled: Bool { presence.installed.contains(client) }
+    private var track: GlobalProxyTrack { client.track }
 
     private var status: ProxyRouteStatus {
         guard isInstalled else { return .init(phase: .idle, text: L("Not set up on this Mac", "这台 Mac 上还没有")) }
         guard let profile else { return .init(phase: .failed, text: L("Configuration unavailable", "配置不可用")) }
+        if manager.isEnabled { return .global(track) }
         guard let route = AgentRoute(profile).line else { return .init(phase: .idle, text: L("\(client.displayName) picks the model", "由 \(client.displayName) 自己选择模型")) }
         return .init(phase: .live, text: L("New sessions  ›  \(route)", "新会话  ›  \(route)"))
-    }
-
-    private var visibleNodes: [AgentNode] {
-        let nodes = profile?.nodes ?? []
-        guard let query = search.nilIfBlank else { return nodes }
-        return nodes.filter { node in ([node.name, node.baseURL] + node.models.map(\.id)).contains { $0.localizedCaseInsensitiveContains(query) } }
     }
 
     var body: some View {
         ProxyPageScroll {
             ProxyPageHeader(icon: client.icon, title: client.displayName, status: status) {
                 if isInstalled {
-                    Button { openInTerminal() } label: { Label(L("Open", "打开"), systemImage: "terminal") }
+                    Button { open(.start(client.sessionTool)) } label: { Label(L("Open", "打开"), systemImage: "terminal") }
                         .buttonStyle(ProxyToolbarButtonStyle())
                         .help(L("Start \(client.displayName) in \(SessionCenterStore.shared.terminal.displayName)", "在 \(SessionCenterStore.shared.terminal.displayName) 中启动 \(client.displayName)"))
                 }
                 ProxyMoreMenu {
                     Button(L("Reload configuration", "重新读取配置"), systemImage: "arrow.clockwise") { reload() }
-                    if let config = profile?.config, FileManager.default.fileExists(atPath: config.path) {
-                        Button(L("Show in Finder", "在访达中显示"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([config]) }
-                    }
+                    AgentConfigMenu(files: profile.map { $0.config == $0.settings ? [$0.config] : [$0.config, $0.settings] } ?? [])
                     Divider()
                     Button(L("\(client.displayName) documentation", "\(client.displayName) 文档"), systemImage: "book") { NSWorkspace.shared.open(client.website) }
                 }
-                if isInstalled { ProxyNewNodeButton(isDisabled: profile == nil) { editing = AgentNode() } }
+                if isInstalled { addMenu.disabled(profile == nil) }
             }
             if let problem {
                 ProxyNotice(icon: "exclamationmark.triangle.fill", tint: .orange,
@@ -99,18 +96,28 @@ struct AgentManagementView: View {
                     Button(L("How to Install", "安装方法")) { NSWorkspace.shared.open(client.website) }.buttonStyle(ProxyToolbarButtonStyle(isPrimary: true))
                 }
             } else {
-                AgentActivity(client: client)
-                if let profile { nodes(profile) }
+                if let profile {
+                    AgentDriftNotice(track: track, isUsingGlobal: profile.usesGlobal, reload: reload).id(client)
+                    if !profile.agentsWithOwnModel.isEmpty { ownModels(profile.agentsWithOwnModel) }
+                }
+                AgentGlobalProxySection(track: track, tint: client.tint).id(client)
+                AgentActivity(track: track)
+                if let profile {
+                    AgentAccountsSection(track: track, tint: client.tint, accounts: accounts, provider: profile.defaultProvider, model: profile.defaultModel, signIn: signIn,
+                                         select: { try profile.select(provider: $0, model: $1) }, clear: { try profile.clearSelection() }, didChange: didChange, didFail: { problem = $0 }).id(client)
+                    nodes(profile)
+                }
             }
         }
         .appFlashOverlay(flash)
         .onAppear(perform: reload)
-        .onChange(of: client) { expandedID = nil; search = ""; connectivity = [:]; reload() }
+        .onChange(of: client) { reload() }
+        .onChange(of: catalog.state(track)) { reloadProfile() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             // 用户可能刚在客户端里改过设置；编辑中不刷新，交给保存时的冲突检查。
             if editing == nil { reload() }
         }
-        .sheet(item: $editing) { node in if let profile { editor(node, in: profile) } }
+        .sheet(item: $editing) { draft in if let profile { editor(draft, in: profile) } }
         .alert(L("Remove node?", "移除节点？"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { node in
             Button(L("Remove", "移除"), role: .destructive) { remove(node) }
             Button(L("Cancel", "取消"), role: .cancel) {}
@@ -121,6 +128,18 @@ struct AgentManagementView: View {
         }
     }
 
+    /// 单独指定了模型的 OpenClaw 智能体不跟随默认模型，切换对它们不起作用。
+    private func ownModels(_ names: [String]) -> some View {
+        ProxyNotice(icon: "info.circle", tint: .secondary, title: L("Some agents keep their own model", "有智能体单独指定了模型"),
+                    message: L("\(names.joined(separator: ", ")) won't follow what you choose here. Remove the model from the agent's own settings to change that.",
+                               "\(names.joined(separator: "、")) 不会跟随这里的选择。想让它们跟随，请在 \(client.displayName) 里去掉它们各自的模型设置。")) { EmptyView() }
+    }
+
+    private var addMenu: some View {
+        AgentAddNodeMenu(target: client.target, isLinked: { links.isLinked($0, in: client) }, custom: { editing = .init(node: AgentNode()) },
+                         didChange: didChange, didFail: { problem = $0 })
+    }
+
     // MARK: Nodes
 
     @ViewBuilder
@@ -128,154 +147,194 @@ struct AgentManagementView: View {
         if profile.nodes.isEmpty {
             ProxyEmptyState(icon: client.icon, title: L("Use your own API in \(client.displayName)", "在 \(client.displayName) 里用自己的 API"),
                             message: L("Add a saved provider in one click, or enter an endpoint here. Models and accounts you set up inside \(client.displayName) keep working.",
-                                       "已保存的提供商点一下就能加进来，也可以在这里单独填写。你在 \(client.displayName) 里设置的模型和账号不受影响。")) {
-                Button(L("Add Node", "添加节点")) { editing = AgentNode() }.buttonStyle(ProxyToolbarButtonStyle(isPrimary: true))
-                Button(L("Open API Providers", "打开 API 提供商")) { appState.selectedSection = .apiProviders }
-            }
+                                       "已保存的提供商点一下就能加进来，也可以在这里单独填写。你在 \(client.displayName) 里设置的模型和账号不受影响。")) { addMenu }
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                ProxySectionHeader(title: L("Nodes", "节点"), count: profile.nodes.count, search: $search)
-                if visibleNodes.isEmpty { ProxyNoMatches { search = "" } }
-                ForEach(visibleNodes) { row($0, in: profile) }
-                Label(L("Saved in \(display(profile.config)). Open sessions keep their model.", "保存在 \(display(profile.config))，已经打开的会话不受影响。"), systemImage: "lock")
-                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 4)
-            }
+            AgentNodeList(
+                track: track, tint: client.tint, nodes: catalog.nodes(track), provider: profile.defaultProvider, model: profile.defaultModel, config: profile.config,
+                footnote: manager.isEnabled ? L("Switching here applies to open sessions right away.", "在这里切换，已经打开的会话立即生效。")
+                    : L("Saved in \(display(profile.config)). Open sessions keep their model.", "保存在 \(display(profile.config))，已经打开的会话不受影响。"),
+                linkedProvider: { linkedProvider($0.id) }, edit: edit, duplicate: { duplicate($0) }, remove: { deleting = $0 }, clear: { try profile.clearSelection() },
+                didChange: didChange, didFail: { problem = $0 }).id(client)
         }
     }
 
-    private func row(_ node: AgentNode, in profile: AgentProfile) -> some View {
-        let isDefault = profile.defaultProvider == node.id, models = node.models.map(\.id)
-        let source = links.providerID(node: node.id, in: client).flatMap { id in providers.providers.first { $0.id == id } }
-        let isGateway = links.nodeID(for: CLIProxyGatewayManager.managedProviderID, in: client) == node.id
-        var badges: [ProxyNodeBadge] = []
-        if source != nil || isGateway { badges = [.init(text: L("Linked", "已链接"), tint: .secondary, help: L("Follows the API provider", "内容跟随 API 提供商"))] }
-        if !node.isManaged {
-            badges = [.init(text: L("Added in \(client.displayName)", "在 \(client.displayName) 里添加"), tint: .secondary, help: L("Edit it in \(client.displayName)'s configuration", "请在 \(client.displayName) 的配置里修改"))]
+    private func linkedProvider(_ id: String) -> String? {
+        links.providerID(node: id, in: client).flatMap { source in
+            source == CLIProxyGatewayManager.managedProviderID || APIProviderStore.shared.provider(id: source) != nil ? source : nil
         }
-        return ProxyNodeRow(
-            content: .init(
-                name: node.name, upstream: node.baseURL, endpoint: proxyHostLabel(node.baseURL),
-                protocolName: node.api?.shortName ?? L("Other", "其他"), protocolTint: node.api?.tint ?? .secondary, badges: badges,
-                models: models, currentModel: isDefault ? profile.defaultModel : models.count == 1 ? models.first : nil,
-                tint: client.tint, isOn: isDefault,
-                toggleHelp: isDefault ? L("Go back to the previous model", "恢复成之前的模型") : L("Use for new sessions", "用于新会话"),
-                connectivity: connectivity[node.id], balance: balances[node.id], isExpanded: expandedID == node.id),
-            onToggle: {
-                if isDefault { apply(L("Restored the previous model", "已恢复成之前的模型")) { try profile.clearSelection() } } else if let model = models.first { select(model, node, profile) }
-            },
-            onSelectModel: { select($0, node, profile) },
-            onTest: probe(node, in: profile) == nil ? nil : { test(node, in: profile) },
-            onEdit: node.isManaged ? { edit(node, linked: source != nil || isGateway, isGateway: isGateway) } : nil,
-            onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == node.id ? nil : node.id } },
-            menu: {
-                NodeBalanceMenu(target: balances[node.id])
-                if probe(node, in: profile) != nil {
-                    Button(L("Test connectivity", "测试连通性"), systemImage: "bolt.horizontal.circle") { test(node, in: profile) }
-                }
-                if node.isManaged {
-                    Button(isGateway ? L("Open CPA Gateway", "打开 CPA 网关") : source == nil ? L("Edit…", "编辑…") : L("Edit in API Providers", "在 API 提供商中编辑"),
-                           systemImage: "square.and.pencil") { edit(node, linked: source != nil || isGateway, isGateway: isGateway) }
-                    Divider()
-                    Button(L("Remove…", "移除…"), systemImage: "trash", role: .destructive) { deleting = node }
-                } else {
-                    Button(L("Show Configuration in Finder", "在访达中显示配置"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([profile.config]) }
-                }
-            },
-            detail: {
-                ProxyDetailGrid(rows: [
-                    ("Base URL", node.baseURL), (L("Protocol", "协议"), node.api?.title ?? L("Other", "其他")), (L("Models", "模型"), models.joined(separator: ", ")),
-                    (L("Name in \(client.displayName)", "在 \(client.displayName) 里的名字"), node.id), (L("Config file", "配置文件"), display(profile.config))
-                ])
-            })
     }
 
     private func display(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTildeInPath }
 
-    private func edit(_ node: AgentNode, linked: Bool, isGateway: Bool) {
+    private func edit(_ node: AgentRouteNode) {
         // 链接节点的内容由提供商决定，在这里改会被下次同步覆盖。
-        if linked { appState.selectedSection = isGateway ? .subscriptionGateway : .apiProviders } else { editing = node }
+        if let linked = linkedProvider(node.id) {
+            appState.selectedSection = linked == CLIProxyGatewayManager.managedProviderID ? .subscriptionGateway : .apiProviders
+        } else if let own = profile?.nodes.first(where: { $0.id == node.id }) { editing = .init(node: own) }
     }
 
-    private func select(_ model: String, _ node: AgentNode, _ profile: AgentProfile) {
-        apply(L("New sessions use \(model)", "新会话将使用 \(model)")) { try profile.select(node, model: model) }
+    private func duplicate(_ node: AgentRouteNode) {
+        editing = .init(node: AgentNode(name: L("\(node.name) copy", "\(node.name) 副本"), api: node.api, baseURL: node.baseURL, models: node.models), key: node.key)
     }
 
-    private func remove(_ node: AgentNode) {
-        guard let profile else { return }
-        let source = links.providerID(node: node.id, in: client)
-        apply(L("Node removed", "节点已移除")) {
-            try profile.remove(node)
-            if let source { links.detach(source, from: client) }
-        }
+    private func remove(_ node: AgentRouteNode) {
+        guard let profile, let own = profile.nodes.first(where: { $0.id == node.id }) else { return }
+        do {
+            try profile.remove(own)
+            if let source = links.providerID(node: node.id, in: client) { links.detach(source, from: client) }
+            didChange(L("Node removed", "节点已移除"))
+        } catch { problem = agentMessage(error, client) }
     }
 
-    private func editor(_ node: AgentNode, in profile: AgentProfile) -> some View {
-        let original = profile.nodes.first { $0.id == node.id }
+    private func editor(_ draft: AgentNodeDraft, in profile: AgentProfile) -> some View {
+        let original = profile.nodes.first { $0.id == draft.node.id }, source = original ?? draft.node
         return NodeEditorSheet(
             icon: client.icon, badge: client.displayName, apis: client.apis,
             original: original.map { .init(name: $0.name, api: $0.api ?? .chat, baseURL: $0.baseURL, models: $0.models.map(\.id)) },
-            currentModel: profile.defaultProvider == node.id ? profile.defaultModel ?? "" : nil,
+            template: original == nil && !source.baseURL.isEmpty ? .init(name: source.name, api: source.api ?? .chat, baseURL: source.baseURL, models: source.models.map(\.id)) : nil,
+            templateKey: draft.key, savedKey: original.flatMap { profile.key(for: $0) },
+            currentModel: profile.defaultProvider == draft.node.id ? profile.defaultModel ?? "" : nil, choosesDefault: !manager.isEnabled,
+            thinking: client == .hermes ? nil : source.models.contains { $0.thinking == true },
             keyNote: L("Key stored in \(client.displayName)'s configuration", "密钥存入 \(client.displayName) 的配置文件"), describe: { agentMessage($0, client) }
-        ) { draft, key, model in
-            // 已有模型的窗口、价格等设置原样保留。
-            let models = draft.models.map { id in original?.models.first { $0.id == id } ?? .init(id: id) }
-            try profile.save(AgentNode(id: node.id, name: draft.name, api: draft.api, baseURL: draft.baseURL, models: models), key: key, select: model)
-            didSave(L("Node saved", "节点已保存"))
+        ) { result, key, model, thinking in
+            // 已有模型的窗口、价格等设置原样保留，没填过的按公开资料补上。
+            let models = result.models.map { id -> AgentNode.Model in
+                var item = ModelFacts.shared.filled(source.models.first { $0.id == id } ?? .init(id: id), api: result.api, baseURL: result.baseURL, client: client)
+                if let thinking { item.thinking = thinking }
+                item.price = item.price ?? result.prices[id]
+                return item
+            }
+            let id = try profile.save(AgentNode(id: draft.node.id, name: result.name, api: result.api, baseURL: result.baseURL, models: models), key: key, select: model)
+            didChange(L("Node saved", "节点已保存"))
+            Task { await AgentRouter.nodeDidChange(id, in: track) }
         }
     }
 
     // MARK: Actions
 
-    private func probe(_ node: AgentNode, in profile: AgentProfile) -> OpenCodeNode? {
-        guard let kind = node.api?.probeProtocol else { return nil }
-        let models = node.models.map(\.id)
-        return OpenCodeNode(id: node.id, name: node.name, baseURL: node.baseURL, apiKey: "", protocolType: kind, modelEntries: models.map { .init(id: $0) },
-                            defaultModel: profile.defaultProvider == node.id ? profile.defaultModel ?? "" : models.first ?? "")
+    private func signIn() {
+        open(.signIn(client.sessionTool), message: client == .pi ? L("Type /login in Pi to add an account", "请在 Pi 里输入 /login 添加账号") : nil)
     }
 
-    private func test(_ node: AgentNode, in profile: AgentProfile) {
-        guard var probe = probe(node, in: profile), connectivity[node.id]?.isTesting != true else { return }
-        probe.apiKey = profile.key(for: node) ?? ""
-        connectivity[node.id, default: .init()].isTesting = true
-        Task { connectivity[node.id] = await OpenCodeConnectivityTester.test(node: probe) }
-    }
-
-    private func openInTerminal() {
+    private func open(_ plan: SessionResumePlan, message: String? = nil) {
         let terminal = SessionCenterStore.shared.terminal
         Task {
             do {
-                try await TerminalLauncher.launch(.start(client.sessionTool), in: terminal)
-                AppFlashPresenter.present(.success(L("Opened in \(terminal.displayName)", "已在 \(terminal.displayName) 中打开")), into: $flash)
+                try await TerminalLauncher.launch(plan, in: terminal)
+                AppFlashPresenter.present(.success(message ?? L("Opened in \(terminal.displayName)", "已在 \(terminal.displayName) 中打开")), into: $flash)
             } catch {
                 AppFlashPresenter.present(.error(L("Couldn't open \(terminal.displayName)", "无法打开 \(terminal.displayName)")), into: $flash)
             }
         }
     }
 
-    private func apply(_ message: String, _ action: () throws -> Void) {
-        do { try action(); didSave(message) } catch { problem = agentMessage(error, client) }
-    }
-
-    private func didSave(_ message: String) {
+    private func didChange(_ message: String) {
         reload()
         links.refresh()
-        if problem == nil { AppFlashPresenter.present(.success(message), into: $flash) }
+        if problem == nil, !message.isEmpty { AppFlashPresenter.present(.success(message), into: $flash) }
     }
 
     private func reload() {
         presence.refresh()
-        guard isInstalled else { profile = nil; problem = nil; return }
+        catalog.refresh(track)
+        reloadProfile()
+    }
+
+    private func reloadProfile() {
+        guard isInstalled else { profile = nil; accounts = []; problem = nil; return }
         do {
             let loaded = try AgentProfile(client)
             profile = loaded
-            balances = loaded.nodes.reduce(into: [:]) { targets, node in
-                targets[node.id] = loaded.key(for: node).flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) }
-            }
+            accounts = loaded.accounts()
             problem = nil
         } catch {
             profile = nil
-            balances = [:]
             problem = agentMessage(error, client)
+        }
+    }
+}
+
+/// 编辑器打开时的内容。复制节点时带着原来的密钥。
+struct AgentNodeDraft: Identifiable {
+    let id = UUID()
+    let node: AgentNode
+    var key: String?
+}
+
+extension ProxyRouteStatus {
+    /// 全局代理开着时页头显示的线路。
+    @MainActor static func global(_ track: GlobalProxyTrack) -> Self {
+        let current = AgentRouter.current(track)
+        let route = [current.name, current.model].compactMap { $0 }.joined(separator: "  ›  ")
+        return .init(phase: GlobalProxyManager.agent(track).isProxyRunning ? .live : .pending, text: L("Global proxy  ›  \(route)", "全局代理  ›  \(route)"))
+    }
+}
+
+// MARK: - 页头菜单
+
+/// 打开配置文件。用系统里关联的编辑器，改完回到 AIUsage 会重新读取。
+struct AgentConfigMenu: View {
+    let files: [URL]
+
+    var body: some View {
+        let existing = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        ForEach(existing, id: \.self) { file in
+            Button(L("Edit \(file.lastPathComponent)", "编辑 \(file.lastPathComponent)"), systemImage: "doc.text") {
+                // 没有关联程序的类型（如 .yml）交给文本编辑。
+                if !NSWorkspace.shared.open(file) {
+                    NSWorkspace.shared.open([file], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"), configuration: NSWorkspace.OpenConfiguration())
+                }
+            }
+        }
+        if let first = existing.first {
+            Button(L("Show in Finder", "在访达中显示"), systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([first]) }
+        }
+    }
+}
+
+/// 新建节点：单独填写，或把已保存的提供商一键加进来。
+struct AgentAddNodeMenu: View {
+    let target: ProxyTarget
+    let isLinked: (String) -> Bool
+    let custom: () -> Void
+    let didChange: (String) -> Void
+    let didFail: (String) -> Void
+    @ObservedObject private var store = APIProviderStore.shared
+    @State private var isWorking = false
+
+    init(target: ProxyTarget, isLinked: @escaping (String) -> Bool, custom: @escaping () -> Void, didChange: @escaping (String) -> Void, didFail: @escaping (String) -> Void) {
+        self.target = target; self.isLinked = isLinked; self.custom = custom; self.didChange = didChange; self.didFail = didFail
+    }
+
+    var body: some View {
+        let gateway = CLIProxyGatewayManager.managedProviderID
+        let ready = store.providers.filter { !isLinked($0.id) && $0.isComplete && APIProviderDistributor.shared.blockReason(for: $0, target: target) == nil }
+        Menu {
+            Button(L("Enter an endpoint…", "单独填写…"), systemImage: "square.and.pencil", action: custom)
+            Section(L("API providers", "API 提供商")) {
+                ForEach(ready.filter { $0.id != gateway }) { provider in Button(provider.displayName) { link(provider) } }
+                Button(L("Manage providers…", "管理提供商…")) { AppState.shared.selectedSection = .apiProviders }
+            }
+            Section(L("Subscriptions through CPA", "通过 CPA 使用订阅账号")) {
+                if let managed = ready.first(where: { $0.id == gateway }) { Button(L("CPA gateway", "CPA 网关")) { link(managed) } }
+                Button(L("Open CPA Gateway…", "打开 CPA 网关…")) { AppState.shared.selectedSection = .subscriptionGateway }
+            }
+        } label: {
+            Label(L("New Node", "新建节点"), systemImage: "plus")
+        }
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(ProxyToolbarButtonStyle(isPrimary: true)).fixedSize()
+        // 菜单没打开时，里面的快捷键不起作用。
+        .background { Button("", action: custom).keyboardShortcut("n", modifiers: .command).opacity(0).accessibilityHidden(true) }
+        .disabled(isWorking)
+    }
+
+    private func link(_ provider: APIProvider) {
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            if let failure = await APIProviderDistributor.shared.setTarget(target, enabled: true, for: provider) { didFail(failure) } else {
+                didChange(L("\(provider.displayName) added", "已加入 \(provider.displayName)"))
+            }
         }
     }
 }
@@ -287,12 +346,11 @@ struct AgentRoute: Equatable {
 
     init() {}
 
-    init(_ profile: AgentProfile) {
-        name = profile.nodes.first { $0.id == profile.defaultProvider }?.name ?? profile.defaultProvider
+    @MainActor init(_ profile: AgentProfile) {
+        name = profile.nodes.first { $0.id == profile.defaultProvider }?.name ?? profile.defaultProvider.map(AgentProviderName.title)
         model = profile.defaultModel
     }
 
-    static func current(_ client: AgentClient) -> Self { (try? AgentProfile(client)).map(Self.init) ?? .init() }
 
     var line: String? { [name, model].compactMap { $0 }.joined(separator: "  ›  ").nilIfBlank }
 }
@@ -300,15 +358,17 @@ struct AgentRoute: Equatable {
 // MARK: - 最近用了多少
 
 /// 今天的用量、会话数和调用，点一下到对应的页面，并只看这个客户端。
-private struct AgentActivity: View {
-    let client: AgentClient
+struct AgentActivity: View {
+    let track: GlobalProxyTrack
     private var stats = StatsPageModel.shared
     @ObservedObject private var sessions = SessionCenterStore.shared
 
-    init(client: AgentClient) { self.client = client }
+    init(track: GlobalProxyTrack) { self.track = track }
+
+    private var family: StatsDataAdapter.SourceFamily { AgentKind(rawValue: track.rawValue)?.callSourceKind.family ?? .all }
 
     var body: some View {
-        let overall = stats.snapshot?.scope(family: client.family, track: .combined).overall
+        let overall = stats.snapshot?.scope(family: family, track: .combined).overall
         let today = overall?[.today], month = overall?[.month]
         HStack(spacing: 0) {
             cell(L("Today", "今天"), value: today.map { formatCurrencyCompact($0.cost) } ?? "—",
@@ -319,10 +379,10 @@ private struct AgentActivity: View {
                  note: month.map { L("\(formatCompactNumber(Double($0.tokens))) tokens", "\(formatCompactNumber(Double($0.tokens))) tokens") } ?? L("No usage yet", "还没有用量"),
                  help: L("Open usage stats", "打开用量统计")) { openUsage() }
             Divider().padding(.vertical, 12)
-            let own = sessions.sessions.filter { $0.tool == client.sessionTool }
+            let own = sessions.sessions.filter { $0.tool == track.sessionTool }
             cell(L("Sessions", "会话", key: "nav.sessions"), value: "\(own.count)",
                  note: own.first.map { L("Last: \($0.title)", "最近：\($0.title)") } ?? L("None yet", "还没有"),
-                 help: L("Open sessions", "打开会话")) { sessions.toolFilter = client.sessionTool; AppState.shared.selectedSection = .sessions }
+                 help: L("Open sessions", "打开会话")) { sessions.toolFilter = track.sessionTool; AppState.shared.selectedSection = .sessions }
         }
         .appPanel()
         .onAppear { sessions.beginObserving() }
@@ -330,7 +390,7 @@ private struct AgentActivity: View {
     }
 
     private func openUsage() {
-        UserDefaults.standard.set(client.family.rawValue, forKey: DefaultsKey.proxyStatsFamily)
+        UserDefaults.standard.set(family.rawValue, forKey: DefaultsKey.proxyStatsFamily)
         AppState.shared.selectedSection = .costTracking
     }
 

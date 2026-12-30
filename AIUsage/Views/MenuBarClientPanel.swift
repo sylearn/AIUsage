@@ -21,8 +21,9 @@ struct MenuBarClientPanel: View {
         case .codex: codexClaudePanel(family: .codex)
         case .claude: codexClaudePanel(family: .claude)
         case .opencode: openCodePanel()
-        case .harness: MenuBarHarnessPanel(close: close)
-        case .pi, .openclaw, .hermes: if let agent = client.agent { MenuBarAgentPanel(client: agent).id(agent) }
+        case .harness: MenuBarAgentPanel(track: .harness, icon: "dsh", tint: ProxyTint.harness, close: close, report: report)
+        case .pi, .openclaw, .hermes:
+            if let agent = client.agent { MenuBarAgentPanel(track: agent.track, icon: agent.icon, tint: agent.tint, close: close, report: report).id(agent) }
         }
     }
 

@@ -187,8 +187,11 @@ private struct MenuBarClientBar: View {
     @ObservedObject private var globalClaude = GlobalProxyManager.claude
     @ObservedObject private var globalOpenCode = GlobalProxyManager.opencode
     @ObservedObject private var accounts = AccountsModel.shared
-    @State private var harness = HarnessRoute()
-    @State private var agents: [MenuBarClient: AgentRoute] = [:]
+    @ObservedObject private var catalog = AgentNodeCatalog.shared
+    @ObservedObject private var globalHarness = GlobalProxyManager.harness
+    @ObservedObject private var globalPi = GlobalProxyManager.pi
+    @ObservedObject private var globalOpenClaw = GlobalProxyManager.openclaw
+    @ObservedObject private var globalHermes = GlobalProxyManager.hermes
     @Environment(\.colorScheme) private var scheme
 
     /// 高度写死，面板才能一次算准。客户端多时名字用小一号的字。
@@ -210,14 +213,7 @@ private struct MenuBarClientBar: View {
         .padding(3)
         .background(Color.primary.opacity(scheme == .dark ? 0.06 : 0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 6)
-        .onAppear(perform: loadRoutes)
-        .onChange(of: selection) {
-            // 读配置文件会占主线程，等切换的动画走完再读。
-            Task {
-                try? await Task.sleep(for: .milliseconds(450))
-                loadRoutes()
-            }
-        }
+        .onAppear { catalog.refresh() }
     }
 
     /// 选中块只有一个，换客户端时滑过去；从总览点进来时就地出现。
@@ -236,11 +232,6 @@ private struct MenuBarClientBar: View {
         }
     }
 
-    private func loadRoutes() {
-        harness = HarnessRoute.current()
-        agents = clients.reduce(into: [:]) { routes, client in if let agent = client.agent { routes[client] = AgentRoute.current(agent) } }
-    }
-
     private func route(_ client: MenuBarClient) -> (name: String?, isShort: Bool) {
         switch client {
         case .codex:
@@ -254,10 +245,10 @@ private struct MenuBarClientBar: View {
         case .opencode:
             if globalOpenCode.isEnabled { return (globalOpenCode.node(for: globalOpenCode.activeNodeId)?.name ?? L("Global", "全局代理"), false) }
             return (openCode.activeNode?.displayName, false)
-        case .harness:
-            return (harness.name, false)
-        case .pi, .openclaw, .hermes:
-            return (agents[client]?.name ?? agents[client]?.model, false)
+        case .harness, .pi, .openclaw, .hermes:
+            guard let track = client.track else { return (nil, false) }
+            let current = AgentRouter.current(track)
+            return (current.name ?? current.model, false)
         }
     }
 }

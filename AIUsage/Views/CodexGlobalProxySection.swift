@@ -101,13 +101,7 @@ struct CodexGlobalProxySection: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
                 GlobalProxyField(label: L("Client Model", "客户端模型")) {
-                    TextField("LLM", text: clientModelBinding)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 180)
-                        .help(L(
-                            "The only model name shown in Codex.",
-                            "Codex 中显示的唯一模型名称。"
-                        ))
+                    GlobalProxyClientModelField(client: "Codex", name: manager.config.virtualModel) { clientModelBinding.wrappedValue = $0 }
                 }
                 GlobalProxyField(label: L("Port", "端口")) {
                     TextField(

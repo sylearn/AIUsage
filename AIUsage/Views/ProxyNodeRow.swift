@@ -156,25 +156,28 @@ struct ProxyModelMenu: View {
     let placeholder: String
     var isDisabled = false
     let onSelect: (String) -> Void
+    /// 再多就放不进系统菜单，改用能搜索的列表。
+    private static let menuLimit = 24
+    @State private var isSearching = false
+    @State private var query = ""
 
     var body: some View {
         if models.count > 1 || (current == nil && !models.isEmpty) {
-            Menu {
-                ForEach(models, id: \.self) { model in
-                    Button { onSelect(model) } label: {
-                        if model == current { Label(model, systemImage: "checkmark") } else { Text(model) }
-                    }
+            Group {
+                if models.count > Self.menuLimit {
+                    Button { query = ""; isSearching = true } label: { capsule }
+                        .buttonStyle(.plain).popover(isPresented: $isSearching, arrowEdge: .bottom) { searchList }
+                } else {
+                    Menu {
+                        ForEach(models, id: \.self) { model in
+                            Button { onSelect(model) } label: {
+                                if model == current { Label(model, systemImage: "checkmark") } else { Text(model) }
+                            }
+                        }
+                    } label: { capsule }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(current ?? placeholder).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Color.primary.opacity(0.055), in: Capsule())
-                .contentShape(Capsule())
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .disabled(isDisabled)
             .help(L("Switch the default model", "切换默认模型"))
             .accessibilityLabel(L("Default model", "默认模型"))
@@ -182,6 +185,49 @@ struct ProxyModelMenu: View {
         } else if let current {
             Text(current).lineLimit(1).truncationMode(.middle)
         }
+    }
+
+    private var capsule: some View {
+        HStack(spacing: 4) {
+            Text(current ?? placeholder).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Color.primary.opacity(0.055), in: Capsule())
+        .contentShape(Capsule())
+    }
+
+    private var searchList: some View {
+        let matches = query.nilIfBlank.map { text in models.filter { $0.localizedCaseInsensitiveContains(text) } } ?? models
+        return VStack(spacing: 0) {
+            TextField(L("Filter models", "筛选模型"), text: $query).textFieldStyle(.roundedBorder).padding(10)
+                .onSubmit { if let first = matches.first { pick(first) } }
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(matches, id: \.self) { model in
+                        Button { pick(model) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).opacity(model == current ? 1 : 0)
+                                Text(model).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 12).frame(height: 26).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).help(model)
+                    }
+                    if matches.isEmpty { Text(L("No matching models", "没有匹配的模型")).foregroundStyle(.secondary).padding(12) }
+                }
+                .padding(.vertical, 6)
+            }
+            .frame(height: 280)
+        }
+        .font(.callout).frame(width: 320)
+    }
+
+    private func pick(_ model: String) {
+        isSearching = false
+        onSelect(model)
     }
 }
 

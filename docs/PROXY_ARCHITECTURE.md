@@ -419,6 +419,7 @@ QuotaServer 通过环境变量配置代理行为：
 | `ANTHROPIC_API_KEY` | 客户端鉴权密钥（可选） | — |
 | `ANTHROPIC_UPSTREAM_URL` | Passthrough 上游地址 | `https://api.anthropic.com` |
 | `ANTHROPIC_UPSTREAM_KEY` | Passthrough 上游密钥 | — |
+| `ANTHROPIC_FORCED_MODEL` | 不论客户端发什么模型名，一律换成它（两种模式都适用） | — |
 
 ### 启动命令
 
@@ -489,6 +490,24 @@ UI 状态管理和激活事务：
 - **槽位点选**（`ModelLibrarySlotPicker`）：Claude 主模型 + Opus/Sonnet/Haiku 槽位、Codex 单模型的输入框旁提供「从模型库选择」下拉，点选即填，与手输/补全互不排斥。
 - **旧档案播种**：编辑器打开时 `seedModelLibraryIfEmpty()` 用现有槽位（名称+价格）与主模型填充库；保存时 `syncSlotPricingFromLibrary()` 把库价回写同名槽位，保证遗留回退路径与库一致。
 - **卡片快速切换**：模型库 >1 个模型时，节点卡片详情区与右键菜单提供「默认模型」切换（Claude 改 settings.json 的 `model`，Codex 改 config.toml 的 `model`），走 `updateProfile` 滚动重载（激活中节点自动断开→保存→重新接入），定价由库按新模型名解析，无需重填。
+
+### Harness、Pi、OpenClaw、Hermes 的全局代理
+
+这四个客户端的节点写在各自的配置文件里（`AgentNodeCatalog` 统一读取），全局代理由 `AgentGlobalProxyAdapter` 接到共用的 `GlobalProxyManager`。默认端口：Harness 14405、Pi 14406、OpenClaw 14407、Hermes 14408。
+
+客户端按所选接口访问固定入口，接口决定能切换到哪些节点：
+
+| 接口 | 可切换的节点 | 转发方式 |
+|------|------|--------|
+| OpenAI 兼容 | Chat 节点 | 原样转发，只换模型名 |
+| OpenAI Responses | Responses 节点 | 原样转发，只换模型名 |
+| Anthropic | 全部（Gemini 除外） | Anthropic 节点原样转发，其余走上面的 Convert 模式 |
+
+没有手动选过接口时按节点推断：都是同一种协议就用它，混用时用 Anthropic；停用后重新推断。
+
+写进客户端的内容由 `AgentProfile.activateGlobal` / `HarnessProfile.activateGlobal` 负责：一条名为 `aiusage` 的提供商（Harness 用固定的 UUID），加上默认模型。启用前的选择记在 `~/.config/aiusage/agent-defaults.json`，停用时恢复；期间用户自己在客户端里换过模型的，保留用户换的。
+
+Pi 的 `enabledModels` 与 OpenClaw 的 `agents.defaults.modelPolicy.allow` 是模型白名单，默认模型不在里面时客户端会改用别的。选用节点时会把它补进去，换走时再拿掉。
 
 ### ProxyRuntimeService
 

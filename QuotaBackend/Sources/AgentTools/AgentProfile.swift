@@ -64,12 +64,20 @@ public struct AgentNode: Identifiable, Equatable, Sendable {
         public var contextWindow: Int, maxTokens: Int
         /// 美元 / 百万 token。Pi 与 OpenClaw 会按它把费用记进会话。
         public var price: Price?
-        public init(id: String, contextWindow: Int = 0, maxTokens: Int = 0, price: Price? = nil) {
+        /// 能不能看图、能不能调思考程度。nil 表示不清楚，配置里不写。Pi 与 OpenClaw 没写时按「不能」处理。
+        public var images: Bool?, thinking: Bool?
+        public init(id: String, contextWindow: Int = 0, maxTokens: Int = 0, price: Price? = nil, images: Bool? = nil, thinking: Bool? = nil) {
             self.id = id; self.contextWindow = contextWindow; self.maxTokens = maxTokens; self.price = price
+            self.images = images; self.thinking = thinking
         }
     }
 
     public static let prefix = "aiusage-"
+    /// 全局代理在客户端里的提供商。没有连字符，不会和普通节点撞名，也不当成节点列出来。
+    public static let globalID = AgentGlobalRoute.provider
+    /// Hermes 可以把地址和密钥直接写在 model 一节里，不经过提供商表。
+    public static let inlineID = "custom"
+    static func isOurs(_ provider: String?) -> Bool { provider.map { $0 == globalID || $0.hasPrefix(prefix) } ?? false }
 
     public let id: String
     public var name: String
@@ -123,8 +131,7 @@ public struct AgentProfile: Sendable {
     public private(set) var nodes: [AgentNode] = []
     public private(set) var defaultProvider: String?
     public private(set) var defaultModel: String?
-    /// 切换前的默认模型存放处，关闭时据此恢复。
-    private let memory: URL
+    private let memory: AgentMemory
     private var configText: String?, settingsText: String?
 
     public init(_ client: AgentClient, environment: SessionEnvironment = SessionEnvironment()) throws {
@@ -142,7 +149,7 @@ public struct AgentProfile: Sendable {
             config = home.appendingPathComponent("config.yaml")
             settings = config
         }
-        memory = URL(fileURLWithPath: environment.homeDirectory).appendingPathComponent(".config/aiusage/agent-defaults.json")
+        memory = AgentMemory(homeDirectory: environment.homeDirectory)
         configText = try Self.read(config)
         settingsText = settings == config ? configText : try Self.read(settings)
         try load()
@@ -150,12 +157,24 @@ public struct AgentProfile: Sendable {
 
     /// 节点当前的密钥，仅供连通性测试和余额查询使用。写成环境变量引用或命令的取不到。
     public func key(for node: AgentNode) -> String? {
-        guard let entry = try? providers()[node.id] as? Object,
+        guard let entry = node.id == AgentNode.inlineID && client == .hermes ? inlineEntry() : try? providers()[node.id] as? Object,
               let value = (client == .hermes ? entry["api_key"] : entry["apiKey"]) as? String, !value.isEmpty else { return nil }
         return Self.unescape(value, for: client)
     }
 
     public func usesDefault(_ node: AgentNode) -> Bool { defaultProvider == node.id }
+
+    /// 新会话正在走全局代理。
+    public var usesGlobal: Bool { defaultProvider == AgentNode.globalID }
+
+    /// 默认模型对这些 OpenClaw 智能体不起作用：它们各自指定了模型。
+    public var agentsWithOwnModel: [String] {
+        guard client == .openClaw, let agents = (try? root(settingsText))?["agents"] as? Object else { return [] }
+        func named(_ value: Any?) -> Bool { value is String || (value as? Object)?["primary"] is String }
+        let table = (agents["entries"] as? Object ?? [:]).filter { named(($0.value as? Object)?["model"]) }.map(\.key)
+        let list = (agents["list"] as? [Object] ?? []).filter { named($0["model"]) }.compactMap { $0["id"] as? String }
+        return Set(table + list).sorted()
+    }
 
     // MARK: 修改
 
@@ -212,7 +231,63 @@ public struct AgentProfile: Sendable {
     public func select(_ node: AgentNode, model: String) throws {
         guard nodes.contains(where: { $0.id == node.id }), node.models.contains(where: { $0.id == model }) else { throw Problem.invalid }
         var files = Files(config: configText, settings: settingsText)
-        try setDefault(provider: node.id, model: model, in: &files)
+        if client == .hermes, node.id == AgentNode.inlineID, var entry = inlineEntry() {
+            // 地址和密钥都在这一节里，原样写回去，只换模型。
+            entry["default"] = model; entry["model"] = nil
+            try writeSelection(entry, in: &files)
+        } else {
+            try setDefault(provider: node.id, model: model, in: &files)
+        }
+        try commit(files)
+    }
+
+    /// 新会话用客户端自带的提供商，比如在客户端里登录好的账号。
+    public func select(provider: String, model: String) throws {
+        guard !provider.isEmpty, !AgentNode.isOurs(provider), !model.isEmpty, !(provider + model).contains(where: \.isWhitespace) else { throw Problem.invalid }
+        var files = Files(config: configText, settings: settingsText)
+        try setDefault(provider: provider, model: model, in: &files)
+        try commit(files)
+    }
+
+    // MARK: 全局代理
+
+    /// 让新会话都走本机的固定入口。之后换节点、换模型都在代理里完成，已经打开的会话也跟着换。
+    /// adaptiveThinking：上游只接受自适应思考。入口的模型名是固定的，看不出背后是哪个模型，要另外说明。
+    public func activateGlobal(name: String, api: AgentNode.API, baseURL: String, key: String, model: AgentNode.Model, adaptiveThinking: Bool = false) throws {
+        let node = AgentNode(id: AgentNode.globalID, name: name, api: api, baseURL: baseURL, models: [model])
+        guard client.apiName(api) != nil, !key.isEmpty, !model.id.isEmpty, !model.id.contains(where: \.isWhitespace) else { throw Problem.invalid }
+        var files = Files(config: configText, settings: settingsText)
+        // 入口整条重写：换过协议或模型名时不留旧的。
+        var target = node
+        target.baseURL = node.endpoint
+        var value = entry(target, api: api, key: key, preserving: nil)
+        if client == .pi, adaptiveThinking, model.thinking == true, var models = value["models"] as? [Object] {
+            models[0]["compat"] = ["forceAdaptiveThinking": true]
+            value["models"] = models
+        }
+        try write(value, at: providerPath + [node.id], to: &files.config)
+        if settings == config { files.settings = files.config }
+        if !usesGlobal { try remember(selectionValue(in: root(files.settings)), as: "#global") }
+        if !usesGlobal || defaultModel != model.id { try setDefault(provider: node.id, model: model.id, in: &files) }
+        try commit(files)
+    }
+
+    /// 撤掉固定入口，恢复成启用之前的选择。期间用户在客户端里自己换过模型的，保留用户换的。
+    public func deactivateGlobal() throws {
+        var files = Files(config: configText, settings: settingsText)
+        if try providers()[AgentNode.globalID] != nil { try write(nil, at: providerPath + [AgentNode.globalID], to: &files.config) }
+        if settings == config { files.settings = files.config }
+        if usesGlobal {
+            let before = remembered("#global"), provider = Self.provider(of: before, client: client)
+            // 之前用的节点已经删掉了，就恢复成更早的、用户自己的设置。
+            if AgentNode.isOurs(provider), !nodes.contains(where: { $0.id == provider }) { try restoreDefault(in: &files) } else {
+                try writeSelection(before, in: &files)
+                try updateScope(selecting: AgentNode.isOurs(provider) ? Self.reference(of: before, client: client) : nil, in: &files)
+            }
+        } else {
+            // 没启用成功的回滚也走到这里：正在用的节点要留在白名单里。
+            try updateScope(selecting: AgentNode.isOurs(defaultProvider) ? defaultModel.map { "\(defaultProvider!)/\($0)" } : nil, in: &files)
+        }
         try commit(files)
     }
 
@@ -240,6 +315,8 @@ public struct AgentProfile: Sendable {
         return value
     }
 
+    func settingsObject() throws -> [String: Any] { try root(settingsText) }
+
     private func providers() throws -> Object {
         var value: Any? = try root(configText)
         for key in providerPath { value = (value as? Object)?[key] }
@@ -250,11 +327,18 @@ public struct AgentProfile: Sendable {
 
     private mutating func load() throws {
         do {
-            nodes = try providers().compactMap { id, value in (value as? Object).flatMap { node(id: id, $0) } }
+            nodes = try providers().compactMap { id, value in id == AgentNode.globalID ? nil : (value as? Object).flatMap { node(id: id, $0) } }
                 .sorted { ($0.isManaged ? 1 : 0, $0.name.lowercased(), $0.id) < ($1.isManaged ? 1 : 0, $1.name.lowercased(), $1.id) }
             let selection = try selection(in: root(settingsText))
             defaultProvider = selection.provider
             defaultModel = selection.model
+            if client == .hermes, let entry = inlineEntry(), let address = entry["base_url"] as? String,
+               let model = (entry["default"] ?? entry["model"]) as? String, !model.isEmpty {
+                let api = entry["api_mode"] as? String
+                nodes.insert(AgentNode(id: AgentNode.inlineID, name: URL(string: address)?.host ?? address,
+                                       api: api.map { name in AgentNode.API.allCases.first { client.apiName($0) == name } } ?? .chat,
+                                       baseURL: address, models: [.init(id: model)]), at: 0)
+            }
         } catch is LibraryIssue { throw Problem.unreadable }
     }
 
@@ -290,7 +374,18 @@ public struct AgentProfile: Sendable {
         let price = cost == nil ? nil : AgentNode.Model.Price(input: rate("input"), output: rate("output"),
                                                               cacheRead: rate("cacheRead"), cacheWrite: rate("cacheWrite"))
         return .init(id: id, contextWindow: client == .hermes ? number("context_length") : number("contextWindow"),
-                     maxTokens: number("maxTokens"), price: price)
+                     maxTokens: number("maxTokens"), price: price,
+                     images: (value["input"] as? [String]).map { $0.contains("image") }, thinking: value["reasoning"] as? Bool)
+    }
+
+    /// Hermes 直接写在 model 一节里的接口：现在就在用的，或者切换到别处之前记下的。
+    private func inlineEntry() -> Object? {
+        func inline(_ value: Any?) -> Object? {
+            guard let entry = value as? Object, let address = entry["base_url"] as? String, !address.isEmpty,
+                  ["", AgentNode.inlineID].contains(entry["provider"] as? String ?? "") else { return nil }
+            return entry
+        }
+        return inline((try? root(settingsText))?["model"]) ?? inline(remembered("#inline"))
     }
 
     private func selection(in settings: Object) -> (provider: String?, model: String?) {
@@ -341,6 +436,14 @@ public struct AgentProfile: Sendable {
                     cost["cacheRead"] = price.cacheRead; cost["cacheWrite"] = price.cacheWrite
                     item["cost"] = cost
                 }
+                if let images = model.images { item["input"] = images ? ["text", "image"] : ["text"] }
+                if let thinking = model.thinking {
+                    item["reasoning"] = thinking
+                    // 新的 Claude 只接受自适应思考，Pi 对自定义提供商要写明；旧写法会被拒绝。
+                    if client == .pi, api == .messages, thinking, item["compat"] == nil, Self.needsAdaptiveThinking(model.id) {
+                        item["compat"] = ["forceAdaptiveThinking": true]
+                    }
+                }
                 return item
             }
         }
@@ -349,7 +452,11 @@ public struct AgentProfile: Sendable {
 
     private func setDefault(provider: String, model: String, in files: inout Files) throws {
         // 从用户自己的设置切过来时记下原样，之后能恢复。
-        if defaultProvider?.hasPrefix(AgentNode.prefix) != true { try remember(selectionValue(in: root(files.settings))) }
+        if !AgentNode.isOurs(defaultProvider) { try remember(selectionValue(in: root(files.settings))) }
+        if client == .hermes, defaultProvider == nil || defaultProvider == AgentNode.inlineID, provider != AgentNode.inlineID, let entry = inlineEntry() {
+            try remember(entry, as: "#inline")
+        }
+        try updateScope(selecting: "\(provider)/\(model)", in: &files)
         switch client {
         case .pi:
             try write(provider, at: ["defaultProvider"], to: &files.settings)
@@ -370,8 +477,75 @@ public struct AgentProfile: Sendable {
         if settings == config { files.config = files.settings }
     }
 
+    /// Pi 的 enabledModels 和 OpenClaw 的 modelPolicy.allow 是模型白名单：默认模型不在里面时，客户端会改用名单里的别的模型，
+    /// 看起来就像切换没有生效。名单不为空时把选中的补进去，换走时再拿掉我们补的，用户自己列的不动。
+    private func updateScope(selecting reference: String?, in files: inout Files) throws {
+        guard let path = scopePath else { return }
+        var value: Any? = try root(files.settings)
+        for key in path { value = (value as? Object)?[key] }
+        guard let list = value as? [String], !list.isEmpty else { return try remember(nil, as: "#allowed") }
+        let added = Set(remembered("#allowed") as? [String] ?? [])
+        var next = list.filter { !added.contains($0) || $0 == reference }, ours = added.filter { next.contains($0) }
+        if let reference, !next.contains(where: { Self.scope($0, covers: reference, client: client) }) {
+            next.append(reference)
+            ours.insert(reference)
+        }
+        try remember(ours.isEmpty ? nil : ours.sorted(), as: "#allowed")
+        if next != list { try write(next, at: path, to: &files.settings) }
+        if settings == config { files.config = files.settings }
+    }
+
+    private var scopePath: [String]? {
+        switch client {
+        case .pi: ["enabledModels"]
+        case .openClaw: ["agents", "defaults", "modelPolicy", "allow"]
+        case .hermes: nil
+        }
+    }
+
+    static func scope(_ pattern: String, covers reference: String, client: AgentClient) -> Bool {
+        let pattern = pattern.lowercased(), reference = reference.lowercased()
+        if pattern == reference { return true }
+        if client == .openClaw { return pattern.hasSuffix("*") && reference.hasPrefix(pattern.dropLast()) }
+        // Pi 允许在后面带思考程度：provider/model:high。其他通配写法不猜，补一条确切的，Pi 会自动去重。
+        guard pattern.hasPrefix(reference + ":") else { return false }
+        return ["off", "minimal", "low", "medium", "high", "xhigh", "max"].contains(String(pattern.dropFirst(reference.count + 1)))
+    }
+
+    /// Opus、Sonnet 从 4.6 起，Haiku 从 5 起，以及全部 Fable。
+    public static func needsAdaptiveThinking(_ model: String) -> Bool {
+        let parts = (model.lowercased().split(separator: "/").last ?? "").split(whereSeparator: { "-.@".contains($0) })
+        guard let family = parts.firstIndex(where: { ["opus", "sonnet", "haiku", "fable"].contains($0) }) else { return false }
+        if parts[family] == "fable" { return true }
+        // 日期后缀（20251101）不是小版本号。
+        let numbers = parts[(family + 1)...].prefix(2).compactMap { Int($0) }.filter { $0 < 100 }
+        guard let major = numbers.first else { return false }
+        let version = Double(major) + Double(numbers.dropFirst().first ?? 0) / 100
+        return version >= (parts[family] == "haiku" ? 5 : 4.06)
+    }
+
     private func restoreDefault(in files: inout Files) throws {
-        let saved = remembered()
+        try writeSelection(remembered(), in: &files)
+        try updateScope(selecting: nil, in: &files)
+    }
+
+    private static func provider(of selection: Any?, client: AgentClient) -> String? {
+        switch client {
+        case .pi: (selection as? Object)?["defaultProvider"] as? String
+        case .openClaw: reference(of: selection, client: client)?.split(separator: "/", maxSplits: 1).first.map(String.init)
+        case .hermes: (selection as? Object)?["provider"] as? String
+        }
+    }
+
+    private static func reference(of selection: Any?, client: AgentClient) -> String? {
+        if client == .openClaw { return selection as? String ?? (selection as? Object)?["primary"] as? String }
+        guard let selection = selection as? Object, let provider = provider(of: selection, client: client),
+              let model = selection[client == .pi ? "defaultModel" : "default"] as? String else { return nil }
+        return "\(provider)/\(model)"
+    }
+
+    /// 写回一份原样记下的选择；nil 表示去掉这项设置。
+    private func writeSelection(_ saved: Any?, in files: inout Files) throws {
         switch client {
         case .pi:
             for key in ["defaultProvider", "defaultModel"] { try write((saved as? Object)?[key], at: [key], to: &files.settings) }
@@ -430,19 +604,8 @@ public struct AgentProfile: Sendable {
 
     // MARK: 切换前的默认模型
 
-    private func remembered() -> Any? {
-        let all = (try? Data(contentsOf: memory)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? Object }
-        return all?[config.path]
-    }
-
-    private func remember(_ value: Any?) throws {
-        var all = (try? Data(contentsOf: memory)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? Object } ?? [:]
-        all[config.path] = value
-        guard JSONSerialization.isValidJSONObject(all),
-              let data = try? JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys]) else { throw Problem.storage }
-        // Hermes 的 model 一节可能带着密钥。
-        try Self.write(String(decoding: data, as: UTF8.self), to: memory)
-    }
+    private func remembered(_ part: String = "") -> Any? { memory.value(config.path + part) }
+    private func remember(_ value: Any?, as part: String = "") throws { try memory.set(value, config.path + part) }
 
     // MARK: 文件
 
@@ -453,7 +616,7 @@ public struct AgentProfile: Sendable {
     }
 
     /// 原子替换。配置是符号链接（dotfiles 仓库）时写到它指向的文件，权限沿用原文件；新文件只有自己可读。
-    private static func write(_ text: String, to url: URL) throws {
+    static func write(_ text: String, to url: URL) throws {
         let fm = FileManager.default, target = url.resolvingSymlinksInPath()
         let mode = (try? fm.attributesOfItem(atPath: target.path))?[.posixPermissions] ?? 0o600
         do {

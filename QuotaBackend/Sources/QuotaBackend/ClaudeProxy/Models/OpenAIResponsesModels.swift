@@ -1619,6 +1619,20 @@ public struct OpenAIResponsesResponse: Codable, Sendable {
     }
 }
 
+extension OpenAIResponsesResponse {
+    /// 有的中转不带 object 和 created_at。缺了它们整条读不出来，流式回答就没有结束原因和用量。
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        object = try container.decodeIfPresent(String.self, forKey: .object) ?? "response"
+        createdAt = try container.decodeIfPresent(Int.self, forKey: .createdAt) ?? 0
+        model = try container.decode(String.self, forKey: .model)
+        output = try container.decode([OpenAIResponsesOutputItem].self, forKey: .output)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        usage = try container.decodeIfPresent(OpenAIResponsesUsage.self, forKey: .usage)
+    }
+}
+
 public enum OpenAIResponsesOutputItem: Codable, Sendable {
     case message(OpenAIResponsesOutputMessage)
     case functionCall(OpenAIResponsesFunctionCall)

@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - DeepSeek Harness 用量
-// token 来自 HarnessUsageLedger；日志里没有金额，按价目表估算。
+// token 来自 HarnessUsageLedger；日志里没有金额，按价目表估算。走全局代理的请求来自代理归档。
 
 public struct HarnessCostProvider: ProviderFetcher {
     public let id = "harness-cost"
@@ -24,7 +24,8 @@ public struct HarnessCostProvider: ProviderFetcher {
 
     public func fetchUsage() async throws -> ProviderUsage {
         let snapshot = ledger.refresh()
-        let days = snapshot.usageDays(prices: HarnessPriceBook.load(homeDirectory: homeDirectory))
+        let prices = HarnessPriceBook.load(homeDirectory: homeDirectory)
+        let days = ProxyArchiveReader.merge(AgentGlobalRoute.days(of: .harness, homeDirectory: homeDirectory, prices: prices), into: snapshot.usageDays(prices: prices))
         guard !days.isEmpty else { throw ProviderError("no_usage_data", "No DeepSeek Harness usage recorded") }
         let encoder = OpenCodeCostProvider(homeDirectory: homeDirectory, timeZone: timeZone)
         let extra = encoder.usageExtra(days: days, sessionCount: snapshot.sessions.filter { $0.startedDay != nil && !$0.isSubagent }.count, now: Date())
@@ -35,12 +36,12 @@ public struct HarnessCostProvider: ProviderFetcher {
 }
 
 extension HarnessUsageLedger.Snapshot {
-    /// 按天、按模型名合计；同一个模型从不同来源调用时，各按各的价格算完再合并。
+    /// 按天、按模型名合计；同一个模型从不同来源调用时，各按各的价格算完再合并。走全局代理的不在内，见 AgentGlobalRoute。
     func usageDays(prices: HarnessPriceBook) -> [String: CodexAggregateBucket] {
         var result: [String: CodexAggregateBucket] = [:]
         for session in sessions {
             for (day, value) in session.days {
-                for (route, tokens) in value.usage {
+                for (route, tokens) in value.usage where !AgentGlobalRoute.matches(route.provider) {
                     let price = prices.price(provider: route.provider, model: route.model, day: day)
                     let cost = tokens.cost ?? price?.cost(tokens) ?? 0
                     var bucket = result[day] ?? .empty
@@ -128,12 +129,16 @@ public struct HarnessPriceBook: Codable, Equatable, Sendable {
     }
 
     /// 账本里出现过、需要估价的全部模型及其来源。读文件，不要在主线程调用。
-    public static func routes(in ledger: HarnessUsageLedger = .shared) -> Set<Route> { routes(in: ledger.refresh()) }
-    public static func routes(in ledger: AgentUsageLedger) -> Set<Route> { routes(in: ledger.refresh()) }
+    public static func routes(in ledger: HarnessUsageLedger = .shared) -> Set<Route> {
+        routes(in: ledger.refresh()).union(AgentGlobalRoute.unpricedRoutes(of: .harness, homeDirectory: ledger.homeDirectory))
+    }
+    public static func routes(in ledger: AgentUsageLedger) -> Set<Route> {
+        routes(in: ledger.refresh()).union(AgentGlobalRoute.unpricedRoutes(of: ledger.tool, homeDirectory: ledger.homeDirectory))
+    }
 
     private static func routes(in snapshot: HarnessUsageLedger.Snapshot) -> Set<Route> {
         Set(snapshot.sessions.flatMap { $0.days.values.flatMap { day in
-            day.usage.keys.filter { $0.isPriced != true }.map { Route(provider: $0.provider, model: $0.model) }
+            day.usage.keys.filter { $0.isPriced != true && !AgentGlobalRoute.matches($0.provider) }.map { Route(provider: $0.provider, model: $0.model) }
         } })
     }
 }

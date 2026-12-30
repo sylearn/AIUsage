@@ -77,7 +77,7 @@ public final class HarnessUsageLedger: @unchecked Sendable {
         var sessions: [String: Session] = [:]
     }
 
-    private let homeDirectory: String
+    let homeDirectory: String
     private let environment: [String: String]
     private let timeZone: TimeZone?
     private let lock = NSLock()

@@ -68,6 +68,16 @@ public struct SessionResumePlan: Equatable, Sendable {
         return SessionResumePlan(tool: .harness, sessionID: "web", directory: directory, arguments: ["sh", "-c", command])
     }
 
+    /// 在终端里登录账号。Pi 没有单独的登录命令，打开后输入 /login。
+    public static func signIn(_ tool: SessionTool, directory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> SessionResumePlan {
+        let arguments: [String]? = switch tool {
+        case .hermes: ["hermes", "auth"]
+        case .openclaw: ["openclaw", "models", "auth", "add"]
+        default: nil
+        }
+        return arguments.map { SessionResumePlan(tool: tool, sessionID: "sign-in", directory: directory, arguments: $0) } ?? start(tool, directory: directory)
+    }
+
     /// 在终端里打开客户端，开始新的对话。
     public static func start(_ tool: SessionTool, directory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> SessionResumePlan {
         if tool == .harness { return openHarness(directory: directory) }

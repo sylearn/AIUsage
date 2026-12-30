@@ -58,7 +58,12 @@ final class GlobalProxyRuntime: ObservableObject {
     static let opencode = GlobalProxyRuntime(track: .opencode, adminPath: "/__aiusage/admin/opencode-upstream")
     // Science 复用 Claude 轨的 Anthropic→OpenAI 转换代理（同 admin 路由，独立进程/端口）。
     static let science = GlobalProxyRuntime(track: .science, adminPath: "/__aiusage/admin/claude-upstream")
-    static var all: [GlobalProxyRuntime] { [codex, claude, desktop, opencode, science] }
+    // 这四条按所选接口复用上面三种 admin 路由，切换时由适配器给出路径。
+    static let harness = GlobalProxyRuntime(track: .harness, adminPath: "/__aiusage/admin/opencode-upstream")
+    static let pi = GlobalProxyRuntime(track: .pi, adminPath: "/__aiusage/admin/opencode-upstream")
+    static let openclaw = GlobalProxyRuntime(track: .openclaw, adminPath: "/__aiusage/admin/opencode-upstream")
+    static let hermes = GlobalProxyRuntime(track: .hermes, adminPath: "/__aiusage/admin/opencode-upstream")
+    static var all: [GlobalProxyRuntime] { [codex, claude, desktop, opencode, science, harness, pi, openclaw, hermes] }
 
     static func instance(for track: GlobalProxyTrack) -> GlobalProxyRuntime {
         switch track {
@@ -67,6 +72,10 @@ final class GlobalProxyRuntime: ObservableObject {
         case .desktop: return desktop
         case .opencode: return opencode
         case .science: return science
+        case .harness: return harness
+        case .pi: return pi
+        case .openclaw: return openclaw
+        case .hermes: return hermes
         }
     }
 
@@ -82,6 +91,10 @@ final class GlobalProxyRuntime: ObservableObject {
         case .desktop: return AppSettings.shared.t("Claude Desktop gateway", "Claude Desktop 网关")
         case .opencode: return AppSettings.shared.t("OpenCode global proxy", "OpenCode 全局代理")
         case .science: return AppSettings.shared.t("Claude Science proxy", "Claude Science 代理")
+        case .harness: return AppSettings.shared.t("Harness global proxy", "Harness 全局代理")
+        case .pi: return AppSettings.shared.t("Pi global proxy", "Pi 全局代理")
+        case .openclaw: return AppSettings.shared.t("OpenClaw global proxy", "OpenClaw 全局代理")
+        case .hermes: return AppSettings.shared.t("Hermes global proxy", "Hermes 全局代理")
         }
     }
 
@@ -214,6 +227,8 @@ final class GlobalProxyRuntime: ObservableObject {
                     } else if capturedTrack == .codex {
                         let runtime = GlobalProxyRuntime.instance(for: capturedTrack)
                         ProxyViewModel.shared.parseProxyLog(jsonStr, configId: runtime.activeNodeId ?? "")
+                    } else if capturedTrack.isAgent {
+                        AgentProxyUsageStore.shared.ingest(jsonStr, track: capturedTrack)
                     }
                 }
             }

@@ -15,7 +15,22 @@ public struct HarnessNode: Identifiable, Equatable, Sendable {
     public var api: API
     public var baseURL: String
     public var models: [String]
-    public var keyRef: String { id.uppercased().replacingOccurrences(of: "-", with: "_") + "_KEY" }
+    /// 各模型的上下文、输出上限和能不能看图。只补 Harness 里没写的，不参与比较。
+    public var details: [String: AgentNode.Model] = [:]
+    /// 用户在 Harness 里加的提供商沿用自己的凭据名。
+    fileprivate var ownKeyRef: String?
+    public var keyRef: String { ownKeyRef ?? id.uppercased().replacingOccurrences(of: "-", with: "_") + "_KEY" }
+
+    /// 全局代理的固定入口，不当成节点列出来。
+    public static let globalID = AgentGlobalRoute.harnessProvider
+
+    public static func == (a: Self, b: Self) -> Bool {
+        (a.id, a.name, a.api, a.baseURL) == (b.id, b.name, b.api, b.baseURL) && a.models == b.models
+    }
+
+    /// 由 AIUsage 写入，可以在这里编辑和移除。
+    public var isManaged: Bool { Self.isManaged(id) }
+    static func isManaged(_ id: String) -> Bool { id.hasPrefix("aiusage-") && UUID(uuidString: String(id.dropFirst(8))) != nil }
 
     /// API 提供商分发出的节点直接沿用提供商的 UUID，链接关系不必另存一份映射。
     public static func linkedID(for providerID: String) -> String? {
@@ -41,9 +56,9 @@ public struct HarnessNode: Identifiable, Equatable, Sendable {
         self.models = models
     }
 
+    /// 用户自己加的提供商也读出来，可以选用，不在这里改。只覆盖内置提供商某几项设置的条目没有地址或模型，不算。
     fileprivate init?(id: String, value: Node) {
-        guard id.hasPrefix("aiusage-"), UUID(uuidString: String(id.dropFirst(8))) != nil,
-              let api = API(rawValue: value["api"]?.string ?? ""),
+        guard let api = API(rawValue: value["api"]?.string ?? ""),
               let address = value["baseURL"]?.string,
               let models = value["models"]?.sequence else { return nil }
         self.id = id
@@ -51,7 +66,22 @@ public struct HarnessNode: Identifiable, Equatable, Sendable {
         self.api = api
         self.baseURL = address
         self.models = models.compactMap { $0["id"]?.string }
-        guard value["apiKeyEnv"]?.string == keyRef, self.models.count == models.count else { return nil }
+        details = models.reduce(into: [:]) { details, model in
+            guard let id = model["id"]?.string else { return }
+            details[id] = .init(id: id, contextWindow: model["contextWindow"]?.int ?? 0, maxTokens: model["maxTokens"]?.int ?? 0,
+                                images: model["input"]?.sequence.map { $0.contains { $0.string == "image" } })
+        }
+        if !isManaged { ownKeyRef = value["apiKeyEnv"]?.string ?? "" }
+        guard !isManaged || value["apiKeyEnv"]?.string == keyRef, !self.models.isEmpty, self.models.count == models.count else { return nil }
+    }
+
+    /// 我们知道、而 Harness 里还没写的模型上限。没写时 Harness 按一百万上下文处理，长会话会超出实际上限。
+    public func lacksDetails(of draft: HarnessNode) -> Bool {
+        draft.details.contains { id, known in
+            guard models.contains(id) else { return false }
+            let own = details[id]
+            return known.contextWindow > 0 && (own?.contextWindow ?? 0) == 0 || known.maxTokens > 0 && (own?.maxTokens ?? 0) == 0 || known.images != nil && own?.images == nil
+        }
     }
 
     fileprivate func config(preserving old: Node?) throws -> Node {
@@ -67,7 +97,12 @@ public struct HarnessNode: Identifiable, Equatable, Sendable {
         config["apiKeyEnv"] = Node(keyRef)
         let existing = config["models"]?.array() ?? []
         config["models"] = Node(models.map { model in
-            existing.first { $0["id"]?.string == model } ?? ["id": Node(model, .implicit, .doubleQuoted)]
+            var entry: Node = existing.first { $0["id"]?.string == model } ?? ["id": Node(model, .implicit, .doubleQuoted)]
+            guard let known = details[model] else { return entry }
+            if entry["contextWindow"] == nil, known.contextWindow > 0 { entry["contextWindow"] = Node(String(known.contextWindow)) }
+            if entry["maxTokens"] == nil, known.maxTokens > 0 { entry["maxTokens"] = Node(String(known.maxTokens)) }
+            if entry["input"] == nil, let images = known.images { entry["input"] = Node((images ? ["text", "image"] : ["text"]).map { Node($0) }) }
+            return entry
         })
         return config
     }
@@ -88,10 +123,16 @@ public struct HarnessProfile: Sendable {
     public let name: String
     public var patch: URL { home.appendingPathComponent("profiles/\(name)/cordis.patch.yml") }
     private var vault: URL { home.appendingPathComponent(".credentials.yaml") }
-    public private(set) var nodes: [HarnessNode] = []
+    /// 能选用的节点，不含全局代理的固定入口。
+    public var nodes: [HarnessNode] { registered.filter { $0.id != HarnessNode.globalID } }
+    private var registered: [HarnessNode] = []
+    /// 用户在 Harness 里启用、由 Harness 自带目录提供模型的提供商。
+    public private(set) var builtInProviders: [String] = []
     public private(set) var defaultProvider: String?
     public private(set) var defaultModel: String?
+    private var defaultEffort: String?
     private var original: Data?
+    private let memory: AgentMemory
 
     public static var defaultHome: URL {
         if let value = ProcessInfo.processInfo.environment["DSH_HOME"], value.hasPrefix("/") {
@@ -106,14 +147,19 @@ public struct HarnessProfile: Sendable {
         }
         self.home = home
         self.name = name
+        // 另指定了目录时（测试），记录放在它旁边，不动用户自己的。
+        memory = AgentMemory(homeDirectory: home == Self.defaultHome ? FileManager.default.homeDirectoryForCurrentUser.path : home.deletingLastPathComponent().path)
         original = try read(patch)
         let rows = try entries()
         let providers = rows.first { $0["id"]?.string == "llm-pi-ai" }?["config"]?["providers"]
         if let providers, providers.mapping == nil { throw Problem.invalid }
-        nodes = providers?.mapping?.compactMap { HarnessNode(id: $0.key.string ?? "", value: $0.value) } ?? []
+        let entries = providers?.mapping?.map { (id: $0.key.string ?? "", value: $0.value) } ?? []
+        registered = entries.compactMap { HarnessNode(id: $0.id, value: $0.value) }
+        builtInProviders = entries.filter { entry in entry.value["baseURL"] == nil && !HarnessNode.isManaged(entry.id) && !entry.id.isEmpty }.map(\.id)
         let selection = rows.first { $0["id"]?.string == "agent-default-model" }?["config"]
         defaultProvider = selection?["provider"]?.string
         defaultModel = selection?["model"]?.string
+        defaultEffort = selection?["reasoningEffort"]?.string
     }
 
     /// 磁盘上已有、且支持模型设置的配置档。headless 禁用本地凭据插件，精简 SDK 与 CUA 不提供这组设置。
@@ -163,7 +209,7 @@ public struct HarnessProfile: Sendable {
         Self.installedNames(home: home).contains { other in
             guard other != name else { return false }
             guard let profile = try? HarnessProfile(home: home, name: other) else { return true }
-            return profile.nodes.contains { $0.id == id }
+            return profile.registered.contains { $0.id == id }
         }
     }
 
@@ -182,7 +228,8 @@ public struct HarnessProfile: Sendable {
     public func save(_ draft: HarnessNode, key: String?, select model: String?) throws {
         var node = draft
         node.baseURL = draft.endpoint
-        let old = nodes.first { $0.id == node.id }
+        let old = registered.first { $0.id == node.id }
+        guard node.isManaged, node.id != HarnessNode.globalID else { throw Problem.invalid }
         if let model, !node.models.contains(model) { throw Problem.invalid }
         if key == nil && old?.endpoint != node.endpoint { throw Problem.credentials }
         if let key, key.isEmpty || key.contains("\n") || key.contains("\r") { throw Problem.credentials }
@@ -190,8 +237,56 @@ public struct HarnessProfile: Sendable {
         try update(node, key: key, selection: model, remove: false)
     }
 
+    /// 新会话用这个节点的这个模型。用户自己在 Harness 里加的也可以选，不改它的内容。
+    public func select(_ node: HarnessNode, model: String) throws {
+        guard registered.contains(node), node.models.contains(model) else { throw Problem.invalid }
+        try select(provider: node.id, model: model)
+    }
+
+    /// 新会话用 Harness 自带目录里的提供商。
+    public func select(provider: String, model: String) throws {
+        guard !provider.isEmpty, !model.isEmpty, !(provider + model).contains(where: \.isNewline) else { throw Problem.invalid }
+        var rows = try entries()
+        select(provider: provider, model: model, in: &rows)
+        try rewrite(rows)
+    }
+
+    // MARK: 全局代理
+
+    public var usesGlobal: Bool { defaultProvider == HarnessNode.globalID }
+
+    /// 让新会话都走本机的固定入口。之后换节点、换模型都在代理里完成，已经打开的会话也跟着换。
+    public func activateGlobal(name: String, api: HarnessNode.API, baseURL: String, key: String, model: AgentNode.Model) throws {
+        var node = HarnessNode(id: HarnessNode.globalID, name: name, api: api, baseURL: baseURL, models: [model.id])
+        node.baseURL = node.endpoint
+        node.details = [model.id: model]
+        if !usesGlobal {
+            let before = defaultProvider.flatMap { provider in
+                defaultModel.map { ["provider": provider, "model": $0, "effort": defaultEffort].compactMapValues { $0 } }
+            }
+            do { try memory.set(before, patch.path + "#global") } catch { throw Problem.storage }
+        }
+        let current = registered.first { $0.id == node.id }
+        guard !usesGlobal || defaultModel != model.id || current != node || self.key(for: node) != key || current?.lacksDetails(of: node) == true else { return }
+        try update(node, key: key, selection: model.id, remove: false)
+    }
+
+    /// 撤掉固定入口，恢复成启用之前的选择。期间用户在 Harness 里自己换过模型的，保留用户换的。
+    public func deactivateGlobal() throws {
+        guard let node = registered.first(where: { $0.id == HarnessNode.globalID }) else { return }
+        try update(node, key: nil, selection: nil, remove: true)
+        guard usesGlobal, let before = memory.value(patch.path + "#global") as? [String: String],
+              let provider = before["provider"], let model = before["model"],
+              !HarnessNode.isManaged(provider) || nodes.contains(where: { $0.id == provider }) else { return }
+        // 重新读一遍：上面刚写过。
+        let fresh = try HarnessProfile(home: home, name: name)
+        var rows = try fresh.entries()
+        fresh.select(provider: provider, model: model, effort: before["effort"], in: &rows)
+        try fresh.rewrite(rows)
+    }
+
     public func remove(_ node: HarnessNode) throws {
-        guard nodes.contains(node) else { throw Problem.conflict }
+        guard node.isManaged, registered.contains(node) else { throw Problem.conflict }
         try update(node, key: nil, selection: nil, remove: true)
     }
 
@@ -211,7 +306,7 @@ public struct HarnessProfile: Sendable {
         try write(data, to: patch)
     }
 
-    private func select(provider: String, model: String, in rows: inout [Node]) {
+    private func select(provider: String, model: String, effort: String? = nil, in rows: inout [Node]) {
         let position = rows.firstIndex { $0["id"]?.string == "agent-default-model" } ?? rows.count
         if position == rows.count { rows.append(["id": "agent-default-model"]) }
         var values = rows[position]["config"]?.mapping ?? [:]
@@ -219,6 +314,7 @@ public struct HarnessProfile: Sendable {
         if defaultProvider != provider || defaultModel != model { values["reasoningEffort"] = nil }
         values["provider"] = Node(provider)
         values["model"] = Node(model, .implicit, .doubleQuoted)
+        if let effort { values["reasoningEffort"] = Node(effort) }
         rows[position]["config"] = .mapping(values)
     }
 
@@ -247,7 +343,7 @@ public struct HarnessProfile: Sendable {
         var config = rows[index]["config"] ?? [:]
         var providers = config["providers"]?.mapping ?? [:]
         let previous = providers[node.id]
-        if previous != nil && !nodes.contains(where: { $0.id == node.id }) { throw Problem.conflict }
+        if previous != nil && !registered.contains(where: { $0.id == node.id }) { throw Problem.conflict }
         providers[node.id] = remove ? nil : try node.config(preserving: previous)
         config["providers"] = .mapping(providers)
         rows[index]["config"] = config

@@ -24,6 +24,11 @@ enum ProxyUsageFamily: String, CaseIterable, Sendable {
     /// OpenCode 全局统一代理轨：用量/成本来自代理日志（按激活节点定价冻结），
     /// 与 opencode.db 互斥（db 侧已排除全局 provider，避免双计）。
     case opencode
+    /// Harness、Pi、OpenClaw、Hermes 的全局代理轨，同样与客户端自己的会话账本互斥。
+    case harness
+    case pi
+    case openclaw
+    case hermes
 }
 
 /// 一个产品面的冻结用量。它是模型总桶的可选细分，不参与旧版总量读取，

@@ -248,7 +248,7 @@ public final class QuotaHTTPServer: @unchecked Sendable {
                 ?? currentConfig?.mapDesktopTierRoutes
                 ?? false,
             catalogSupports1M: Set(update.catalogSupports1M ?? Array(currentConfig?.catalogSupports1M ?? [])),
-            forcedModel: mode == .anthropicPassthrough ? update.forcedModel : nil
+            forcedModel: update.forcedModel
         )
 
         // convert 模式需要 service 做协议转换；passthrough 模式由 proxyConfig 直接透传（service 置空）。

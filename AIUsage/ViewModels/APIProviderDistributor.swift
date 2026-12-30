@@ -62,6 +62,7 @@ final class APIProviderDistributor {
     @discardableResult
     func syncFromMaster(_ provider: APIProvider) async -> String? {
         gateway.lastError = nil
+        await prepareFacts(provider, targets: currentTargets(for: provider.id))
         for target in currentTargets(for: provider.id) {
             if target == .cpa, let reason = APIProviderCPALoopGuard.blockReason(for: provider) {
                 gateway.lastError = reason
@@ -95,8 +96,15 @@ final class APIProviderDistributor {
         guard provider.isComplete else {
             return AppSettings.shared.t("Add an address and at least one model first.", "请先填写地址和至少一个模型。")
         }
+        await prepareFacts(provider, targets: [target])
         await upsertChild(provider, target: target)
         return gateway.lastError
+    }
+
+    /// Harness、Pi、OpenClaw、Hermes 的节点要写模型的窗口大小和能力，先查好。
+    private func prepareFacts(_ provider: APIProvider, targets: Set<ProxyTarget>) async {
+        guard targets.contains(where: { $0.agentTrack != nil }) else { return }
+        await ModelFacts.shared.prepare(provider.models.map(\.name))
     }
 
     /// 各客户端里的节点是否都和提供商一致。用于后台核对：一致就什么都不写。
@@ -119,6 +127,7 @@ final class APIProviderDistributor {
     @discardableResult
     func setDistribution(_ provider: APIProvider, targets: Set<ProxyTarget>) async -> String? {
         gateway.lastError = nil
+        await prepareFacts(provider, targets: targets)
         for target in ProxyTarget.allCases {
             var want = targets.contains(target) && target.supports(provider.format)
             if want, let reason = blockReason(for: provider, target: target) {
@@ -192,13 +201,9 @@ final class APIProviderDistributor {
             }
         }
 
-        if modelNamesChanged, harness.isLinked(provider.id) {
-            do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
-        }
-
-        for client in AgentClient.allCases where agents.isLinked(provider.id, in: client) && !agents.isCurrent(provider, in: client) {
-            do { try agents.upsert(provider, in: client) } catch { gateway.lastError = agentMessage(error, client) }
-        }
+        await prepareFacts(provider, targets: currentTargets(for: provider.id))
+        if modelNamesChanged, harness.isLinked(provider.id) { await upsertChild(provider, target: .harness) }
+        for client in AgentClient.allCases where agents.isLinked(provider.id, in: client) { await upsertChild(provider, target: client.target) }
 
         if modelNamesChanged, cpaLinks.hasLink(for: provider.id),
            APIProviderCPALoopGuard.blockReason(for: provider) == nil {
@@ -237,9 +242,11 @@ final class APIProviderDistributor {
         case .harness:
             guard !harness.isCurrent(provider) else { return }
             do { try harness.upsert(provider) } catch { gateway.lastError = harnessMessage(error) }
+            if let id = HarnessLinkStore.nodeID(for: provider.id) { await AgentRouter.nodeDidChange(id, in: .harness) }
         case .pi, .openClaw, .hermes:
             guard let client = target.agentClient, !agents.isCurrent(provider, in: client) else { return }
             do { try agents.upsert(provider, in: client) } catch { gateway.lastError = agentMessage(error, client) }
+            if let id = agents.nodeID(for: provider.id, in: client) { await AgentRouter.nodeDidChange(id, in: client.track) }
         case .cpa:
             if let reason = APIProviderCPALoopGuard.blockReason(for: provider) {
                 gateway.lastError = reason
@@ -295,9 +302,11 @@ final class APIProviderDistributor {
                 }
             }
         case .harness:
+            if harness.isLinked(providerId), let reason = HarnessLinkStore.nodeID(for: providerId).flatMap({ AgentRouter.removalBlock($0, in: .harness) }) { gateway.lastError = reason; return }
             do { try harness.remove(providerId) } catch { gateway.lastError = harnessMessage(error) }
         case .pi, .openClaw, .hermes:
             guard let client = target.agentClient else { return }
+            if let reason = agents.nodeID(for: providerId, in: client).flatMap({ AgentRouter.removalBlock($0, in: client.track) }) { gateway.lastError = reason; return }
             do { try agents.remove(providerId, in: client) } catch { gateway.lastError = agentMessage(error, client) }
         case .cpa:
             if let link = cpaLinks.link(for: providerId) {

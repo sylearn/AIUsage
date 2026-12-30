@@ -235,6 +235,28 @@ final class QuotaHTTPServerProxyIntegrationTests: XCTestCase {
         XCTAssertEqual(switched.mapToUpstreamModel(currentAlias), "new-extra")
     }
 
+    /// 全局代理的固定入口名看不出层级，转换到 OpenAI 协议的节点时也要换成选定的模型，长度不限。
+    func testConversionReplacesTheFixedClientModel() throws {
+        let server = QuotaHTTPServer(host: "127.0.0.1", port: 4318, proxyConfig: ClaudeProxyConfiguration(
+            enabled: true, mode: .anthropicPassthrough, upstreamBaseURL: "http://127.0.0.1:9", upstreamAPIKey: "k", forcedModel: "claude-opus-5-6"))
+        for (mode, api) in [("convert", "chat_completions"), ("convert", "responses"), ("passthrough", "chat_completions")] {
+            XCTAssertTrue(server.applyClaudeUpstream(.init(
+                nodeId: "n", mode: mode, baseURL: "http://127.0.0.1:10", apiKey: "k", apiMode: api, bigModel: "real", middleModel: "real", smallModel: "real",
+                maxOutputTokens: nil, enableModelAliasMapping: false, availableModels: nil, defaultModel: nil, catalogRouteStyle: nil,
+                mapDesktopTierRoutes: nil, catalogSupports1M: nil, forcedModel: "real")))
+            XCTAssertEqual(server.proxyConfig?.forcedModel, "real")
+            guard mode == "convert" else { continue }
+            for name in ["LLM", "claude-opus-5-6", String(repeating: "very-long-name-", count: 20)] { XCTAssertEqual(server.proxyConfig?.mapToUpstreamModel(name), "real") }
+        }
+    }
+
+    func testResponsesCompletionWithoutTimestampsIsStillRead() throws {
+        let body = #"{"id":"r","status":"completed","model":"m","output":[],"usage":{"input_tokens":5,"output_tokens":3,"total_tokens":8}}"#
+        let response = try JSONDecoder().decode(OpenAIResponsesResponse.self, from: Data(body.utf8))
+        XCTAssertEqual(response.usage?.outputTokens, 3)
+        XCTAssertEqual(response.status, "completed")
+    }
+
     func testMessagesEndpointRejectsInvalidClientKey() async throws {
         let upstreamPort = try findFreePort()
         let upstream = MockHTTPServer(port: upstreamPort) { _ in

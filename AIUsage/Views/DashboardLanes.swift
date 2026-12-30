@@ -13,16 +13,18 @@ struct DashboardLanes: View {
     @ObservedObject private var globalClaude = GlobalProxyManager.claude
     @ObservedObject private var globalOpenCode = GlobalProxyManager.opencode
     @ObservedObject private var balances = NodeBalanceStore.shared
-    @State private var harness: HarnessLane?
-    @State private var agents: [MenuBarClient: AgentLane] = [:]
+    @ObservedObject private var catalog = AgentNodeCatalog.shared
+    @ObservedObject private var globalHarness = GlobalProxyManager.harness
+    @ObservedObject private var globalPi = GlobalProxyManager.pi
+    @ObservedObject private var globalOpenClaw = GlobalProxyManager.openclaw
+    @ObservedObject private var globalHermes = GlobalProxyManager.hermes
+    /// Harness 自带的 DeepSeek 账号的余额。
+    @State private var accountBalance: APIKeyBalanceTarget?
     @State private var flash: AppFlash?
     @Environment(\.quotaShowsUsed) private var showsUsed
     private var stats = StatsPageModel.shared
 
     init(isWide: Bool) { self.isWide = isWide }
-
-    private struct HarnessLane { let route: HarnessRoute; let balance: APIKeyBalanceTarget? }
-    private struct AgentLane { let route: AgentRoute; let balance: APIKeyBalanceTarget? }
 
     fileprivate struct Lane: Identifiable {
         let client: MenuBarClient
@@ -149,14 +151,7 @@ struct DashboardLanes: View {
             case .codex: return codexLane
             case .claude: return claudeLane
             case .opencode: return openCodeLane
-            case .harness:
-                guard let harness else { return nil }
-                let owner = [harness.route.name, harness.route.model].compactMap { $0 }.joined(separator: " · ").nilIfBlank
-                return Lane(client: .harness, owner: owner ?? L("Harness preset", "Harness 预设"), balance: harness.balance)
-            case .pi, .openclaw, .hermes:
-                guard let agent = agents[client] else { return nil }
-                let owner = [agent.route.name, agent.route.model].compactMap { $0 }.joined(separator: " · ").nilIfBlank
-                return Lane(client: client, owner: owner ?? L("Chosen by \(client.title)", "由 \(client.title) 选择"), balance: agent.balance)
+            case .harness, .pi, .openclaw, .hermes: return agentLane(client)
             }
         }
     }
@@ -198,23 +193,19 @@ struct DashboardLanes: View {
 
     private func line(_ account: AccountSnapshot) -> String { [account.name, account.plan].compactMap { $0 }.joined(separator: " · ") }
 
-    private func loadRoutes() {
-        loadHarness()
-        agents = MenuBarClient.allCases.reduce(into: [:]) { lanes, client in
-            guard let agent = client.agent, agent.isInstalled(), let profile = try? AgentProfile(agent) else { return }
-            let balance = profile.nodes.first { $0.id == profile.defaultProvider }.flatMap { node in
-                profile.key(for: node).flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) }
-            }
-            lanes[client] = .init(route: AgentRoute(profile), balance: balance)
-        }
+    /// 没装的客户端不占位置。
+    private func agentLane(_ client: MenuBarClient) -> Lane? {
+        guard let track = client.track, client.agent.map(AgentPresence.shared.installed.contains) ?? FileManager.default.fileExists(atPath: HarnessHome.path) else { return nil }
+        let current = AgentRouter.current(track)
+        let owner = [current.name, current.model].compactMap { $0 }.joined(separator: " · ").nilIfBlank
+        let usesAccount = track == .harness && !AgentRouter.isGlobal(track) && catalog.state(track).provider == HarnessAccount.provider
+        let balance = usesAccount ? accountBalance : current.node.flatMap { node in node.key.flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) } }
+        return Lane(client: client, owner: owner ?? (track == .harness ? L("Harness preset", "Harness 预设") : L("Chosen by \(client.title)", "由 \(client.title) 选择")), balance: balance)
     }
 
-    private func loadHarness() {
-        guard FileManager.default.fileExists(atPath: HarnessHome.path), let profile = try? HarnessProfile(name: "web") else { harness = nil; return }
-        let node = profile.nodes.first { $0.id == profile.defaultProvider }
-        let balance = profile.usesAccount ? profile.accountBalance()
-            : node.flatMap { node in profile.key(for: node).flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) } }
-        harness = .init(route: .current(), balance: balance)
+    private func loadRoutes() {
+        catalog.refresh()
+        accountBalance = (try? HarnessProfile(name: HarnessLinkStore.primaryProfile))?.accountBalance()
     }
 
     private func switchTo(_ account: AccountSnapshot) {

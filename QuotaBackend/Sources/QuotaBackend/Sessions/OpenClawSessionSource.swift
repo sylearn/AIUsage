@@ -210,3 +210,17 @@ struct OpenClawEvents {
         }
     }
 }
+
+/// 同一提供商有几份登录时，OpenClaw 先用哪一份。`openclaw models auth order set` 把顺序存进默认智能体的库里，优先于配置文件。
+public enum OpenClawAuthOrder {
+    public static func stored(_ environment: SessionEnvironment) -> [String: [String]] {
+        let agents = OpenClawSessionSource.agents(environment)
+        guard let agent = agents.first(where: { $0.name == "main" }) ?? agents.first, let db = SessionSQLite(path: agent.database), db.tableExists("auth_profile_state") else { return [:] }
+        var order: [String: [String]] = [:]
+        db.query("SELECT state_json FROM auth_profile_state WHERE state_key = 'primary'") { row in
+            guard let text = row.string("state_json"), let root = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else { return }
+            order = root["order"] as? [String: [String]] ?? [:]
+        }
+        return order
+    }
+}

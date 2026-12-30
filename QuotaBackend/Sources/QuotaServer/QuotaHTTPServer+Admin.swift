@@ -67,7 +67,7 @@ extension QuotaHTTPServer {
         let mapDesktopTierRoutes: Bool?
         /// Real upstream IDs whose catalog entries should offer a 1M variant.
         let catalogSupports1M: [String]?
-        /// passthrough 模式下无条件改写入站 model 为该真实模型（OpenCode anthropic 接口用）。
+        /// 无条件改写入站 model 为该真实模型（OpenCode、Harness、Pi、OpenClaw、Hermes 的 Anthropic 接口用），透传与转换都适用。
         let forcedModel: String?
     }
 

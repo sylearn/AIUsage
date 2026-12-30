@@ -62,6 +62,7 @@ extension ProxyViewModel {
             await GlobalProxyManager.desktop.restoreOnLaunch()
             await ClaudeDesktopIntegrationManager.shared.restoreOnLaunch()
             await GlobalProxyManager.opencode.restoreOnLaunch()
+            for manager in GlobalProxyManager.agents { await manager.restoreOnLaunch() }
             await ScienceProxyManager.shared.restoreOnLaunch()
             await restoreActivatedNodeAsync()
             await restoreActivatedCodexNodeAsync()

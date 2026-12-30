@@ -20,6 +20,14 @@ final class GlobalProxyManager: ObservableObject {
     static let claude = GlobalProxyManager(track: .claude, adapter: ClaudeGlobalProxyAdapter(track: .claude))
     static let desktop = GlobalProxyManager(track: .desktop, adapter: ClaudeGlobalProxyAdapter(track: .desktop))
     static let opencode = GlobalProxyManager(track: .opencode, adapter: OpenCodeGlobalProxyAdapter())
+    static let harness = GlobalProxyManager(track: .harness, adapter: AgentGlobalProxyAdapter(track: .harness))
+    static let pi = GlobalProxyManager(track: .pi, adapter: AgentGlobalProxyAdapter(track: .pi))
+    static let openclaw = GlobalProxyManager(track: .openclaw, adapter: AgentGlobalProxyAdapter(track: .openclaw))
+    static let hermes = GlobalProxyManager(track: .hermes, adapter: AgentGlobalProxyAdapter(track: .hermes))
+    static let agents = [harness, pi, openclaw, hermes]
+
+    /// Harness、Pi、OpenClaw、Hermes 的全局代理。
+    static func agent(_ track: GlobalProxyTrack) -> GlobalProxyManager { agents.first { $0.track == track } ?? harness }
 
     /// 兼容别名：既有 Codex 调用点（菜单栏 / 激活闸门 / 启动恢复）继续用 `.shared`。
     static var shared: GlobalProxyManager { codex }
@@ -97,10 +105,11 @@ final class GlobalProxyManager: ObservableObject {
 
     /// 切换 OpenCode 接口协议（仅 OpenCode 轨；切换会清空已选激活节点，因为节点集合随之变化）。仅停用态可改。
     func updateOpenCodeInterface(_ interface: OpenCodeProtocol) {
-        guard !config.isEnabled, track == .opencode else { return }
+        guard !config.isEnabled, track == .opencode || track.isAgent else { return }
         guard config.openCodeInterface != interface else { return }
         config.openCodeInterface = interface
-        config.activeNodeId = nil
+        config.isInterfaceInferred = nil
+        if node(for: config.activeNodeId) == nil { config.activeNodeId = nil }
         persist()
     }
 
@@ -119,7 +128,7 @@ final class GlobalProxyManager: ObservableObject {
     /// 在全局代理面板直接选择真实模型。运行中只热替换上游；客户端始终继续发送配置的入口名。
     @discardableResult
     func switchRoutedModel(to model: String, for nodeId: String) async -> Bool {
-        guard !isBusy, (track == .codex || track == .opencode) else { return false }
+        guard !isBusy, track.hasSingleClientModel else { return false }
         let normalized = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let models = adapter.availableModels(config: config, nodeId: nodeId)
         guard !normalized.isEmpty, models.contains(normalized) else { return false }
@@ -163,6 +172,8 @@ final class GlobalProxyManager: ObservableObject {
                 config = previousConfig
                 throw GlobalProxyRuntimeError.startFailed("failed to save routed model")
             }
+            // 入口名不变，但窗口大小和看图能力跟着模型走；写不进去只影响新会话的这两项，不算切换失败。
+            if track.isAgent { try? adapter.activateCLIConfig(config) }
             return true
         } catch {
             config = previousConfig
@@ -180,6 +191,12 @@ final class GlobalProxyManager: ObservableObject {
             )
             return false
         }
+    }
+
+    /// 只记住选择，不影响正在运行的代理。客户端登录的账号也用它记（键是提供商名）。
+    func rememberModel(_ model: String, for id: String) {
+        config.setRoutedModel(model, for: id)
+        persist()
     }
 
     /// 更新是否允许局域网访问。仅停用态可改（运行态改绑定地址需重启进程）。
@@ -586,7 +603,7 @@ final class GlobalProxyManager: ObservableObject {
         operationError = nil
         defer { isBusy = false }
 
-        if (track == .codex || track == .opencode), config.virtualModel.nilIfBlank == nil {
+        if track.hasSingleClientModel, config.virtualModel.nilIfBlank == nil {
             operationError = AppSettings.shared.t(
                 "Enter a client model name before starting the global proxy.",
                 "请先填写客户端模型名，再启用全局代理。"
@@ -600,6 +617,11 @@ final class GlobalProxyManager: ObservableObject {
             return
         }
         let previousConfig = config
+        // 启用后接口就固定下来，之后加的节点不会让入口换协议。
+        if track.isAgent, config.openCodeInterface == nil {
+            config.openCodeInterface = config.agentInterface(track)
+            config.isInterfaceInferred = true
+        }
 
         // 与每节点激活互斥：接管 CLI 配置前先停掉本轨当前激活的所有节点（干净交接）。
         let activePerNodeIds = adapter.currentPerNodeActiveIds()
@@ -853,6 +875,10 @@ final class GlobalProxyManager: ObservableObject {
             runtime.stop()
             stoppedRuntime = true
             config.isEnabled = false
+            if config.isInterfaceInferred == true {
+                config.openCodeInterface = nil
+                config.isInterfaceInferred = nil
+            }
         }
         guard persist() else {
             config = previousConfig
@@ -1060,7 +1086,7 @@ final class GlobalProxyManager: ObservableObject {
         switch track {
         case .claude, .desktop, .science:
             return "127.0.0.1"
-        case .codex, .opencode:
+        case .codex, .opencode, .harness, .pi, .openclaw, .hermes:
             return config.bindAddress
         }
     }
