@@ -201,7 +201,7 @@ struct MenuBarClientPanel: View {
             nodeName: node.displayName,
             models: models,
             current: node.effectiveDefaultModel,
-            note: L("Applies to new OpenCode sessions", "新开的 OpenCode 会话生效"),
+            note: L("Restart OpenCode to apply", "重启 OpenCode 后生效"),
             onSelect: { _, model in
                 guard let latest = openCodeStore.nodes.first(where: { $0.id == node.id }),
                       latest.models.contains(model), latest.defaultModel != model else { return }

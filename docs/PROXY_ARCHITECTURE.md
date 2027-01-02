@@ -529,6 +529,15 @@ Pi 的 `enabledModels` 与 OpenClaw 的 `agents.defaults.modelPolicy.allow` 是�
 - `restoreFromBackup()` — 从备份恢复 `settings.json`（停用时调用）
 - 旧方法 `writeEnv()` / `clearEnv()` 保留用于向后兼容
 
+### 改配置后提醒重启
+
+客户端大多只在启动时读配置。`ClientConfigHistory` 记下 AIUsage 每次写入前后的摘要，`ClientRestartCenter` 再对照正在运行的进程的启动时间，只提醒还在用旧配置的客户端。
+
+- **新增任何会写客户端配置的代码，都要包在 `ClientConfigHistory.shared.begin(_:)` / `end(_:)` 里**，否则不会提醒。可以嵌套。
+- 只保存 SHA-256 摘要，不保存密钥；令牌自动刷新不算改动，改回原样后提醒消失。
+- 一键重启只针对客户端自己的桌面应用，请它正常退出，不强制结束；终端里的会话只给出说明。
+- OpenClaw 网关与 Harness 会自己重新加载配置，不在提醒范围内。
+
 ### 节点连通性测试
 
 对单个节点做一次性「能否打通上游」探测，按家族走不同口径（`ProxyViewModel+ProxyServer.swift`）：

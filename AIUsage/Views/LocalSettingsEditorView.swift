@@ -188,7 +188,9 @@ struct LocalSettingsEditorView: View {
     }
 
     private func persist(_ data: Data) throws {
-        let path = filePath
+        let path = filePath, client: RestartClient = path == Self.claudeSettingsPath ? .claude : .opencode
+        ClientConfigHistory.shared.begin(client)
+        defer { ClientConfigHistory.shared.end(client) }
         let dir = (path as NSString).deletingLastPathComponent
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         try data.write(to: URL(fileURLWithPath: path), options: .atomic)

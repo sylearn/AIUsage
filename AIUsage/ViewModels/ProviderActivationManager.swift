@@ -197,6 +197,8 @@ final class ProviderActivationManager: ObservableObject {
     // MARK: Codex activation
 
     func activateCodexAccount(entry: ProviderAccountEntry) throws {
+        ClientConfigHistory.shared.begin(.codex)
+        defer { ClientConfigHistory.shared.end(.codex) }
         let label = entry.accountPrimaryLabel
         guard let login = codexLogin(for: entry) else { throw missingLogin(label) }
 
@@ -223,6 +225,8 @@ final class ProviderActivationManager: ObservableObject {
     // MARK: Gemini activation
 
     func activateGeminiAccount(entry: ProviderAccountEntry) throws {
+        ClientConfigHistory.shared.begin(.gemini)
+        defer { ClientConfigHistory.shared.end(.gemini) }
         let label = entry.accountPrimaryLabel
         let email = entry.accountEmail
             ?? entry.storedAccount?.email

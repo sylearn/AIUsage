@@ -54,9 +54,11 @@ AIUsage/
 │   ├── AgentProxyUsageStore.swift        # Usage per node: session ledgers + proxy logs
 │   ├── AgentLinkStore.swift              # API provider → Pi / OpenClaw / Hermes node links
 │   ├── CLIProxyGatewayManager.swift       # CPA install/update, accounts, model catalog and proxy distribution
+│   ├── ClientRestartCenter.swift         # "Restart to apply" notices and the restart button (who is outdated: QuotaBackend/Clients)
 │   └── ClaudeSettingsManager.swift       # ~/.claude/settings.json full write + backup/restore
 └── Views/
     ├── ContentView.swift           # NavigationSplitView shell; routes AppSection → detail view
+    ├── ClientRestartViews.swift    # Restart notices: main window bottom bar + menu bar panel
     ├── SidebarNavigation.swift     # Single source of truth for sidebar nav items (drives ContentView list + Settings visibility toggles)
     ├── DashboardView.swift         # Main dashboard
     ├── ProviderCard.swift          # Rich quota card UI
@@ -97,6 +99,9 @@ QuotaBackend/Sources/
 │   │   ├── AccountCredentialStore.swift  # Credential vault (one SealedStore entry)
 │   │   ├── SealedStore.swift             # Encrypted files; master key via /usr/bin/security
 │   │   └── BrowserDiscovery.swift        # Browser profile helpers
+│   ├── Clients/
+│   │   ├── ClientConfigHistory.swift    # Digest of each client's config before and after every write; decides which running clients are outdated
+│   │   └── ClientProcesses.swift        # Running clients, their start time and host app
 │   ├── Providers/
 │   │   ├── ClaudeProvider.swift         # Claude proxy usage archive reader
 │   │   ├── CodexProvider.swift          # OpenAI Codex API (multi-workspace)

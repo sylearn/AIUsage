@@ -1,5 +1,6 @@
 import AgentTools
 import AppKit
+import QuotaBackend
 import SwiftUI
 
 // MARK: - Tool Library
@@ -400,15 +401,22 @@ struct AgentToolLibraryView: View {
 
     private func apply(_ plan: ToolChange) {
         perform {
-            try await library.apply(plan)
+            try await write(plan)
             await store.refresh()
             feedback = .init(message: done(plan), undo: plan.action == .remove ? plan.removal : nil)
         }
     }
 
+    /// OpenCode 只在启动时读 MCP 配置，改了要提醒重启；其他客户端的新会话会自己读。
+    private func write(_ plan: ToolChange) async throws {
+        ClientConfigHistory.shared.begin(.opencode)
+        defer { ClientConfigHistory.shared.end(.opencode) }
+        try await library.apply(plan)
+    }
+
     private func undo(_ removal: ToolRemoval) {
         perform {
-            try await library.apply(library.previewRestore(removal))
+            try await write(library.previewRestore(removal))
             await store.refresh()
             feedback = .init(message: L("\(removal.name) is back.", "\(removal.name) 已恢复。"))
         }
@@ -417,7 +425,10 @@ struct AgentToolLibraryView: View {
     private func done(_ plan: ToolChange) -> String {
         let names = toolAgentList(plan.affectedAgents.filter(clients.contains))
         return switch plan.action {
-        case .install, .restore: L("\(plan.name) is on for \(names). New sessions will load it.", "\(plan.name) 已在 \(names) 启用，新会话会加载它。")
+        case .install, .restore:
+            plan.kind == .mcp && plan.affectedAgents == [.openCode]
+                ? L("\(plan.name) is on for OpenCode. Restart OpenCode to load it.", "\(plan.name) 已在 OpenCode 启用，重启 OpenCode 后加载。")
+                : L("\(plan.name) is on for \(names). New sessions will load it.", "\(plan.name) 已在 \(names) 启用，新会话会加载它。")
         case .remove: L("\(plan.name) is off for \(names).", "\(plan.name) 已在 \(names) 停用。")
         case .adopt: ""
         }

@@ -326,6 +326,8 @@ final class OpenCodeConfigManager {
         defaultNodeId: String,
         commonSettingsFor: (OpenCodeNode) -> [String: Any]?
     ) throws {
+        ClientConfigHistory.shared.begin(.opencode)
+        defer { ClientConfigHistory.shared.end(.opencode) }
         let defaultNode = nodes.first(where: { $0.id == defaultNodeId }) ?? nodes.last
         guard let defaultNode else { return }
         for node in nodes {
@@ -394,6 +396,8 @@ final class OpenCodeConfigManager {
     /// - virtualModel: 固定虚拟模型名（CLI 永远发它，由代理改写为激活节点真实模型）。
     func activateGlobal(interface: OpenCodeProtocol, baseURL: String, clientKey: String, virtualModel: String,
                         commonSettings: [String: Any]? = nil) throws {
+        ClientConfigHistory.shared.begin(.opencode)
+        defer { ClientConfigHistory.shared.end(.opencode) }
         let model = virtualModel.nilIfBlank ?? "model"
         let hadSession = session != nil
         // v2 凭据在 opencode.db，不受 withManagedFilesTransaction 的文件快照保护，失败时需据此手动回滚。
@@ -919,6 +923,8 @@ final class OpenCodeConfigManager {
     }
 
     private func restore(forceExternalChanges: Bool) throws {
+        ClientConfigHistory.shared.begin(.opencode)
+        defer { ClientConfigHistory.shared.end(.opencode) }
         guard let active = session else {
             // v2 凭据在 opencode.db，不在文件事务内，停用中途失败需回滚到停用前快照。
             // 凭证清理、配置读取/写入/删除全部置于同一 do/catch：任一步失败都恢复凭证快照。

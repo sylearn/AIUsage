@@ -106,6 +106,7 @@ struct MenuBarView: View {
                     .modifier(MenuBarMeasuredPage(page: page, sizer: sizer)).transition(.menuBarPage(forward: true))
             } else {
                 VStack(spacing: 0) {
+                    MenuBarRestartNotices()
                     MenuBarAccountsSection(isCurrent: page == .overview, toast: $toast, openMain: openMain, openAccount: { id in
                         AccountsModel.shared.revealID = id
                         openMain(.providerAccounts)
@@ -116,7 +117,10 @@ struct MenuBarView: View {
                 .modifier(MenuBarMeasuredPage(page: MenuBarPage.overview, sizer: sizer))
                 .modifier(MenuBarKeptPage(isCurrent: page == .overview))
                 if case .tool(let client) = page {
-                    MenuBarClientPanel(client: client) { select(nil, among: clients) } report: { show($0) }
+                    VStack(spacing: 0) {
+                        MenuBarRestartNotices(client: client)
+                        MenuBarClientPanel(client: client) { select(nil, among: clients) } report: { show($0) }
+                    }
                         .modifier(MenuBarMeasuredPage(page: page, sizer: sizer))
                         .id(client)
                         .transition(.menuBarPage(forward: movesForward))

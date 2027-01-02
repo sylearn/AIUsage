@@ -675,6 +675,9 @@ public struct AgentProfile: Sendable {
 
     /// 两个文件都核对过没有被别处改动才写；第二个写失败时把第一个恢复原样。
     private func commit(_ files: Files) throws {
+        let restarts: RestartClient? = switch client { case .pi: .pi; case .hermes: .hermes; case .openClaw: nil }
+        if let restarts { ClientConfigHistory.shared.begin(restarts) }
+        defer { if let restarts { ClientConfigHistory.shared.end(restarts) } }
         guard try Self.read(config) == configText, try Self.read(settings) == settingsText else { throw Problem.conflict }
         let configChanged = files.config != configText
         if configChanged, let text = files.config { try Self.write(text, to: config) }

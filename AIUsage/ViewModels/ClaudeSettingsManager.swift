@@ -349,6 +349,8 @@ class ClaudeSettingsManager {
     }
 
     private func writeSettings(_ settings: [String: Any]) throws {
+        ClientConfigHistory.shared.begin(.claude)
+        defer { ClientConfigHistory.shared.end(.claude) }
         let data: Data
         do {
             data = try JSONSerialization.data(

@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import os.log
+import QuotaBackend
 
 // MARK: - Codex config.toml Editor
 // 直接查看/编辑 live ~/.codex/config.toml。提供 TOML 语法高亮（NSTextView 着色）+ 轻量语法检查
@@ -199,6 +200,8 @@ struct CodexConfigEditorView: View {
         }
         let path = Self.configPath
         let dir = (path as NSString).deletingLastPathComponent
+        ClientConfigHistory.shared.begin(.codex)
+        defer { ClientConfigHistory.shared.end(.codex) }
         do {
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             try data.write(to: URL(fileURLWithPath: path), options: .atomic)

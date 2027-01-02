@@ -226,6 +226,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarBinding: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 要在任何代码改客户端配置之前开始记录。
+        ClientRestartCenter.shared.start()
+
         do {
             let report = try CodexConfigManager.shared.migrateLegacySessionsIfNeeded()
             if report.migratedFiles > 0 || report.migratedDatabaseRows > 0 {

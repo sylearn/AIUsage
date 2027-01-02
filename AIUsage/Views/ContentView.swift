@@ -240,6 +240,7 @@ struct ContentView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 0) { ClientRestartBar() }
             .coversTitleBar(AppSurface.page(colorScheme))
             .background(AppSurface.page(colorScheme).ignoresSafeArea())
         }

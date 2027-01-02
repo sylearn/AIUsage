@@ -158,6 +158,8 @@ final class CodexConfigManager {
         globalTOML: String? = nil,
         nodeTOML: String? = nil
     ) throws {
+        ClientConfigHistory.shared.begin(.codex)
+        defer { ClientConfigHistory.shared.end(.codex) }
         try migrateLegacySessionsIfNeeded()
         let previousProxyAPIKey = lastProxyAPIKey
         let persistedProxyAPIKey = CodexNoProxyFixer.managedAPIKeyIfPresent()
@@ -284,6 +286,8 @@ final class CodexConfigManager {
     /// 还原 config.toml：有备份则整文覆盖回原文并删除备份；无备份则剥离受管理块（必要时删文件）。
     /// 无论 config 走哪条路径，都把暂存的 ChatGPT `auth.json` 还原回去。
     func restore() throws {
+        ClientConfigHistory.shared.begin(.codex)
+        defer { ClientConfigHistory.shared.end(.codex) }
         try migrateLegacySessionsIfNeeded()
         let previousProxyAPIKey = lastProxyAPIKey
         let wasWatching = authDirWatch != nil
