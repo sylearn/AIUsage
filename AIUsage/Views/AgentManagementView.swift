@@ -101,6 +101,9 @@ struct AgentManagementView: View {
                     if !profile.agentsWithOwnModel.isEmpty { ownModels(profile.agentsWithOwnModel) }
                 }
                 AgentGlobalProxySection(track: track, tint: client.tint).id(client)
+                if let profile {
+                    AgentOverviewStrip(track: track, nodes: catalog.nodes(track), accounts: logins.map(\.provider), provider: profile.defaultProvider).id(client)
+                }
                 AgentActivity(track: track)
                 if let profile {
                     if !logins.isEmpty {
@@ -155,6 +158,7 @@ struct AgentManagementView: View {
             AgentNodeList(
                 track: track, tint: client.tint, nodes: catalog.nodes(track), provider: catalog.state(track).usesLogin ? nil : profile.defaultProvider, model: profile.defaultModel, config: profile.config,
                 footnote: manager.isEnabled ? L("Switching here applies to open sessions right away.", "在这里切换，已经打开的会话立即生效。")
+                    : client == .openClaw ? L("Saved in \(display(profile.config)). Open conversations follow.", "保存在 \(display(profile.config))，开着的对话也会跟着换。")
                     : L("Saved in \(display(profile.config)). Open sessions keep their model.", "保存在 \(display(profile.config))，已经打开的会话不受影响。"),
                 linkedProvider: { linkedProvider($0.id) }, edit: edit, duplicate: { duplicate($0) }, remove: { deleting = $0 },
                 manage: signIn, canClear: profile.canRestore, clear: { try profile.clearSelection() },

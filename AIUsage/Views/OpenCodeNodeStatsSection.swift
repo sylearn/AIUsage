@@ -24,13 +24,15 @@ struct OpenCodeOverviewStrip: View {
         let success = logs.isEmpty ? nil : Double(logs.filter(\.success).count) * 100 / Double(logs.count)
         let latest = logs.first.map { $0.traffic(route: names[$0.configId] ?? "OpenCode", fallbackClient: "OpenCode") }
         ProxyOverviewBand(nodeCount: store.nodes.count, active: store.activeNodeIds.count, requests: totals.requests,
-                          success: success, tokens: totals.tokens, cost: totals.cost, latest: latest)
+                          success: success, cache: totals.eligible > 0 ? Double(totals.cached) * 100 / Double(totals.eligible) : nil, tokens: totals.tokens, cost: totals.cost, latest: latest)
     }
 
     /// 只统计当前列表里节点的归因数据（已删除节点的历史归因不计入，避免对不上）。
     /// db（直连/路线 B）+ 全局统一代理永久累计两源相加（来源互斥，不双计）。
-    private func aggregateTotals() -> (requests: Int, tokens: Int, cost: Double) {
+    private func aggregateTotals() -> (requests: Int, tokens: Int, cost: Double, cached: Int, eligible: Int) {
         var requests = 0
+        var cached = 0
+        var eligible = 0
         var tokens = 0
         var cost: Double = 0
         for node in store.nodes {
@@ -38,14 +40,18 @@ struct OpenCodeOverviewStrip: View {
                 requests += stats.requestCount
                 tokens += stats.totalTokens
                 cost += stats.costUsd
+                cached += stats.cacheReadTokens
+                eligible += stats.inputTokens + stats.cacheReadTokens + stats.cacheCreateTokens
             }
             if let global = proxyRuntime.globalStats(forNodeId: node.id) {
                 requests += global.requestCount
                 tokens += global.totalTokens
                 cost += global.costUsd
+                cached += global.cacheReadTokens
+                eligible += global.inputTokens + global.cacheReadTokens + global.cacheCreateTokens
             }
         }
-        return (requests, tokens, cost)
+        return (requests, tokens, cost, cached, eligible)
     }
 
 }

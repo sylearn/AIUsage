@@ -28,6 +28,8 @@ struct HarnessManagementView: View {
     @ObservedObject private var balances = NodeBalanceStore.shared
     @ObservedObject private var catalog = AgentNodeCatalog.shared
     @ObservedObject private var manager = GlobalProxyManager.harness
+    @ObservedObject private var usage = AgentProxyUsageStore.shared
+    @State private var isAccountExpanded = false
 
     /// 令牌还在，但 DeepSeek 已经不认；Harness 下次打开时会自己清掉它。
     private var signInExpired: Bool {
@@ -84,6 +86,7 @@ struct HarnessManagementView: View {
             if let profile {
                 AgentDriftNotice(track: .harness, isUsingGlobal: profile.usesGlobal, reload: reload)
                 AgentGlobalProxySection(track: .harness, tint: ProxyTint.harness)
+                AgentOverviewStrip(track: .harness, nodes: visibleNodes, accounts: isSignedIn || profile.usesAccount ? [HarnessAccount.provider] : [], provider: profile.defaultProvider)
                 AgentActivity(track: .harness)
                 accountSection(profile)
                 if profile.nodes.isEmpty {
@@ -167,6 +170,7 @@ struct HarnessManagementView: View {
         // 账号实际可用的模型由 Harness 在线获取；在那里选过别的模型时一并列出。
         let current = profile.usesAccount ? profile.defaultModel : nil
         let models = HarnessAccount.models + [current].compactMap { $0 }.filter { !HarnessAccount.models.contains($0) }
+        let used = usage.usage(ofAccount: HarnessAccount.provider, in: .harness)
         return ProxyNodeRow(
             content: .init(
                 name: Self.accountTitle,
@@ -174,6 +178,7 @@ struct HarnessManagementView: View {
                 endpoint: L("Billed to your DeepSeek balance", "从 DeepSeek 账户余额扣费"),
                 protocolName: L("Signed in", "已登录"),
                 protocolTint: .green,
+                metrics: used.metrics,
                 models: models,
                 currentModel: current,
                 tint: ProxyTint.harness,
@@ -181,7 +186,8 @@ struct HarnessManagementView: View {
                 isToggleDisabled: manager.isEnabled,
                 toggleHelp: profile.usesAccount ? L("Return new sessions to the Harness preset", "新会话恢复 Harness 预设")
                     : L("Use for new sessions", "用于新会话"),
-                balance: accountBalance
+                balance: accountBalance,
+                isExpanded: isAccountExpanded
             ),
             onToggle: {
                 if profile.usesAccount {
@@ -191,6 +197,7 @@ struct HarnessManagementView: View {
                 }
             },
             onSelectModel: { selectAccount($0, in: profile) },
+            onExpand: { withAnimation(.easeInOut(duration: 0.2)) { isAccountExpanded.toggle() } },
             menu: {
                 NodeBalanceMenu(target: accountBalance)
                 Button(L("Usage", "查看用量"), systemImage: "chart.bar") { openPlatform("usage") }
@@ -201,12 +208,12 @@ struct HarnessManagementView: View {
                 Divider()
                 Button(L("Manage in Harness", "在 Harness 中管理"), systemImage: "arrow.up.forward.app", action: openHarness)
             },
-            detail: { EmptyView() }
+            detail: { AgentUsageLedgerView(track: .harness, usage: used) }
         )
     }
 
     private func selectAccount(_ model: String, in profile: HarnessProfile) {
-        apply(L("New sessions use \(model)", "新会话将使用 \(model)")) { try profile.selectAccount(model: model) }
+        apply(L("Now using \(model)", "已换到 \(model)")) { try profile.selectAccount(model: model) }
     }
 
     private func refreshAccountBalance(force: Bool = false) {

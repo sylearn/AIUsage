@@ -42,6 +42,8 @@ final class AppSettings {
     var isEnabled = true
     let track = TestTrack.codex
     func node(for id: String?) -> TestNode? { id.map { TestNode(id: $0, name: $0) } }
+    /// 正式代码在这里还会告诉提醒模块「不算改了配置」，和取消无关。
+    func updateEntry() throws { try adapter.activateCLIConfig(config) }
 }
 
 @MainActor final class CLIProxyGatewayManager {

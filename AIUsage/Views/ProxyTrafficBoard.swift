@@ -40,9 +40,13 @@ struct ProxyOverviewBand: View {
     let active: Int
     let requests: Int
     let success: Double?
+    /// 输入里来自缓存的百分比。
+    var cache: Double?
     let tokens: Int
     let cost: Double
     let latest: ProxyTraffic?
+    /// 有说明时，没有成功率也留着这一格，悬停能看到原因。
+    var successNote: String?
     var activeLabel: String = L("Active", "已激活")
     @Environment(\.colorScheme) private var scheme
 
@@ -70,7 +74,14 @@ struct ProxyOverviewBand: View {
             total(formatCompactNumber(Double(requests)), L("requests", "请求"))
             if let success {
                 total(String(format: success >= 99.95 ? "%.0f%%" : "%.1f%%", success), L("success", "成功率"),
-                      tint: success >= 90 ? .primary : (success >= 50 ? .orange : .red))
+                      tint: success >= 90 ? .primary : (success >= 50 ? .orange : .red)).help(successNote ?? "")
+            } else if let successNote {
+                total("—", L("success", "成功率")).help(successNote)
+            }
+            if let cache {
+                total(String(format: "%.0f%%", cache), L("cached", "缓存命中")).help(L("Share of input read from the cache", "输入里从缓存读取的比例"))
+            } else if successNote != nil {
+                total("—", L("cached", "缓存命中")).help(L("Share of input read from the cache", "输入里从缓存读取的比例"))
             }
             total(formatCompactNumber(Double(tokens)), "tokens")
             total(formatCurrency(cost), L("cost", "费用"))
@@ -411,6 +422,8 @@ struct ProxyLedger: View {
     let write: Int
     let cost: Double
     let successes: Int?
+    /// 已经算好的成功率；没有时用 successes / requests。
+    var success: Double?
     let first: Double?
     /// 有就在右上角显示刷新按钮。
     var refresh: (() -> Void)?
@@ -421,8 +434,7 @@ struct ProxyLedger: View {
         HStack(alignment: .bottom, spacing: 28) {
             StatFigure(title: L("Cost so far", "累计费用"), value: formatCurrency(cost), isHero: true)
             StatFigure(title: L("Requests", "请求"), value: formatNumber(requests))
-            if let successes, requests > 0 {
-                let share = Double(successes) * 100 / Double(requests)
+            if let share = success ?? successes.flatMap({ requests > 0 ? Double($0) * 100 / Double(requests) : nil }) {
                 StatFigure(title: L("Success", "成功率"), value: String(format: share >= 99.95 ? "%.0f%%" : "%.1f%%", share), tint: share < 90 ? AppSignal.short : nil)
             }
             if let first { StatFigure(title: L("First token", "首字时间"), value: trafficDuration(first)) }

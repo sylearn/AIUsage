@@ -61,7 +61,6 @@ struct AgentNodeList: View {
             }) { node, handle in row(node, handle) }
             Label(footnote, systemImage: manager.isEnabled ? "bolt" : "lock").font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4).padding(.top, 4)
         }
-        .task(id: track) { await usage.refresh(track) }
     }
 
     private func isOn(_ node: AgentRouteNode) -> Bool { manager.isEnabled ? manager.activeNodeId == node.id : provider == node.id }
@@ -88,7 +87,7 @@ struct AgentNodeList: View {
         return ProxyNodeRow(
             content: .init(
                 name: node.name, upstream: node.baseURL, endpoint: endpoint, protocolName: protocolName, protocolTint: node.api?.tint ?? .secondary,
-                badges: badges, metrics: metrics(node), models: models, offeredModels: lists.offered(track, node), currentModel: current, tint: tint,
+                badges: badges, metrics: usage.usage(of: node, in: track).metrics, models: models, offeredModels: lists.offered(track, node), currentModel: current, tint: tint,
                 isOn: isOn, isBusy: busyID == node.id || manager.isBusy, isToggleDisabled: blocked || isStuck || hasNoModel,
                 toggleHelp: help, connectivity: connectivity[node.id], balance: balance(node), isExpanded: expandedID == node.id),
             handle: handle,
@@ -145,28 +144,18 @@ struct AgentNodeList: View {
         return isOn ? L("Go back to the previous model", "恢复成之前的模型") : L("Use for new sessions", "用于新会话")
     }
 
-    private func metrics(_ node: AgentRouteNode) -> [ProxyNodeMetric] {
-        let sum = usage.usage(of: node, in: track)
-        guard sum.requests > 0 else { return [] }
-        let last = sum.lastUsed.map { "\n" + L("Last used: ", "最近使用：") + formatRelativeRefreshTime($0, language: AppSettings.shared.language) } ?? ""
-        return [
-            .init(value: formatCompactNumber(Double(sum.requests)), label: L("requests", "请求"), help: L("Requests in total", "累计请求数") + last),
-            .init(value: formatProxyCurrency(sum.cost), label: L("cost", "费用"), help: L("Estimated cost in total", "累计费用（估算）")),
-            .init(value: formatCompactNumber(Double(sum.tokens)), label: "tokens", help: L("Tokens in total", "累计 token"))
-        ]
-    }
-
     private func balance(_ node: AgentRouteNode) -> APIKeyBalanceTarget? { node.key.flatMap { APIKeyBalanceTarget(baseURL: node.baseURL, apiKey: $0) } }
 
     @ViewBuilder
     private func detail(_ node: AgentRouteNode) -> some View {
         let records = usage.logs(of: node.id, in: track).map { $0.traffic(route: node.name, fallbackClient: track.agentTitle) }
         VStack(alignment: .leading, spacing: 12) {
+            AgentUsageLedgerView(track: track, usage: usage.usage(of: node, in: track))
             ProxyDetailGrid(rows: [
                 ("Base URL", node.baseURL), (L("Protocol", "协议"), node.api?.title ?? L("Other", "其他")),
                 (L("Models", "模型"), node.models.map(describe).joined(separator: ", ")),
                 (L("Name in \(track.agentTitle)", "在 \(track.agentTitle) 里的名字"), node.id), (L("Config file", "配置文件"), (config.path as NSString).abbreviatingWithTildeInPath)
-            ])
+            ].filter { !$0.1.isEmpty })
             if !records.isEmpty { ProxyTrafficBoard(records: records) }
         }
     }
@@ -197,7 +186,7 @@ struct AgentNodeList: View {
                 if let model { node = try await AgentRouter.add(model, to: node, in: track, profile: profile) }
                 try await AgentRouter.use(node, model: model, in: track, profile: profile)
                 let used = model ?? AgentRouter.preferredModel(of: node, in: track) ?? node.name
-                didChange(manager.isEnabled ? L("Now using \(used)", "已换到 \(used)") : L("New sessions use \(used)", "新会话将使用 \(used)"))
+                didChange(L("Now using \(used)", "已换到 \(used)"))
             } catch { didFail(error.localizedDescription) }
         }
     }

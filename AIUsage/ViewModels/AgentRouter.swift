@@ -111,6 +111,9 @@ enum AgentRouter {
         let rest = accounts.filter { $0.provider == account.provider && $0.key != account.key }
         // OpenClaw 没排过顺序时，读不出它会先用哪一份，有几份就都排一次。
         guard !rest.isEmpty, !account.isPreferred || track == .openclaw else { return }
+        let client = RestartClient(rawValue: track.rawValue)
+        if let client { ClientConfigHistory.shared.begin(client) }
+        defer { if let client { ClientConfigHistory.shared.end(client) } }
         _ = try await ClientCommand.run(track == .hermes ? ["hermes", "auth", "priority", account.provider, account.key, "0"]
             : ["openclaw", "models", "auth", "order", "set", "--provider", account.provider, account.key] + rest.map(\.key))
     }

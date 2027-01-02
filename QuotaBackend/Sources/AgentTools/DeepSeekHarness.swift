@@ -300,6 +300,9 @@ public struct HarnessProfile: Sendable {
     /// 撤掉固定入口，恢复成启用之前的选择。期间用户在 Harness 里自己换过模型的，保留用户换的。
     public func deactivateGlobal() throws {
         guard let node = registered.first(where: { $0.id == HarnessNode.globalID }) else { return }
+        // 下面分两次写，合起来算一次改动。
+        ClientConfigHistory.shared.begin(.harness)
+        defer { ClientConfigHistory.shared.end(.harness) }
         try update(node, key: nil, selection: nil, remove: true)
         guard usesGlobal, let before = memory.value(patch.path + "#global") as? [String: String],
               let provider = before["provider"], let model = before["model"],
@@ -326,6 +329,8 @@ public struct HarnessProfile: Sendable {
 
     /// 只改配置档、不动凭据时的写入：期间被别处改过就报冲突。
     private func rewrite(_ rows: [Node]) throws {
+        ClientConfigHistory.shared.begin(.harness)
+        defer { ClientConfigHistory.shared.end(.harness) }
         let data = try encode(Node(rows))
         guard try read(patch) == original else { throw Problem.conflict }
         try keepOriginal()
@@ -363,6 +368,8 @@ public struct HarnessProfile: Sendable {
     }
 
     private func update(_ node: HarnessNode, key: String?, selection: String?, remove: Bool) throws {
+        ClientConfigHistory.shared.begin(.harness)
+        defer { ClientConfigHistory.shared.end(.harness) }
         var rows = try entries()
         let index = rows.firstIndex { $0["id"]?.string == "llm-pi-ai" } ?? rows.count
         if index == rows.count { rows.append(["id": "llm-pi-ai"]) }

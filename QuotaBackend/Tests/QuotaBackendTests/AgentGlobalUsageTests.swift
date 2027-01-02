@@ -47,8 +47,42 @@ final class AgentGlobalUsageTests: XCTestCase {
         XCTAssertEqual(day.models["real-model"]?.unpricedRequests, 0)
 
         let nodes = snapshot.usageByProvider(prices: prices)
-        XCTAssertEqual(nodes["aiusage-demo"], .init(requests: 1, tokens: 110, cost: 0.5, lastDay: "2026-12-29"))
+        let demo = try XCTUnwrap(nodes["aiusage-demo"])
+        XCTAssertEqual([demo.requests, demo.tokens, demo.input, demo.output, demo.succeeded, demo.failed], [1, 110, 100, 10, 1, 0])
+        XCTAssertEqual(demo.cost, 0.5)
+        XCTAssertEqual(demo.lastDay, "2026-12-29")
         XCTAssertNil(nodes["aiusage"])
+    }
+
+    /// 失败的请求没有用量，成功率要把它们算进去；被用户打断的两边都不算。
+    func testPiOutcomesIncludingLedgersWrittenBefore() throws {
+        func ended(_ reason: String, output: Int = 0) -> String {
+            #"{"type":"message","id":"\#(UUID().uuidString)","timestamp":"2026-12-29T11:00:00.000Z","message":{"role":"assistant","provider":"n","model":"m","content":[],"stopReason":"\#(reason)","usage":{"input":0,"output":\#(output),"cacheRead":0,"cacheWrite":0}}}"#
+        }
+        let file = ".pi/agent/sessions/--tmp--/2026-12-29T09-59-00-000Z_s1.jsonl"
+        let first = [#"{"type":"session","version":3,"id":"s1","timestamp":"2026-12-29T09:59:00.000Z","cwd":"/tmp"}"#, ended("stop", output: 5), ended("error"), ended("aborted"), ended("stop")]
+        try write(first.joined(separator: "\n") + "\n", file)
+        func usage() -> AgentNodeUsage? { AgentUsageLedger(.pi, homeDirectory: home, environment: [:], timeZone: zone).refresh().usageByProvider(prices: .init())["n"] }
+        func numbers() -> [Int?] { [usage()?.requests, usage()?.succeeded, usage()?.failed] }
+        XCTAssertEqual(numbers(), [2, 2, 1], "没报用量的成功请求也算成功")
+        XCTAssertEqual(numbers(), [2, 2, 1], "重新打开不重复数")
+
+        // 装成旧版本写的账本：没有成败。
+        let path = home + "/.config/aiusage/usage-archive/pi-ledger-v1.json"
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path))) as? [String: Any])
+        var sessions = try XCTUnwrap(archive["sessions"] as? [String: [String: Any]])
+        for id in sessions.keys {
+            sessions[id]?["hasOutcomes"] = nil
+            var record = try XCTUnwrap(sessions[id]?["record"] as? [String: Any]), days = try XCTUnwrap(record["days"] as? [String: [String: Any]])
+            for day in days.keys { XCTAssertNotNil(days[day]?.removeValue(forKey: "outcomes")) }
+            record["days"] = days
+            sessions[id]?["record"] = record
+        }
+        archive["sessions"] = sessions
+        try JSONSerialization.data(withJSONObject: archive).write(to: URL(fileURLWithPath: path))
+        XCTAssertEqual(numbers(), [2, 2, 1], "旧账本补数一遍，用量不重复")
+        try write((first + [ended("error")]).joined(separator: "\n") + "\n", file)
+        XCTAssertEqual(numbers(), [3, 2, 2])
     }
 
     func testHermesRecognisesTheEntryByAddressEvenAfterThePortChanges() throws {

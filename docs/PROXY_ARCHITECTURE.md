@@ -529,14 +529,23 @@ Pi 的 `enabledModels` 与 OpenClaw 的 `agents.defaults.modelPolicy.allow` 是�
 - `restoreFromBackup()` — 从备份恢复 `settings.json`（停用时调用）
 - 旧方法 `writeEnv()` / `clearEnv()` 保留用于向后兼容
 
-### 改配置后提醒重启
+### 改配置后告诉用户还差哪一步
 
-客户端大多只在启动时读配置。`ClientConfigHistory` 记下 AIUsage 每次写入前后的摘要，`ClientRestartCenter` 再对照正在运行的进程的启动时间，只提醒还在用旧配置的客户端。
+客户端大多只在启动时读配置。`ClientConfigHistory` 记下 AIUsage 每次写入前后的摘要，`ClientRestartCenter` 再对照正在运行的进程的启动时间，得出每个客户端差哪一步：已经生效、要新开会话、要重启。要重启的一直提醒到重启为止，其余的给一条几秒后自己消失的说明。
 
 - **新增任何会写客户端配置的代码，都要包在 `ClientConfigHistory.shared.begin(_:)` / `end(_:)` 里**，否则不会提醒。可以嵌套。
 - 只保存 SHA-256 摘要，不保存密钥；令牌自动刷新不算改动，改回原样后提醒消失。
 - 一键重启只针对客户端自己的桌面应用，请它正常退出，不强制结束；终端里的会话只给出说明。
-- OpenClaw 网关与 Harness 会自己重新加载配置，不在提醒范围内。
+- 全局代理运行中换节点，只是顺带更新入口的窗口大小，用 `quietly(_:_:)` 写，不算改动；否则会误报要重启。
+- 七个客户端都要覆盖。各家的规则用真程序试出来，写在 `ClientConfigHistory.swift` 开头，客户端大版本更新后要重新试。
+
+| 客户端 | 切换后怎样生效 |
+|---|---|
+| Codex、OpenCode 1、Hermes 终端会话 | 重启 |
+| Claude Code | `env` 里新增和改掉的马上生效；去掉的、`ANTHROPIC_MODEL`、`model`、`effortLevel` 要重启 |
+| OpenCode 2、Pi | 新开会话 |
+| Harness | 新对话生效，开始过的对话重启也不换；密钥和地址马上生效 |
+| OpenClaw、Hermes 网关 | 马上生效 |
 
 ### 节点连通性测试
 

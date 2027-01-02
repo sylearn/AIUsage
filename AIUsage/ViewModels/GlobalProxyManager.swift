@@ -173,7 +173,8 @@ final class GlobalProxyManager: ObservableObject {
                 throw GlobalProxyRuntimeError.startFailed("failed to save routed model")
             }
             // 入口名不变，但窗口大小和看图能力跟着模型走；写不进去只影响新会话的这两项，不算切换失败。
-            if track.isAgent { try? adapter.activateCLIConfig(config) }
+            if track.isAgent { try? updateEntry() }
+            confirmRoute(to: normalized)
             return true
         } catch {
             config = previousConfig
@@ -749,7 +750,7 @@ final class GlobalProxyManager: ObservableObject {
             )
             config.activeNodeId = nodeId
             if isEnabled {
-                try adapter.activateCLIConfig(config)
+                try updateEntry()
             }
             guard persist() else {
                 config = previousConfig
@@ -764,7 +765,7 @@ final class GlobalProxyManager: ObservableObject {
                     )
                 }
                 if isEnabled {
-                    try? adapter.activateCLIConfig(config)
+                    try? updateEntry()
                 }
                 throw GlobalProxyRuntimeError.startFailed("failed to save Gateway route")
             }
@@ -776,6 +777,7 @@ final class GlobalProxyManager: ObservableObject {
             if track == .desktop {
                 NotificationCenter.default.post(name: .claudeGatewayActiveNodeDidChange, object: nodeId)
             }
+            if isEnabled { confirmRoute(to: selectedNode.name) }
             return true
         } catch {
             config = previousConfig
@@ -791,7 +793,7 @@ final class GlobalProxyManager: ObservableObject {
                 )
             }
             if isEnabled {
-                try? adapter.activateCLIConfig(config)
+                try? updateEntry()
             }
             if acquiredNewLease, let consumer = nodeRuntimeConsumer {
                 ProxyViewModel.shared.releaseNodeRuntime(nodeId, consumer: consumer, promptWhenUnused: false)
@@ -800,6 +802,18 @@ final class GlobalProxyManager: ObservableObject {
             globalProxyManagerLog.error("Failed to switch global proxy node (\(self.track.rawValue, privacy: .public)): \(String(describing: error), privacy: .public)")
             return false
         }
+    }
+
+    /// 运行中换了节点或模型，更新客户端配置里的入口。
+    /// Harness、Pi、OpenClaw、Hermes 的入口不变，只是窗口大小跟着模型走，不算改了配置；其余客户端写进去的模型名会变，照常判断。
+    private func updateEntry() throws {
+        guard track.isAgent, let client = RestartClient(rawValue: track.rawValue) else { return try adapter.activateCLIConfig(config) }
+        try ClientConfigHistory.shared.quietly(client) { try adapter.activateCLIConfig(config) }
+    }
+
+    /// 客户端连的还是同一个入口，换了谁马上生效。告诉用户不用重启。
+    private func confirmRoute(to name: String) {
+        if let client = RestartClient(rawValue: track.rawValue) { ClientRestartCenter.shared.didRoute(client, to: name) }
     }
 
     /// 节点配置已变（例如 CPA 从 convert 切到 Anthropic 透传）时，对当前激活节点强制再推上游。
@@ -821,7 +835,7 @@ final class GlobalProxyManager: ObservableObject {
                 nodeName: node.name
             )
             if isEnabled {
-                try adapter.activateCLIConfig(config)
+                try updateEntry()
             }
             if track == .desktop {
                 NotificationCenter.default.post(name: .claudeGatewayActiveNodeDidChange, object: nodeId)

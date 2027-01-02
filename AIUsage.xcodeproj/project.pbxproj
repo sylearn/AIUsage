@@ -172,6 +172,7 @@
 		C770568A380E9FE9DC4ACE7F /* NodeEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DE1859771222B2541FF3885 /* NodeEditorSheet.swift */; };
 		68EBE90E6E2814F7D365EEC9 /* AgentManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F04CD23B9382942E285C07FB /* AgentManagementView.swift */; };
 		041FF8F8BFF8EB5C23BE1B76 /* AgentAccountsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6536B332ED0B90A2F7334FAC /* AgentAccountsSection.swift */; };
+		CC57B21C468200A408DC02EE /* AgentUsageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91E02245E490EBBF1C2ABDB9 /* AgentUsageViews.swift */; };
 		7A6047B86140ADFF0387E725 /* AgentGlobalProxySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33A052F08BAE51F301D8DA5F /* AgentGlobalProxySection.swift */; };
 		3C63F15BC6EA3A75BC118E09 /* AgentNodeList.swift in Sources */ = {isa = PBXBuildFile; fileRef = A506E198C73913B83D859172 /* AgentNodeList.swift */; };
 		A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */; };
@@ -438,6 +439,7 @@
 		3DE1859771222B2541FF3885 /* NodeEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeEditorSheet.swift; sourceTree = "<group>"; };
 		F04CD23B9382942E285C07FB /* AgentManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentManagementView.swift; sourceTree = "<group>"; };
 		6536B332ED0B90A2F7334FAC /* AgentAccountsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAccountsSection.swift; sourceTree = "<group>"; };
+		91E02245E490EBBF1C2ABDB9 /* AgentUsageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentUsageViews.swift; sourceTree = "<group>"; };
 		33A052F08BAE51F301D8DA5F /* AgentGlobalProxySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentGlobalProxySection.swift; sourceTree = "<group>"; };
 		A506E198C73913B83D859172 /* AgentNodeList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentNodeList.swift; sourceTree = "<group>"; };
 		A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProxyNodeRow.swift; sourceTree = "<group>"; };
@@ -736,6 +738,7 @@
 				3DE1859771222B2541FF3885 /* NodeEditorSheet.swift */,
 				F04CD23B9382942E285C07FB /* AgentManagementView.swift */,
 				6536B332ED0B90A2F7334FAC /* AgentAccountsSection.swift */,
+				91E02245E490EBBF1C2ABDB9 /* AgentUsageViews.swift */,
 				33A052F08BAE51F301D8DA5F /* AgentGlobalProxySection.swift */,
 				A506E198C73913B83D859172 /* AgentNodeList.swift */,
 				A15EC2E9DE866D5B71937527 /* ProxyNodeRow.swift */,
@@ -1025,6 +1028,7 @@
 				C770568A380E9FE9DC4ACE7F /* NodeEditorSheet.swift in Sources */,
 				68EBE90E6E2814F7D365EEC9 /* AgentManagementView.swift in Sources */,
 				041FF8F8BFF8EB5C23BE1B76 /* AgentAccountsSection.swift in Sources */,
+				CC57B21C468200A408DC02EE /* AgentUsageViews.swift in Sources */,
 				7A6047B86140ADFF0387E725 /* AgentGlobalProxySection.swift in Sources */,
 				3C63F15BC6EA3A75BC118E09 /* AgentNodeList.swift in Sources */,
 				A15FC2E9DE866D5B71937527 /* ProxyNodeRow.swift in Sources */,
@@ -1422,7 +1426,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.8;
+				MARKETING_VERSION = 0.21.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1454,7 +1458,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.21.8;
+				MARKETING_VERSION = 0.21.9;
 				PRODUCT_BUNDLE_IDENTIFIER = com.aiusage.desktop;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

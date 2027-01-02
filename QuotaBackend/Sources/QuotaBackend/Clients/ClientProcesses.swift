@@ -10,6 +10,12 @@ public struct ClientProcess: Equatable, Sendable {
     public let hasTerminal: Bool
     /// 从父进程往上，用来找它开在哪个应用里。
     public let ancestors: [pid_t]
+    /// OpenCode 2 自己会重新读配置，1 不会。
+    public var reloads = false
+
+    public init(client: RestartClient, pid: pid_t, started: Date, hasTerminal: Bool, ancestors: [pid_t], reloads: Bool = false) {
+        self.client = client; self.pid = pid; self.started = started; self.hasTerminal = hasTerminal; self.ancestors = ancestors; self.reloads = reloads
+    }
 }
 
 public enum ClientProcesses {
@@ -18,14 +24,14 @@ public enum ClientProcesses {
 
     /// 当前用户开着的客户端。客户端自己拉起的子进程、AIUsage 运行的命令、用单独配置启动的都不算。
     public static func running(home: String = NSHomeDirectory(), own: pid_t = getpid()) -> [ClientProcess] {
-        list(rows(), home: home, own: own, user: getuid()) { pid in
+        list(rows(), home: home, own: own, user: getuid(), isReloading: OpenCodeGeneration.shared.reloads) { pid in
             guard let path = path(of: pid), isCandidate(path) else { return nil }
             let (arguments, environment) = launch(of: pid)
             return Launch(path: path, arguments: arguments, environment: environment)
         }
     }
 
-    static func list(_ rows: [Row], home: String, own: pid_t, user: uid_t, launch: (pid_t) -> Launch?) -> [ClientProcess] {
+    static func list(_ rows: [Row], home: String, own: pid_t, user: uid_t, isReloading: (String) -> Bool = { _ in false }, launch: (pid_t) -> Launch?) -> [ClientProcess] {
         let parents = Dictionary(rows.map { ($0.pid, $0.parent) }) { first, _ in first }
         func ancestors(of pid: pid_t) -> [pid_t] {
             var chain: [pid_t] = [], next = parents[pid]
@@ -40,13 +46,18 @@ public enum ClientProcesses {
             guard let (client, launch) = found[row.pid], !hasOwnConfig(client, launch, home: home) else { return nil }
             let chain = ancestors(of: row.pid)
             guard !chain.contains(own), !chain.contains(where: { found[$0]?.0 == client }) else { return nil }
-            return ClientProcess(client: client, pid: row.pid, started: row.started, hasTerminal: row.hasTerminal, ancestors: chain)
+            return ClientProcess(client: client, pid: row.pid, started: row.started, hasTerminal: row.hasTerminal, ancestors: chain,
+                                 reloads: client == .opencode && isReloading(launch.path))
         }
     }
 
     // MARK: 认人
 
-    private static func name(_ path: String) -> String { (path as NSString).lastPathComponent }
+    /// npm 装的 Claude Code 和 OpenCode，在 Mac 上的程序名也带 .exe。
+    private static func name(_ path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        return name.hasSuffix(".exe") ? String(name.dropLast(4)) : name
+    }
     private static func isRuntime(_ name: String) -> Bool { name == "node" || name == "bun" || name.lowercased().hasPrefix("python") }
 
     /// 先看程序名，省得去读每个进程的参数。
@@ -71,6 +82,8 @@ public enum ClientProcesses {
         if title == "pi" || script.contains("pi-coding-agent") || Self.name(script) == "pi" { return .pi }
         if title == "claude" || script.contains("claude-code") || Self.name(script) == "claude" { return .claude }
         if title == "gemini" || script.contains("gemini-cli") || Self.name(script) == "gemini" { return .gemini }
+        if title == "dsh" || script.contains("@deepseek-ai/dsh") || Self.name(script) == "dsh" { return .harness }
+        if title?.hasPrefix("openclaw") == true || script.contains("/openclaw/") || Self.name(script) == "openclaw" { return .openclaw }
         return nil
     }
 
@@ -87,6 +100,8 @@ public enum ClientProcesses {
         case .opencode: return !(launch.environment["OPENCODE_CONFIG"] ?? "").isEmpty || !(launch.environment["OPENCODE_CONFIG_CONTENT"] ?? "").isEmpty
         case .pi: return isElsewhere("PI_CODING_AGENT_DIR", home + "/.pi/agent")
         case .hermes: return isElsewhere("HERMES_HOME", home + "/.hermes")
+        case .harness: return isElsewhere("DSH_HOME", home + "/.dsh")
+        case .openclaw: return isElsewhere("OPENCLAW_STATE_DIR", home + "/.openclaw")
         case .gemini: return false
         }
     }
@@ -136,5 +151,20 @@ public enum ClientProcesses {
             if pair.count == 2 { environment[String(pair[0])] = String(pair[1]) }
         }
         return (arguments, environment)
+    }
+}
+
+/// 正在运行的 OpenCode 是不是 2.x。问程序自己的版本号，同一个文件只问一次。
+private final class OpenCodeGeneration: @unchecked Sendable {
+    static let shared = OpenCodeGeneration()
+    private let lock = NSLock()
+    private var known: [String: (file: FileFingerprint, reloads: Bool)] = [:]
+
+    func reloads(_ path: String) -> Bool {
+        guard let file = FileFingerprint(path: path) else { return false }
+        if let known = lock.withLock({ known[path] }), known.file == file { return known.reloads }
+        let reloads = runOpenCodeVersion(executable: path, arguments: ["--version"], deadline: .now() + 2).map(isV2) ?? false
+        lock.withLock { known[path] = (file, reloads) }
+        return reloads
     }
 }

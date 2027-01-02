@@ -37,9 +37,16 @@ public enum AgentGlobalRoute {
 
 /// 一个节点在客户端会话里留下的累计用量。
 public struct AgentNodeUsage: Equatable, Sendable {
-    public var requests = 0, tokens = 0, cost = 0.0
+    public var input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cost = 0.0
+    /// 有用量的请求数，加上失败的。
+    public var requests = 0
+    /// 知道成败的请求。Hermes 不记录失败的请求，恒为 0。
+    public var succeeded = 0, failed = 0
     /// 最近用到的那天（yyyy-MM-dd）。
     public var lastDay: String?
+    public var tokens: Int { input + output + cacheRead + cacheWrite }
+
+    public init() {}
 
     /// 按来源合计：Pi、OpenClaw、Harness 的来源是节点名，Hermes 的来源是接口地址。读文件，不要在主线程调用。
     public static func load(_ tool: SessionTool, homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path) -> [String: AgentNodeUsage] {
@@ -56,8 +63,16 @@ extension HarnessUsageLedger.Snapshot {
                 for (route, tokens) in value.usage where !AgentGlobalRoute.matches(route.provider) {
                     var sum = result[route.provider] ?? .init()
                     sum.requests += tokens.requests
-                    sum.tokens += tokens.total
+                    sum.input += tokens.input; sum.output += tokens.output
+                    sum.cacheRead += tokens.cacheRead; sum.cacheWrite += tokens.cacheWrite
                     sum.cost += tokens.cost ?? prices.price(provider: route.provider, model: route.model, day: day)?.cost(tokens) ?? 0
+                    sum.lastDay = max(sum.lastDay ?? day, day)
+                    result[route.provider] = sum
+                }
+                for (route, outcome) in value.outcomes ?? [:] where !AgentGlobalRoute.matches(route.provider) {
+                    var sum = result[route.provider] ?? .init()
+                    sum.requests += outcome.failed
+                    sum.succeeded += outcome.succeeded; sum.failed += outcome.failed
                     sum.lastDay = max(sum.lastDay ?? day, day)
                     result[route.provider] = sum
                 }

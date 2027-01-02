@@ -84,7 +84,7 @@ extension ProxyManagementView {
         let showsActive = showsActivationControl
         let count = showsActive ? (familyHasActiveRoute ? 1 : 0) : displayConfigs.filter { viewModel.isNodeRuntimeRunning($0.id) }.count
         return ProxyOverviewBand(nodeCount: displayConfigs.count, active: count, requests: agg.requests,
-            success: agg.requests > 0 ? agg.successRate : nil, tokens: agg.tokens, cost: agg.cost, latest: latest,
+            success: agg.requests > 0 ? agg.successRate : nil, cache: agg.cacheRate, tokens: agg.tokens, cost: agg.cost, latest: latest,
             activeLabel: showsActive ? L("Active", "已激活") : L("Running", "运行中"))
     }
 
@@ -93,7 +93,11 @@ extension ProxyManagementView {
         var successful: Int = 0
         var tokens: Int = 0
         var cost: Double = 0
+        var cached: Int = 0
+        /// 输入、读缓存、写缓存之和。
+        var eligible: Int = 0
 
+        var cacheRate: Double? { eligible > 0 ? Double(cached) * 100 / Double(eligible) : nil }
         var successRate: Double {
             guard requests > 0 else { return 0 }
             return Double(successful) / Double(requests) * 100
@@ -107,6 +111,8 @@ extension ProxyManagementView {
             agg.requests += s.totalRequests
             agg.successful += s.successfulRequests
             agg.tokens += s.totalTokens
+            agg.cached += s.totalTokensCacheRead
+            agg.eligible += s.totalTokensInput + s.totalTokensCacheRead + s.totalTokensCacheCreation
             agg.cost += s.estimatedCostUSD
         }
         return agg

@@ -30,9 +30,21 @@ public final class HarnessUsageLedger: @unchecked Sendable {
     struct Call: Codable, Hashable { let kind: CallKind, name: String }
     struct Tally: Codable, Equatable { var count = 0, known = 0, succeeded = 0, timed = 0, milliseconds = 0.0 }
 
+    /// 请求的成败。没有返回用量的成功请求也算，所以和 Tokens.requests 分开记。
+    struct Outcome: Codable, Equatable { var succeeded = 0, failed = 0 }
+
     struct Day: Codable {
         var usage: [Route: Tokens] = [:]
         var calls: [Call: Tally] = [:]
+        /// 旧账本里没有。
+        var outcomes: [Route: Outcome]?
+
+        mutating func record(_ route: Route, failed: Bool) {
+            var all = outcomes ?? [:], one = all[route] ?? .init()
+            if failed { one.failed += 1 } else { one.succeeded += 1 }
+            all[route] = one
+            outcomes = all
+        }
     }
 
     struct Snapshot {
@@ -62,6 +74,8 @@ public final class HarnessUsageLedger: @unchecked Sendable {
         fileprivate var path = ""
         fileprivate var inode: UInt64 = 0, size: UInt64 = 0, modified: Int64 = 0, offset: UInt64 = 0
         fileprivate var createdDay: String?
+        /// 最近一次请求发给谁。失败的记录里没写，从这里补上。
+        fileprivate var target: Route?
         fileprivate var open: [String: OpenCall] = [:]
 
         fileprivate struct OpenCall: Codable {
@@ -74,6 +88,8 @@ public final class HarnessUsageLedger: @unchecked Sendable {
     private struct Archive: Codable {
         var version = 1
         var timeZone: String
+        /// 0.21.9 起记成败。
+        var hasOutcomes: Bool?
         var sessions: [String: Session] = [:]
     }
 
@@ -98,9 +114,10 @@ public final class HarnessUsageLedger: @unchecked Sendable {
         let zone = timeZone ?? .current
         var archive = self.archive ?? load() ?? Archive(timeZone: zone.identifier)
         var changed = false
-        if archive.timeZone != zone.identifier {
-            // 日期按本地时区划分，换了时区就把还在的会话重读一遍。
+        if archive.timeZone != zone.identifier || archive.hasOutcomes != true {
+            // 日期按本地时区划分，换了时区就把还在的会话重读一遍；旧账本没记成败，也要补读一次。
             archive.timeZone = zone.identifier
+            archive.hasOutcomes = true
             for id in archive.sessions.keys { archive.sessions[id]?.modified = 0; archive.sessions[id]?.offset = 0 }
             changed = true
         }
@@ -174,7 +191,7 @@ public final class HarnessUsageLedger: @unchecked Sendable {
 
 extension HarnessUsageLedger.Session {
     fileprivate static let types: Set<String> = [
-        "session", "session/end-seed", "assistant/message", "compaction/summary", "turn/start", "approval/asked",
+        "session", "session/end-seed", "assistant/message", "assistant/attempt", "request/context", "compaction/summary", "turn/start", "approval/asked",
         "tool/call", "tool/result",
         "tool/ptc-dispatch-start", "tool/ptc-dispatch", "tool/code-dispatch-start", "tool/code-dispatch"
     ]
@@ -203,7 +220,15 @@ extension HarnessUsageLedger.Session {
         case "assistant/message":
             let source = (data["message"] as? [String: Any])?["source"] as? [String: Any] ?? [:]
             use(data["usage"], provider: source["provider"], model: source["model"], day: day)
+            if let day, let route = Self.route(source) { days[day, default: .init()].record(route, failed: false) }
             startedDay = startedDay ?? createdDay ?? day
+        case "request/context":
+            target = Self.route(data)
+        case "assistant/attempt":
+            // 没有成功的请求。用户自己打断的不算失败。
+            let chunks = (data["stream"] as? [[String: Any]] ?? []).compactMap { $0["chunk"] as? [String: Any] }
+            let reason = chunks.last { $0["type"] as? String == "finish" }?["reason"] as? [String: Any]
+            if reason?["kind"] as? String == "error", let day, let target { days[day, default: .init()].record(target, failed: true) }
         case "compaction/summary":
             use(data["usage"], provider: data["provider"], model: data["model"], day: day)
         case "turn/start":
@@ -224,6 +249,10 @@ extension HarnessUsageLedger.Session {
         default:
             break
         }
+    }
+
+    private static func route(_ source: [String: Any]) -> HarnessUsageLedger.Route? {
+        (source["model"] as? String).flatMap(ClaudeSessionSource.nonEmpty).map { .init(provider: source["provider"] as? String ?? "", model: $0) }
     }
 
     private mutating func use(_ usage: Any?, provider: Any?, model: Any?, day: String?) {

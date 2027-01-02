@@ -30,6 +30,8 @@ public final class AgentUsageLedger: @unchecked Sendable {
         var sequence: Int64 = -1
         /// Hermes：已经记过的最新一条回答的时间。压缩上下文时保留的消息会带着原来的时间再写一遍，靠它跳过。
         var newest: Double = 0
+        /// Pi、OpenClaw：成败已经从头数过。旧账本没记，第一次读到时补数一遍。
+        var hasOutcomes: Bool?
         /// Hermes：上次看到的累计值，按模型来源分开。
         var totals: [String: Tokens] = [:]
 
@@ -103,14 +105,24 @@ public final class AgentUsageLedger: @unchecked Sendable {
             let id = (path as NSString).lastPathComponent
             let old = archive.sessions[id]
             let seen = old.map { FileFingerprint(inode: $0.inode, size: $0.size, modified: $0.modified) }
-            guard old?.path != path || seen != new else { continue }
+            guard old?.path != path || seen != new || old?.hasOutcomes != true else { continue }
             var session = Session()
             if let old, let seen, old.path == path, ClaudeSessionSource.canContinue(from: seen, offset: old.offset, to: new, path: path) { session = old }
+            let counted = session.hasOutcomes == true || session.offset == 0
+            if !counted {
+                _ = SessionLineReader.read(path: path, from: 0, needles: Self.needles, maxLineBytes: PiSessionSource.maxLineBytes) { line in
+                    guard let record = SessionJSON.object(line) else { return false }
+                    session.judge(record, clock: clock)
+                    return true
+                }
+            }
             let end = SessionLineReader.read(path: path, from: session.offset, needles: Self.needles, maxLineBytes: PiSessionSource.maxLineBytes) { line in
                 guard let record = SessionJSON.object(line) else { return false }
                 session.consume(record, tool: tool, clock: clock)
+                if counted { session.judge(record, clock: clock) }
                 return true
             }
+            session.hasOutcomes = true
             session.path = path; session.inode = new.inode; session.size = new.size; session.modified = new.modified; session.offset = end ?? 0
             archive.sessions[id] = session
             changed = true
@@ -142,8 +154,17 @@ public final class AgentUsageLedger: @unchecked Sendable {
                 var session = archive.sessions[id] ?? Session()
                 var sequence = session.sequence
                 // 序号倒退说明历史被清理过；已经记下的不作废，也不重读剩下的，免得重复。
-                events.read(item.id, after: &sequence, restart: { session.open = [:]; session.ownSince = .infinity }) { session.consume($0, tool: tool, clock: clock) }
-                guard session.sequence != sequence else { continue }
+                let counted = session.hasOutcomes == true || sequence < 0
+                if !counted {
+                    var start: Int64 = -1
+                    events.read(item.id, after: &start, restart: {}) { session.judge($0, clock: clock) }
+                }
+                events.read(item.id, after: &sequence, restart: { session.open = [:]; session.ownSince = .infinity }) {
+                    session.consume($0, tool: tool, clock: clock)
+                    if counted { session.judge($0, clock: clock) }
+                }
+                guard session.sequence != sequence || session.hasOutcomes != true else { continue }
+                session.hasOutcomes = true
                 session.sequence = sequence
                 if session.ownSince == .infinity { session.ownSince = Date().timeIntervalSince1970 * 1000 }
                 if let key = item.key { session.record.isSubagent = key.contains(":subagent:") }
@@ -300,6 +321,16 @@ extension AgentUsageLedger.Session {
         default:
             break
         }
+    }
+
+    /// 这条回答成没成。用户自己打断的不算失败。
+    fileprivate mutating func judge(_ entry: [String: Any], clock: CallAnalyticsClock) {
+        let time = (SessionText.date(iso: entry["timestamp"] as? String)?.timeIntervalSince1970 ?? 0) * 1000
+        guard entry["type"] as? String == "message", time >= ownSince, time > 0, entry["supersedesEntryId"] == nil,
+              let message = entry["message"] as? [String: Any], message["role"] as? String == "assistant", !Self.isLoggedElsewhere(message),
+              let model = (message["model"] as? String).flatMap(ClaudeSessionSource.nonEmpty), message["stopReason"] as? String != "aborted" else { return }
+        record.days[clock.dayKey(Date(timeIntervalSince1970: time / 1000)), default: .init()]
+            .record(.init(provider: message["provider"] as? String ?? "", model: model), failed: message["stopReason"] as? String == "error")
     }
 
     /// OpenClaw 可以借别的命令行工具来回答，记成 `api: "cli"`。Claude Code 和 Codex 自己的日志里已经有这笔用量，

@@ -7,33 +7,54 @@ import Foundation
 //
 // 各家的行为是拿真程序试出来的（2027-01-02）：
 //   • Codex 0.166 / 0.180：开着的会话一直用旧的。同一个程序里新开的会话会读新地址，却还带着旧登录，所以要整个重启。
-//   • OpenCode 1.19.6：新开的会话也用旧的，重启才行。
-//   • Claude Code 2.1.358：env 里新增和改掉的马上生效；去掉的、默认模型和思考强度要重启。
+//   • OpenCode 1.19.6：新开的会话也用旧的，重启才行。2.7.0 自己会重新读：新会话用新的，开着的会话仍用原来的模型。
+//   • Claude Code 2.1.358：env 里新增和改掉的马上生效；去掉的、ANTHROPIC_MODEL、默认模型和思考强度要重启。
 //   • Pi 1.12：开着的会话用旧的，输入 /new 就换成新的。
-//   • Hermes：终端里的只在启动时读；网关每轮都重新读。OpenClaw 网关与 Harness 自己会重新加载，都不用管。
+//   • Hermes 0.15.2：终端里的一直用旧节点，/new 也不换；网关每轮都重新读。
+//   • Harness 0.4.0-rc.2：自己会重新读。新对话用新的，开始过的对话记着自己的节点和模型，重启也不换；密钥和地址改了马上生效。
+//   • OpenClaw 2026.12.27：网关自己会重新读，开着的对话也跟着换。
 
-/// 改了配置需要重启的客户端。
+/// 会被 AIUsage 改配置的客户端。
 public enum RestartClient: String, CaseIterable, Codable, Sendable, Identifiable {
-    case codex, claude, opencode, pi, hermes, gemini
+    case codex, claude, opencode, pi, hermes, gemini, harness, openclaw
     public var id: String { rawValue }
+}
+
+/// 一个开着的客户端，离用上新配置还差哪一步。
+public enum ConfigStanding: Int, Comparable, Sendable {
+    /// 已经在用新的。
+    case current
+    /// 新开一个对话就能用上，开着的对话不变。
+    case newSession
+    /// 要重启。
+    case restart
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 }
 
 /// 一份配置里和重启有关的部分。值都是摘要，不留密钥原文。
 typealias ClientConfigValues = [String: String]
 
 extension RestartClient {
-    /// 这一项 Claude Code 只在启动时读，其余 env 会热更新。
-    private static let startOnlyVariable = "env.NODE_EXTRA_CA_CERTS"
+    /// 这几项 Claude Code 只在启动时读，其余 env 会热更新。
+    private static let startOnlyVariables: Set = ["env.NODE_EXTRA_CA_CERTS", "env.ANTHROPIC_MODEL"]
 
-    private func isLive(_ name: String) -> Bool { self == .claude && name.hasPrefix("env.") && name != Self.startOnlyVariable }
+    private func isLive(_ name: String) -> Bool { self == .claude && name.hasPrefix("env.") && !Self.startOnlyVariables.contains(name) }
 
-    /// 启动时读到 start、之后文件依次变成 later 的进程，现在用的是不是旧配置。
-    func isOutdated(from start: ClientConfigValues, through later: [ClientConfigValues]) -> Bool {
-        guard let now = later.last else { return false }
+    /// 启动时读到 start、之后文件依次变成 later 的进程，现在差哪一步。reloads 是 OpenCode 2：它自己会重新读。
+    func standing(from start: ClientConfigValues, through later: [ClientConfigValues], reloads: Bool = false) -> ConfigStanding {
+        guard let now = later.last else { return .current }
         var used = start
         // 热更新只会新增和覆盖，去掉的那几项还留在进程里。
         for step in later { for (name, value) in step where isLive(name) { used[name] = value } }
-        return used != now
+        let changed = Set(used.keys).union(now.keys).filter { used[$0] != now[$0] }
+        guard !changed.isEmpty else { return .current }
+        switch self {
+        case .openclaw: return .current
+        case .pi: return .newSession
+        case .harness: return changed.contains("selection") ? .newSession : .current
+        case .opencode where reloads: return changed.contains { !$0.hasPrefix("login.") } ? .newSession : .current
+        default: return .restart
+        }
     }
 
     func configValues(_ environment: SessionEnvironment) -> ClientConfigValues {
@@ -47,6 +68,10 @@ extension RestartClient {
         case .gemini:
             let login = FileManager.default.contents(atPath: home.appendingPathComponent(".gemini/oauth_creds.json").path)
             return ["login": login.flatMap(GeminiLoginFile.email(in:)).map(digest) ?? (login == nil ? "none" : "unknown")]
+        case .harness: return Self.harness(URL(fileURLWithPath: environment.root(of: .harness)))
+        case .openclaw:
+            let settings = Self.object(URL(fileURLWithPath: environment.root(of: .openclaw)).appendingPathComponent("openclaw.json")) ?? [:]
+            return settings.filter { ["models", "agents", "env", "auth"].contains($0.key) }.mapValues { digest(Self.canonical($0)) }
         }
     }
 
@@ -115,7 +140,34 @@ extension RestartClient {
             if let first = line.first, first != " ", first != "-", let colon = line.firstIndex(of: ":") { current = String(line[..<colon]) }
             if let current, ["model", "providers", "custom_providers"].contains(current) { sections[current, default: []].append(line) }
         }
-        return sections.mapValues { digest($0.joined(separator: "\n")) }
+        var values = sections.mapValues { digest($0.joined(separator: "\n")) }
+        // 同一提供商有几份登录时先用哪一份。令牌自己刷新不算。
+        for (provider, rows) in object(folder.appendingPathComponent("auth.json"))?["credential_pool"] as? [String: Any] ?? [:] {
+            let order = (rows as? [[String: Any]] ?? []).sorted { ($0["priority"] as? Int ?? 0) < ($1["priority"] as? Int ?? 0) }
+            values["login." + provider] = digest(order.map { "\($0["id"] ?? $0["label"] ?? "")" }.joined(separator: "\n"))
+        }
+        return values
+    }
+
+    /// 每个配置档选中的来源和模型，单独记成 selection；节点内容和密钥改了它会自己重新读。
+    private static func harness(_ folder: URL) -> ClientConfigValues {
+        let root = folder.appendingPathComponent("profiles")
+        var selection: [String] = [], content: [String] = []
+        for name in ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).sorted() {
+            let all = lines(root.appendingPathComponent(name + "/cordis.patch.yml"), trimming: false)
+            guard !all.isEmpty else { continue }
+            // 顶层是一串以「- 」开头的条目。
+            let entries = all.reduce(into: [[String]]()) { list, line in if line.hasPrefix("-") || list.isEmpty { list.append([line]) } else { list[list.count - 1].append(line) } }
+            func isSelection(_ entry: [String]) -> Bool {
+                entry.contains { $0.trimmingCharacters(in: CharacterSet(charactersIn: " -")).replacingOccurrences(of: "[\"']", with: "", options: .regularExpression) == "id: agent-default-model" }
+            }
+            let chosen = entries.filter(isSelection).flatMap { $0 }.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " -")) }
+            selection.append(name + "\n" + chosen.filter { $0.hasPrefix("provider:") || $0.hasPrefix("model:") }.sorted().joined(separator: "\n"))
+            content.append(name + "\n" + entries.filter { !isSelection($0) }.flatMap { $0 }.joined(separator: "\n"))
+        }
+        var values = ["selection": digest(selection.joined(separator: "\n")), "content": digest(content.joined(separator: "\n"))]
+        values["keys"] = FileManager.default.contents(atPath: folder.appendingPathComponent(".credentials.yaml").path).map(digest)
+        return values
     }
 
     /// 存着的登录：密钥变了算变，令牌自己刷新不算。
@@ -204,17 +256,37 @@ public final class ClientConfigHistory: @unchecked Sendable {
         if changed { NotificationCenter.default.post(name: Self.didChange, object: nil, userInfo: ["client": client.rawValue]) }
     }
 
+    /// 改的内容不影响开着的会话时用：照常写，但不算一次改动。
+    /// 全局代理运行中换节点就是这样：入口没变，只是顺带更新窗口大小，开着的会话已经走新节点了。
+    public func quietly<T>(_ client: RestartClient, _ write: () throws -> T) rethrows -> T {
+        begin(client)
+        defer {
+            lock.withLock {
+                if defaults != nil, let level = depth[client], level > 0 {
+                    depth[client] = level - 1
+                    if level == 1, let last = entries[client.rawValue]?.indices.last {
+                        entries[client.rawValue]?[last].values = client.configValues(environment)
+                        defaults?.set(try? JSONEncoder().encode(entries), forKey: Self.key)
+                    }
+                }
+            }
+        }
+        return try write()
+    }
+
     /// AIUsage 最近一次改动它的时间；没改过是 nil。
     public func lastChange(_ client: RestartClient) -> Date? {
         lock.withLock { entries[client.rawValue].flatMap { $0.count > 1 ? $0.last?.date : nil } }
     }
 
-    /// 在这个时间启动的进程，用的是不是旧配置。
-    public func isOutdated(_ client: RestartClient, startedAt start: Date) -> Bool {
+    /// 在这个时间启动的进程，离用上新配置差哪一步。
+    public func standing(_ client: RestartClient, startedAt start: Date, reloads: Bool = false) -> ConfigStanding {
         lock.withLock {
-            guard let list = entries[client.rawValue], !list.isEmpty else { return false }
+            guard let list = entries[client.rawValue], !list.isEmpty else { return .current }
             let index = list.lastIndex { $0.date <= start } ?? 0
-            return client.isOutdated(from: list[index].values, through: list[(index + 1)...].map(\.values))
+            return client.standing(from: list[index].values, through: list[(index + 1)...].map(\.values), reloads: reloads)
         }
     }
+
+    public func standing(_ process: ClientProcess) -> ConfigStanding { standing(process.client, startedAt: process.started, reloads: process.reloads) }
 }

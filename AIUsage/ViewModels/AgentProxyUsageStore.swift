@@ -14,8 +14,31 @@ final class AgentProxyUsageStore: ObservableObject {
     static let shared = AgentProxyUsageStore()
 
     struct NodeUsage: Equatable {
-        var requests = 0, tokens = 0, cost = 0.0
+        var requests = 0, input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cost = 0.0
+        /// 知道成败的请求。
+        var succeeded = 0, failed = 0
         var lastUsed: Date?
+
+        var tokens: Int { input + output + cacheRead + cacheWrite }
+        /// 百分比；没有知道成败的请求时为 nil。
+        var successRate: Double? { succeeded + failed > 0 ? Double(succeeded) * 100 / Double(succeeded + failed) : nil }
+        /// 输入里有多少来自缓存，百分比。
+        var cacheRate: Double? {
+            let all = input + cacheRead + cacheWrite
+            return all > 0 ? Double(cacheRead) * 100 / Double(all) : nil
+        }
+
+        mutating func add(_ usage: AgentNodeUsage) {
+            requests += usage.requests; input += usage.input; output += usage.output; cacheRead += usage.cacheRead; cacheWrite += usage.cacheWrite
+            cost += usage.cost; succeeded += usage.succeeded; failed += usage.failed
+            lastUsed = [lastUsed, usage.lastDay.flatMap(AgentProxyUsageStore.day)].compactMap { $0 }.max()
+        }
+
+        mutating func add(_ usage: OpenCodeGlobalNodeUsage) {
+            requests += usage.requestCount; input += usage.inputTokens; output += usage.outputTokens; cacheRead += usage.cacheReadTokens; cacheWrite += usage.cacheCreateTokens
+            cost += usage.costUsd; succeeded += usage.successCount; failed += usage.failureCount
+            lastUsed = [lastUsed, usage.lastRequestAt].compactMap { $0 }.max()
+        }
     }
 
     /// 最近的请求，新的在前。
@@ -43,17 +66,25 @@ final class AgentProxyUsageStore: ObservableObject {
     }
 
     func usage(of node: AgentRouteNode, in track: GlobalProxyTrack) -> NodeUsage {
+        var sum = usage(ofAccount: node.id, in: track)
+        // Hermes 对自定义接口只记地址，不记节点名。
+        if track == .hermes, !node.baseURL.isEmpty, let source = direct[track]?.first(where: { $0.key != node.id && Self.sameEndpoint($0.key, node.baseURL) })?.value { sum.add(source) }
+        return sum
+    }
+
+    /// 按来源名查：登录的账号和客户端自带的提供商。
+    func usage(ofAccount provider: String, in track: GlobalProxyTrack) -> NodeUsage {
         var sum = NodeUsage()
-        // Hermes 的账本只记接口地址，不记节点名。
-        let source = track == .hermes ? direct[track]?.first { Self.sameEndpoint($0.key, node.baseURL) }?.value : direct[track]?[node.id]
-        if let source {
-            sum.requests = source.requests; sum.tokens = source.tokens; sum.cost = source.cost
-            sum.lastUsed = source.lastDay.flatMap(Self.day)
-        }
-        if let proxied = routed[track]?[node.id] {
-            sum.requests += proxied.requestCount; sum.tokens += proxied.totalTokens; sum.cost += proxied.costUsd
-            sum.lastUsed = [sum.lastUsed, proxied.lastRequestAt].compactMap { $0 }.max()
-        }
+        if let source = direct[track]?[provider] { sum.add(source) }
+        if let proxied = routed[track]?[provider] { sum.add(proxied) }
+        return sum
+    }
+
+    /// 这个客户端的全部用量，包括已经移除的节点和账号，和「今天」「本月」对得上。
+    func total(of track: GlobalProxyTrack) -> NodeUsage {
+        var sum = NodeUsage()
+        for usage in (direct[track] ?? [:]).values { sum.add(usage) }
+        for usage in (routed[track] ?? [:]).values { sum.add(usage) }
         return sum
     }
 
@@ -71,7 +102,7 @@ final class AgentProxyUsageStore: ObservableObject {
         return trimmed(a) == trimmed(b)
     }
 
-    private static func day(_ key: String) -> Date? { (try? Date(key, strategy: .iso8601.year().month().day())) }
+    fileprivate static func day(_ key: String) -> Date? { (try? Date(key, strategy: .iso8601.year().month().day())) }
 
     // MARK: 代理日志
 

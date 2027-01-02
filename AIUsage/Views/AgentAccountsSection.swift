@@ -24,6 +24,8 @@ struct AgentAccountsSection: View {
     @State private var busyID: String?
     @ObservedObject private var manager: GlobalProxyManager
     @ObservedObject private var lists = ClientModelLists.shared
+    @ObservedObject private var usage = AgentProxyUsageStore.shared
+    @State private var expandedID: String?
 
     init(track: GlobalProxyTrack, tint: Color, accounts: [AgentAccount], provider: String?, model: String?, signIn: @escaping () -> Void, canClear: Bool,
          select: @escaping (String, String) throws -> Void, clear: @escaping () throws -> Void, didChange: @escaping (String) -> Void, didFail: @escaping (String) -> Void) {
@@ -50,14 +52,15 @@ struct AgentAccountsSection: View {
         let current = provider == account.provider ? model : nil, known = lists.models(track, account.provider)
         let models = known + [current].compactMap { $0 }.filter { !known.contains($0) }
         let chosen = current ?? manager.config.routedModelOverride(for: account.provider).flatMap { models.contains($0) ? $0 : nil } ?? models.first
-        let title = AgentProviderName.title(account.provider)
+        let title = AgentProviderName.title(account.provider), used = usage.usage(ofAccount: account.provider, in: track)
         return ProxyNodeRow(
             content: .init(
                 name: title, upstream: "", endpoint: account.label ?? L("Signed in", "已登录"),
-                protocolName: account.isBroken ? L("Sign in again", "需要重新登录") : L("Account", "账号"), protocolTint: account.isBroken ? .orange : .green, models: models, currentModel: chosen, tint: tint,
+                protocolName: account.isBroken ? L("Sign in again", "需要重新登录") : L("Account", "账号"), protocolTint: account.isBroken ? .orange : .green, metrics: used.metrics, models: models, currentModel: chosen, tint: tint,
                 isOn: isOn, isBusy: busyID == account.id, isToggleDisabled: manager.isEnabled || account.isBroken && !isOn || chosen == nil && !isOn || isOn && !canClear,
                 toggleHelp: chosen == nil ? (lists.isLoading(track) ? L("Reading the model list…", "正在读取模型列表…") : L("Choose a model once in \(track.agentTitle) first", "请先在 \(track.agentTitle) 里选一次模型"))
-                    : isOn && !canClear ? L("In use. Choose another node to switch.", "正在使用。打开别的节点就会换过去。") : isOn ? L("Go back to the previous model", "恢复成之前的模型") : L("Use for new sessions", "用于新会话")),
+                    : isOn && !canClear ? L("In use. Choose another node to switch.", "正在使用。打开别的节点就会换过去。") : isOn ? L("Go back to the previous model", "恢复成之前的模型") : L("Use for new sessions", "用于新会话"),
+                isExpanded: expandedID == account.id),
             onToggle: { isOn ? restore() : chosen.map { use(account, $0) } },
             onSelectModel: { next in
                 if isOn { use(account, next) } else {
@@ -65,11 +68,12 @@ struct AgentAccountsSection: View {
                     didChange(L("\(title) will use \(next)", "\(title) 打开后使用 \(next)"))
                 }
             },
+            onExpand: { withAnimation(.easeInOut(duration: 0.2)) { expandedID = expandedID == account.id ? nil : account.id } },
             menu: {
                 Button(L("Reload models", "重新读取模型"), systemImage: "arrow.clockwise") { Task { await AgentNodeCatalog.shared.loadModels(track, only: account.provider) } }
                 Button(L("Manage in \(track.agentTitle)", "在 \(track.agentTitle) 里管理"), systemImage: "terminal", action: signIn)
             },
-            detail: { EmptyView() })
+            detail: { AgentUsageLedgerView(track: track, usage: used) })
     }
 
     private func restore() {
@@ -88,7 +92,7 @@ struct AgentAccountsSection: View {
                 try await AgentRouter.prefer(account, among: AgentNodeCatalog.shared.state(track).accounts, in: track)
                 try select(account.provider, model)
                 manager.rememberModel(model, for: account.provider)
-                didChange(L("New sessions use \(model)", "新会话将使用 \(model)"))
+                didChange(L("Now using \(model)", "已换到 \(model)"))
             } catch let error as ClientCommand.Failure { didFail(error.message) } catch {
                 didFail(track.agentClient.map { agentMessage(error, $0) } ?? harnessMessage(error))
             }

@@ -50,6 +50,20 @@ final class HarnessUsageLedgerTests: XCTestCase {
         days[day]?.entries.first { $0.name == name }
     }
 
+    func testFailedAttemptsCountAgainstTheirNode() throws {
+        func attempt(_ seconds: Double, _ kind: String) -> String {
+            event("assistant/attempt", seconds, #"{"turn":1,"step":1,"stream":[{"type":"chunk","chunk":{"type":"usage","usage":{"inputTokens":0}}},{"type":"chunk","chunk":{"type":"finish","reason":{"kind":"\#(kind)"}}}]}"#)
+        }
+        let target = event("request/context", 1, #"{"provider":"node-a","model":"m"}"#)
+        try write("s1", [header("s1"), target, attempt(2, "error"), attempt(3, "aborted"), reply(4, provider: "node-a", model: "m", input: 5, output: 1, cached: 0)])
+        let node = try XCTUnwrap(ledger().refresh().usageByProvider(prices: .init())["node-a"])
+        XCTAssertEqual([node.requests, node.succeeded, node.failed], [2, 1, 1])
+        // 接着写的内容里没有再说发给谁。
+        try write("s1", [attempt(5, "error")], append: true)
+        let later = try XCTUnwrap(ledger().refresh().usageByProvider(prices: .init())["node-a"])
+        XCTAssertEqual([later.requests, later.succeeded, later.failed], [3, 1, 2])
+    }
+
     func testTokensSplitByLocalDayAndCallsAreClassified() throws {
         try write("session-a", [
             header("session-a"), event("turn/start", 0, "{}"),
